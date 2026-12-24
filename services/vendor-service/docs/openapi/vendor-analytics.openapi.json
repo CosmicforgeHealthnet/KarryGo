@@ -1,0 +1,66 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "KarryGo Vendor Insights",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/api/v1/vendor"
+    }
+  ],
+  "security": [
+    {
+      "VendorBearer": []
+    }
+  ],
+  "paths": {
+    "/analytics/insights": {
+      "get": {
+        "operationId": "vendorAnalyticsInsights",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One period of trading in Lagos time: orders, sales, average order, new and repeat customers, the previous period, a point per day, busy hours and weekdays, the five best sellers and cancellation reasons"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "VendorBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

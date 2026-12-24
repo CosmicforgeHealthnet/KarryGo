@@ -35,6 +35,7 @@ import (
 	vendorauthrepositories "cosmicforge/logistics/services/vendor-service/internal/features/auth/repositories"
 	vendorauthusecases "cosmicforge/logistics/services/vendor-service/internal/features/auth/usecases"
 
+	vendoranalytics "cosmicforge/logistics/services/vendor-service/internal/features/analytics"
 	cloudkitchen "cosmicforge/logistics/services/vendor-service/internal/features/cloud_kitchen"
 	cost "cosmicforge/logistics/services/vendor-service/internal/features/cost"
 	crm "cosmicforge/logistics/services/vendor-service/internal/features/crm"
@@ -236,6 +237,7 @@ func main() {
 	}}
 	financeService := financeprojection.NewService(financeAuthority, vendorAuthorizationAdapter{evaluator: evaluator}, authService)
 	financeHandler := financeprojection.NewHandler(financeService)
+	insightsHandler := vendoranalytics.NewHandler(vendoranalytics.NewService(db, vendorAuthorizationAdapter{evaluator: evaluator}))
 
 	// Section 8A CRM. Every external integration it can consume is disabled by
 	// default because no authority publishes those events yet; with them off
@@ -1423,6 +1425,7 @@ func main() {
 			vendors.RegisterRoutes(protected, vendorHandler)
 			vendors.RegisterOnboardingRoutes(protected, vendorHandler)
 			financeprojection.RegisterRoutes(protected, financeHandler, cfg.Flags.PaymentWalletCommerceEnabled, idempotencyStore)
+			vendoranalytics.RegisterRoutes(protected, insightsHandler)
 			crm.RegisterRoutes(protected, crmHandler, crmFlags)
 			crm.RegisterSegmentationRoutes(protected, crmSegmentationHandler, crmFlags)
 			crm.RegisterActivityRoutes(protected, crmActivityHandler, crmFlags)

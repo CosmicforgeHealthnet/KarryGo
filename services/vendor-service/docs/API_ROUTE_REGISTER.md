@@ -1540,6 +1540,7 @@ route and `finance.bank_change` step-up.
 | GET | /api/v1/vendor/finance/bank-accounts | Vendor bearer + finance read |
 | GET | /api/v1/vendor/finance/earnings | Vendor bearer + finance read |
 | GET | /api/v1/vendor/finance/banks | Vendor bearer + finance read |
+| GET | /api/v1/vendor/analytics/insights | Vendor bearer + finance read |
 | GET | /api/v1/vendor/finance/withdrawals | Vendor bearer + finance read |
 | GET | /api/v1/vendor/finance/withdrawals/{reference} | Vendor bearer + scoped read |
 | POST | /api/v1/vendor/finance/withdrawals | Vendor bearer + withdraw permission + step-up + idempotency |

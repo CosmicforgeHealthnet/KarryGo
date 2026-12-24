@@ -46,6 +46,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/cost"
 	"cosmicforge/logistics/services/vendor-service/internal/features/crm"
 	"cosmicforge/logistics/services/vendor-service/internal/features/delivery"
+	vendoranalytics "cosmicforge/logistics/services/vendor-service/internal/features/analytics"
 	financeprojection "cosmicforge/logistics/services/vendor-service/internal/features/finance_projection"
 	"cosmicforge/logistics/services/vendor-service/internal/features/food"
 	"cosmicforge/logistics/services/vendor-service/internal/features/fulfilment"
@@ -142,7 +143,8 @@ import (
 // Secure Admin adds seven source resource/context/case routes and three command routes.
 // The customer storefront directory adds one food and one shop listing route.
 // Vendor app chat adds session, thread list, call and hang-up routes.
-const ExpectedRouteCount = 924
+// Vendor Insights adds one read.
+const ExpectedRouteCount = 925
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.
@@ -205,6 +207,7 @@ func buildProductionRouter(t *testing.T) *gin.Engine {
 	vendors.RegisterRoutes(protected, vendorHandler)
 	vendors.RegisterOnboardingRoutes(protected, vendorHandler)
 	financeprojection.RegisterRoutes(protected, financeprojection.NewHandler(nil), true, store)
+	vendoranalytics.RegisterRoutes(protected, vendoranalytics.NewHandler(nil))
 	crm.RegisterRoutes(protected, crm.NewHandler(crmService), flags)
 	crm.RegisterSegmentationRoutes(protected, crm.NewSegmentationHandler(crmService, store), flags)
 	crm.RegisterActivityRoutes(protected, crm.NewActivityHandler(crmService, store), flags)
