@@ -13,6 +13,7 @@ import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/finance_workspace_controller.dart';
 import 'bank_account_screen.dart';
 import 'finance_design.dart';
+import 'insights_screen.dart';
 import 'withdrawal_history_screen.dart';
 import 'withdrawal_request_screen.dart';
 
@@ -249,13 +250,21 @@ class _EarningsTabState extends State<EarningsTab> {
         controller: c,
         rows: _transactions,
         show: _show,
+        sample: _sample,
       ),
     ),
   );
 
   void _insights() => Navigator.push(
     context,
-    setupRoute<void>(InsightsScreen(earnings: _earnings, show: _show)),
+    setupRoute<void>(
+      InsightsScreen(
+        controller: c,
+        earnings: _earnings,
+        show: _show,
+        sample: _sample,
+      ),
+    ),
   );
 
   void _openOrder(JsonObject row) {
@@ -722,7 +731,13 @@ class _EarningsTabState extends State<EarningsTab> {
               : () => Navigator.push(
                   context,
                   setupRoute<void>(
-                    _OrdersScreen(rows: rows, show: _show, onOpen: _openOrder),
+                    _OrdersScreen(
+                      controller: c,
+                      rows: rows,
+                      show: _show,
+                      onOpen: _openOrder,
+                      sample: _sample,
+                    ),
                   ),
                 ),
         ),
@@ -1029,7 +1044,11 @@ class TransactionDetailScreen extends StatelessWidget {
             show ? '${tx.credit ? '+' : '−'}${naira(tx.amount)}' : '₦••••',
             textAlign: TextAlign.center,
             style: m
-                .t(36, w: FontWeight.w700, c: !show ? m.ink : (tx.credit ? m.teal : m.red))
+                .t(
+                  36,
+                  w: FontWeight.w700,
+                  c: !show ? m.ink : (tx.credit ? m.teal : m.red),
+                )
                 .copyWith(letterSpacing: -.9),
           ),
           const SizedBox(height: 4),
@@ -1270,6 +1289,7 @@ Widget _dayGroups(
   List<JsonObject> rows,
   Widget Function(JsonObject) item, {
   double indent = 16,
+  Widget? footer,
 }) {
   final m = _E(context);
   final days = <String, List<JsonObject>>{};
@@ -1305,6 +1325,7 @@ Widget _dayGroups(
           ),
         ),
       ],
+      ?footer,
     ],
   );
 }
@@ -1335,9 +1356,15 @@ class _FilteredList extends StatefulWidget {
     required this.statusOf,
     this.kindOf,
     this.indent = 18,
+    this.loadOlder,
+    this.hasOlder = false,
   });
   final String title;
   final List<JsonObject> rows;
+
+  /// Pages back to older rows; null in the sample store.
+  final Future<void> Function()? loadOlder;
+  final bool hasOlder;
   final Widget Function(JsonObject) item;
   final int Function(JsonObject) amount;
   final List<String> statuses;
@@ -1494,6 +1521,9 @@ class _FilteredListState extends State<_FilteredList> {
   Widget build(BuildContext context) {
     final m = _E(context);
     final rows = _shown;
+    final older = widget.loadOlder == null
+        ? null
+        : _OlderButton(load: widget.loadOlder!, more: widget.hasOlder);
     return _page(
       context,
       widget.title,
@@ -1572,7 +1602,13 @@ class _FilteredListState extends State<_FilteredList> {
                     ),
                   )
                 : _sort == 'Newest'
-                ? _dayGroups(context, rows, widget.item, indent: widget.indent)
+                ? _dayGroups(
+                    context,
+                    rows,
+                    widget.item,
+                    indent: widget.indent,
+                    footer: older,
+                  )
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                     children: [
@@ -1592,6 +1628,7 @@ class _FilteredListState extends State<_FilteredList> {
                           ],
                         ),
                       ),
+                      ?older,
                     ],
                   ),
           ),
@@ -1607,238 +1644,118 @@ class _TransactionsScreen extends StatelessWidget {
     required this.controller,
     required this.rows,
     required this.show,
+    this.sample = false,
   });
   final VendorRuntime runtime;
   final FinanceWorkspaceController controller;
   final List<JsonObject> rows;
-  final bool show;
+  final bool show, sample;
   @override
-  Widget build(BuildContext context) => _FilteredList(
-    title: 'Transactions',
-    rows: rows,
-    indent: 70,
-    item: (r) => _TransactionRow(
-      runtime: runtime,
-      controller: controller,
-      row: r,
-      show: show,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _FilteredList(
+      title: 'Transactions',
+      rows: sample ? rows : controller.transactions,
+      loadOlder: sample ? null : controller.loadOlderTransactions,
+      hasOlder: controller.olderTransactions,
+      indent: 70,
+      item: (r) => _TransactionRow(
+        runtime: runtime,
+        controller: controller,
+        row: r,
+        show: show,
+      ),
+      amount: (r) => _n(r['amount_kobo']),
+      kindOf: (r) => '${r['side']}'.toLowerCase() == 'credit' ? 'in' : 'out',
+      statuses: const ['Completed', 'Sending', 'Failed'],
+      statusOf: (r) => switch (_Tx(r, controller).status?.$1) {
+        'Sending' => 'Sending',
+        'Failed' || 'Returned' => 'Failed',
+        _ => 'Completed',
+      },
     ),
-    amount: (r) => _n(r['amount_kobo']),
-    kindOf: (r) => '${r['side']}'.toLowerCase() == 'credit' ? 'in' : 'out',
-    statuses: const ['Completed', 'Sending', 'Failed'],
-    statusOf: (r) => switch (_Tx(r, controller).status?.$1) {
-      'Sending' => 'Sending',
-      'Failed' || 'Returned' => 'Failed',
-      _ => 'Completed',
-    },
   );
 }
 
 class _OrdersScreen extends StatelessWidget {
   const _OrdersScreen({
+    required this.controller,
     required this.rows,
     required this.show,
     required this.onOpen,
+    this.sample = false,
   });
+  final FinanceWorkspaceController controller;
   final List<JsonObject> rows;
-  final bool show;
+  final bool show, sample;
   final void Function(JsonObject) onOpen;
   @override
-  Widget build(BuildContext context) => _FilteredList(
-    title: 'Orders',
-    rows: rows,
-    item: (r) => _OrderRow(row: r, show: show, onOpen: onOpen),
-    amount: (r) => _n(r['earned_minor']),
-    statuses: const ['Paid in', 'Pending', 'Refunded'],
-    statusOf: (r) => _n(r['refunded_minor']) > 0 && _n(r['earned_minor']) == 0
-        ? 'Refunded'
-        : _n(r['on_its_way_minor']) > 0
-        ? 'Pending'
-        : 'Paid in',
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _FilteredList(
+      title: 'Orders',
+      rows: sample ? rows : controller.earnings,
+      loadOlder: sample ? null : controller.loadOlderEarnings,
+      hasOlder: controller.olderEarnings,
+      item: (r) => _OrderRow(row: r, show: show, onOpen: onOpen),
+      amount: (r) => _n(r['earned_minor']),
+      statuses: const ['Paid in', 'Pending', 'Refunded'],
+      statusOf: (r) => _n(r['refunded_minor']) > 0 && _n(r['earned_minor']) == 0
+          ? 'Refunded'
+          : _n(r['on_its_way_minor']) > 0
+          ? 'Pending'
+          : 'Paid in',
+    ),
   );
 }
 
-/// How the business is doing, from the last 30 days of orders. Best
-/// sellers and busy hours come with the analytics endpoint.
-class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key, required this.earnings, required this.show});
-  final List<JsonObject> earnings;
-  final bool show;
+/// "Show older" under a full list; a quiet note once everything is shown.
+class _OlderButton extends StatefulWidget {
+  const _OlderButton({required this.load, required this.more});
+  final Future<void> Function() load;
+  final bool more;
   @override
-  State<InsightsScreen> createState() => _InsightsScreenState();
+  State<_OlderButton> createState() => _OlderButtonState();
 }
 
-class _InsightsScreenState extends State<InsightsScreen> {
-  int _days = 7;
+class _OlderButtonState extends State<_OlderButton> {
+  bool _busy = false, _failed = false;
+
+  Future<void> _go() async {
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      await widget.load();
+    } catch (_) {
+      _failed = true;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final m = _E(context);
-    final show = widget.show;
-    final now = DateTime.now();
-    final from = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-    ).subtract(Duration(days: _days));
-    final earnings = [
-      for (final e in widget.earnings)
-        if (_when(e['created_at']) case final d? when !d.isBefore(from)) e,
-    ];
-    String money(int v) => show ? naira(v) : '₦••••';
-    final orders = earnings.length;
-    final sales = earnings.fold(0, (t, e) => t + _n(e['sales_minor']));
-    final earned = earnings.fold(0, (t, e) => t + _n(e['earned_minor']));
-    final fees = earnings.fold(0, (t, e) => t + _n(e['commission_minor']));
-    final refunds = earnings.fold(0, (t, e) => t + _n(e['refunded_minor']));
-    final refundedOrders = earnings
-        .where((e) => _n(e['refunded_minor']) > 0)
-        .length;
-    final byDay = List.filled(7, 0);
-    for (final e in earnings) {
-      final d = _when(e['created_at']);
-      if (d != null) byDay[d.weekday - 1] += _n(e['sales_minor']);
-    }
-    final best = byDay.fold(0, math.max);
-    Widget tile(String label, String value, {String? note}) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: m.box(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: m.t(13, w: FontWeight.w500, c: m.muted),
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                style: m.t(22, w: FontWeight.w700).copyWith(letterSpacing: -.4),
-              ),
-            ),
-            if (note != null) ...[
-              const SizedBox(height: 2),
-              Text(note, style: m.t(12, c: m.muted)),
-            ],
-          ],
-        ),
-      ),
-    );
-    return _page(
-      context,
-      'Insights',
-      widget.earnings.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Center(
+        child: !widget.more
+            ? Text('That’s everything', style: m.t(13, c: m.muted))
+            : _busy
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              )
+            : TextButton(
+                onPressed: _go,
+                style: TextButton.styleFrom(foregroundColor: m.teal),
                 child: Text(
-                  'Your insights start with your first paid order.',
-                  textAlign: TextAlign.center,
-                  style: m.t(15, c: m.muted),
+                  _failed ? 'Couldn’t load. Try again' : 'Show older',
                 ),
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-              children: [
-                Text(
-                  'Last 30 days',
-                  style: m.t(14, w: FontWeight.w500, c: m.muted),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    tile('Sales', money(sales)),
-                    const SizedBox(width: 12),
-                    tile('You earned', money(earned)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    tile('Orders', '$orders'),
-                    const SizedBox(width: 12),
-                    tile(
-                      'Average order',
-                      money(orders == 0 ? 0 : sales ~/ orders),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    tile('Karryam fee', money(fees)),
-                    const SizedBox(width: 12),
-                    tile(
-                      'Refunds',
-                      money(refunds),
-                      note:
-                          '$refundedOrders ${refundedOrders == 1 ? 'order' : 'orders'}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                Text('Busiest days', style: m.t(17, w: FontWeight.w700)),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: m.box(),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < 7; i++)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 44,
-                                child: Text(
-                                  const [
-                                    "Mon",
-                                    "Tue",
-                                    "Wed",
-                                    "Thu",
-                                    "Fri",
-                                    "Sat",
-                                    "Sun",
-                                  ][i],
-                                  style: m.t(14, w: FontWeight.w600),
-                                ),
-                              ),
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                    value: best == 0 ? 0 : byDay[i] / best,
-                                    minHeight: 10,
-                                    color: byDay[i] == best && best > 0
-                                        ? m.teal
-                                        : m.teal.withValues(alpha: .4),
-                                    backgroundColor: m.soft,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              SizedBox(
-                                width: 84,
-                                child: Text(
-                                  money(byDay[i]),
-                                  textAlign: TextAlign.right,
-                                  style: m.t(13, c: m.muted),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+      ),
     );
   }
 }

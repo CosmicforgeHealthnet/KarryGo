@@ -111,6 +111,12 @@ func (r *PostgresWalletRepository) GetWalletSummary(ctx context.Context, ownerTy
 }
 
 func (r *PostgresWalletRepository) ListWalletTransactions(ctx context.Context, ownerType string, ownerID string, currency string, limit int) ([]walletmodels.WalletTransaction, error) {
+	return r.ListWalletTransactionsBefore(ctx, ownerType, ownerID, currency, nil, limit)
+}
+
+// ListWalletTransactionsBefore pages back: only entries older than before,
+// when it is set.
+func (r *PostgresWalletRepository) ListWalletTransactionsBefore(ctx context.Context, ownerType string, ownerID string, currency string, before *time.Time, limit int) ([]walletmodels.WalletTransaction, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
@@ -127,9 +133,10 @@ func (r *PostgresWalletRepository) ListWalletTransactions(ctx context.Context, o
 		JOIN ledger_transactions t ON t.id = e.transaction_id
 		JOIN wallet_accounts a ON a.id = e.account_id
 		WHERE a.owner_type = $1 AND a.owner_id = $2 AND e.currency = $3
+			AND ($5::timestamptz IS NULL OR e.created_at < $5)
 		ORDER BY e.created_at DESC, e.id DESC
 		LIMIT $4
-	`, ownerType, ownerID, walletmodels.DefaultCurrency(currency), limit)
+	`, ownerType, ownerID, walletmodels.DefaultCurrency(currency), limit, before)
 	if err != nil {
 		return nil, err
 	}

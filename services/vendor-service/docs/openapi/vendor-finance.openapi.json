@@ -7,7 +7,7 @@
     "/finance/earnings": {"get": {"operationId": "vendorFinanceEarnings", "parameters": [{"in": "query", "name": "from", "required": false, "schema": {"type": "string", "format": "date-time"}}, {"in": "query", "name": "to", "required": false, "schema": {"type": "string", "format": "date-time"}}, {"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}], "responses": {"200": {"description": "Each vendor order in the window with sales, commission, delivery, refunds, what was earned, released and still on its way"}}}},
     "/finance/banks": {"get": {"operationId": "vendorFinanceBanks", "responses": {"200": {"description": "Live bank directory for payout accounts"}}}},
     "/finance/overview": {"get": {"operationId": "vendorFinanceOverview", "responses": {"200": {"description": "Wallet-authoritative available and pending amounts"}}}},
-    "/finance/transactions": {"get": {"operationId": "vendorFinanceTransactions", "responses": {"200": {"description": "Scoped payable, settlement, refund and withdrawal entries"}}}},
+    "/finance/transactions": {"get": {"operationId": "vendorFinanceTransactions", "parameters": [{"in": "query", "name": "limit", "required": false, "schema": {"type": "integer"}}, {"in": "query", "name": "before", "required": false, "schema": {"type": "string", "format": "date-time"}}], "responses": {"200": {"description": "Scoped payable, settlement, refund and withdrawal entries"}}}},
     "/finance/bank-accounts": {"get": {"operationId": "vendorFinanceBankAccounts", "responses": {"200": {"description": "Masked bank accounts"}}}},
     "/finance/withdrawals": {
       "get": {"operationId": "vendorFinanceWithdrawals", "responses": {"200": {"description": "Scoped withdrawal history"}}},

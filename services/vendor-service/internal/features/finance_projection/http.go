@@ -54,7 +54,14 @@ func (h *Handler) Transactions(c *gin.Context) {
 		return
 	}
 	limit, _ := strconv.Atoi(c.Query("limit"))
-	value, err := h.service.Transactions(c, actor, limit)
+	var before time.Time
+	if raw := c.Query("before"); raw != "" {
+		if before, err = time.Parse(time.RFC3339Nano, raw); err != nil {
+			httpx.RespondError(c, apperrors.Validation("before must be an RFC 3339 time.", nil))
+			return
+		}
+	}
+	value, err := h.service.Transactions(c, actor, limit, before)
 	if err != nil {
 		httpx.RespondError(c, err)
 		return

@@ -35,7 +35,7 @@ func (f *financeAuthorityFake) Summary(_ context.Context, id string) (Summary, e
 	f.vendorID = id
 	return Summary{OwnerID: id}, nil
 }
-func (f *financeAuthorityFake) Transactions(context.Context, string, int) ([]Transaction, error) {
+func (f *financeAuthorityFake) Transactions(context.Context, string, int, time.Time) ([]Transaction, error) {
 	return nil, nil
 }
 func (f *financeAuthorityFake) BankAccounts(context.Context, string) ([]BankAccount, error) {

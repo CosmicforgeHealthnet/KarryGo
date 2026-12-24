@@ -42,14 +42,14 @@ func (s *Service) Summary(ctx context.Context, actor Actor) (Summary, error) {
 	return s.authority.Summary(ctx, actor.VendorID)
 }
 
-func (s *Service) Transactions(ctx context.Context, actor Actor, limit int) ([]Transaction, error) {
+func (s *Service) Transactions(ctx context.Context, actor Actor, limit int, before time.Time) ([]Transaction, error) {
 	if err := s.require(ctx, actor, PermissionRead); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	return s.authority.Transactions(ctx, actor.VendorID, limit)
+	return s.authority.Transactions(ctx, actor.VendorID, limit, before)
 }
 
 func (s *Service) BankAccounts(ctx context.Context, actor Actor) ([]BankAccount, error) {

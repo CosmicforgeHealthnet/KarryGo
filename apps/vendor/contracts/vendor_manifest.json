@@ -58945,6 +58945,15 @@
             "type": "string"
           },
           "source": "services/vendor-service/internal/features/finance_projection/http.go"
+        },
+        {
+          "in": "query",
+          "name": "before",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "source": "services/vendor-service/internal/features/finance_projection/http.go"
         }
       ],
       "request_schema": null,
@@ -58996,6 +59005,64 @@
         }
       },
       "dart_method": "getFinanceBankAccounts"
+    },
+    {
+      "id": "get_vendor_insights",
+      "method": "GET",
+      "path": "/api/v1/vendor/analytics/insights",
+      "source": "vendor-analytics.openapi.json",
+      "sources": [
+        "vendor-analytics.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "in": "query",
+          "name": "from",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "source": "services/vendor-service/internal/features/analytics/http.go"
+        },
+        {
+          "in": "query",
+          "name": "to",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "source": "services/vendor-service/internal/features/analytics/http.go"
+        },
+        {
+          "in": "query",
+          "name": "branch_id",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "source": "services/vendor-service/internal/features/analytics/http.go"
+        }
+      ],
+      "request_schema": null,
+      "request_known": true,
+      "request_required": false,
+      "permission": null,
+      "module": "finance",
+      "handler": {
+        "package": "services/vendor-service/internal/features/analytics",
+        "file": "services/vendor-service/internal/features/analytics/http.go",
+        "function": "RegisterRoutes",
+        "method": "GET",
+        "path": "/analytics/insights",
+        "handler": "handler.Insights)"
+      },
+      "response_contract": {
+        "200": {
+          "description": "One period of trading: orders, sales, customers, days, busy hours, best sellers"
+        }
+      },
+      "dart_method": "getAnalyticsInsights"
     },
     {
       "id": "get_90fdfd66ddf1",

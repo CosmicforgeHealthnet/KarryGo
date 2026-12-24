@@ -15,8 +15,8 @@ func (a vendorFinanceAuthority) Summary(ctx context.Context, vendorID string) (f
 	return finance.Summary{OwnerID: value.OwnerID, Currency: value.Currency, AvailableKobo: value.AvailableKobo, PendingKobo: value.PendingKobo, WithdrawalMinKobo: value.WithdrawalMinKobo, WithdrawalMaxKobo: value.WithdrawalMaxKobo}, err
 }
 
-func (a vendorFinanceAuthority) Transactions(ctx context.Context, vendorID string, limit int) ([]finance.Transaction, error) {
-	values, err := a.client.VendorTransactions(ctx, vendorID, limit)
+func (a vendorFinanceAuthority) Transactions(ctx context.Context, vendorID string, limit int, before time.Time) ([]finance.Transaction, error) {
+	values, err := a.client.VendorTransactions(ctx, vendorID, limit, before)
 	result := make([]finance.Transaction, 0, len(values))
 	for _, value := range values {
 		result = append(result, finance.Transaction{Reference: value.Reference, TransactionType: value.TransactionType, Side: value.Side, AmountKobo: value.AmountKobo, Currency: value.Currency, Memo: value.Memo, CreatedAt: value.CreatedAt})

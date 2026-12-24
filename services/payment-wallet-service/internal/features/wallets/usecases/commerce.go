@@ -83,8 +83,9 @@ func (s *WalletService) VendorPayableSummary(ctx context.Context, vendorID strin
 	return s.repository.VendorPayableSummary(ctx, strings.TrimSpace(vendorID), s.defaultCurrency)
 }
 
-func (s *WalletService) VendorTransactions(ctx context.Context, vendorID string, limit int) ([]walletmodels.WalletTransaction, error) {
-	return s.repository.ListWalletTransactions(ctx, walletmodels.OwnerTypeVendor, strings.TrimSpace(vendorID), s.defaultCurrency, limit)
+// VendorTransactions lists the newest entries, or those older than before.
+func (s *WalletService) VendorTransactions(ctx context.Context, vendorID string, limit int, before *time.Time) ([]walletmodels.WalletTransaction, error) {
+	return s.repository.ListWalletTransactionsBefore(ctx, walletmodels.OwnerTypeVendor, strings.TrimSpace(vendorID), s.defaultCurrency, before, limit)
 }
 
 type VendorWithdrawalInput struct {

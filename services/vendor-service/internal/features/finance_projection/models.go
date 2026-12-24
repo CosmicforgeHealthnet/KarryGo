@@ -99,7 +99,7 @@ type WithdrawalCommand struct {
 
 type Authority interface {
 	Summary(context.Context, string) (Summary, error)
-	Transactions(context.Context, string, int) ([]Transaction, error)
+	Transactions(context.Context, string, int, time.Time) ([]Transaction, error)
 	BankAccounts(context.Context, string) ([]BankAccount, error)
 	RequestWithdrawal(context.Context, string, WithdrawalCommand) (Withdrawal, error)
 	Withdrawals(context.Context, string) ([]Withdrawal, error)

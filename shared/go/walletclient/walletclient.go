@@ -415,11 +415,20 @@ func (c Client) VendorBankAccounts(ctx context.Context, businessID string) ([]Ve
 	return response, err
 }
 
-func (c Client) VendorTransactions(ctx context.Context, businessID string, limit int) ([]VendorTransaction, error) {
+// VendorTransactions lists the newest entries; a non-zero before pages back
+// to entries older than it.
+func (c Client) VendorTransactions(ctx context.Context, businessID string, limit int, before time.Time) ([]VendorTransaction, error) {
 	var response []VendorTransaction
 	path := "/api/v1/payment-wallet/internal/vendor-finance/" + url.PathEscape(businessID) + "/transactions"
+	query := url.Values{}
 	if limit > 0 {
-		path += "?limit=" + url.QueryEscape(fmt.Sprintf("%d", limit))
+		query.Set("limit", fmt.Sprintf("%d", limit))
+	}
+	if !before.IsZero() {
+		query.Set("before", before.UTC().Format(time.RFC3339Nano))
+	}
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	err := c.get(ctx, path, &response)
 	return response, err

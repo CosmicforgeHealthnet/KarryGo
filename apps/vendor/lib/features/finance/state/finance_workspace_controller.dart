@@ -17,6 +17,10 @@ class FinanceWorkspaceController extends ChangeNotifier {
   /// Each vendor order of the last 31 days with what it earned.
   List<JsonObject> earnings = [];
 
+  /// Whether older transactions or orders may still be on the server.
+  bool olderTransactions = false, olderEarnings = false;
+  DateTime? _earningsFrom;
+
   /// The live bank directory, loaded when a payout account is set up.
   List<JsonObject> bankDirectory = [];
 
@@ -146,7 +150,10 @@ class FinanceWorkspaceController extends ChangeNotifier {
         () async => (await app.financeApi.getFinanceTransactions(
           query: {'limit': '100'},
         )).data,
-        (v) => transactions = (v as List).map(jsonObject).toList(),
+        (v) {
+          transactions = (v as List).map(jsonObject).toList();
+          olderTransactions = transactions.length >= 100;
+        },
       ),
       _read(
         'banks',
@@ -163,6 +170,8 @@ class FinanceWorkspaceController extends ChangeNotifier {
         () async {
           final to = DateTime.now().toUtc().add(const Duration(minutes: 1));
           final from = to.subtract(const Duration(days: 31));
+          _earningsFrom = from;
+          olderEarnings = true;
           return (await app.financeApi.request(
             'GET',
             '/api/v1/vendor/finance/earnings',
@@ -190,6 +199,51 @@ class FinanceWorkspaceController extends ChangeNotifier {
       bankDirectory = (data as List? ?? const []).map(jsonObject).toList();
       _notify();
     } catch (_) {}
+  }
+
+  /// One period of trading for the Insights screen.
+  Future<JsonObject> loadInsights(DateTime from, DateTime to) async {
+    String utc(DateTime d) =>
+        '${d.toUtc().toIso8601String().split('.').first}Z';
+    return (await app.financeApi.request(
+      'GET',
+      '/api/v1/vendor/analytics/insights',
+      query: {'from': utc(from), 'to': utc(to)},
+    )).object;
+  }
+
+  static String _utc(DateTime d) =>
+      '${d.toUtc().toIso8601String().split('.').first}Z';
+
+  /// The next 100 transactions older than the last one shown.
+  Future<void> loadOlderTransactions() async {
+    if (transactions.isEmpty) return;
+    final oldest = DateTime.tryParse('${transactions.last['created_at']}');
+    if (oldest == null) return;
+    final data = (await app.financeApi.getFinanceTransactions(
+      query: {'limit': '100', 'before': oldest.toUtc().toIso8601String()},
+    )).data;
+    final more = (data as List? ?? const []).map(jsonObject).toList();
+    transactions = [...transactions, ...more];
+    olderTransactions = more.length >= 100;
+    _notify();
+  }
+
+  /// The month of orders before the oldest one loaded. Stops after a year.
+  Future<void> loadOlderEarnings() async {
+    final to = _earningsFrom;
+    if (to == null) return;
+    final from = to.subtract(const Duration(days: 31));
+    final data = (await app.financeApi.request(
+      'GET',
+      '/api/v1/vendor/finance/earnings',
+      query: {'from': _utc(from), 'to': _utc(to), 'limit': '500'},
+    )).data;
+    final more = (data as List? ?? const []).map(jsonObject).toList();
+    earnings = [...earnings, ...more];
+    _earningsFrom = from;
+    olderEarnings = DateTime.now().difference(from).inDays < 366;
+    _notify();
   }
 
   Future<JsonObject> readWithdrawal(String reference) async =>

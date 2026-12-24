@@ -384,7 +384,16 @@ func (h *Handler) VendorFinanceTransactions(c *gin.Context) {
 		return
 	}
 	limit, _ := strconv.Atoi(c.Query("limit"))
-	value, err := h.service.VendorTransactions(c, c.Param("businessId"), limit)
+	var before *time.Time
+	if raw := c.Query("before"); raw != "" {
+		at, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			httpx.Abort(c, apperrors.Validation("before must be an RFC 3339 time.", nil))
+			return
+		}
+		before = &at
+	}
+	value, err := h.service.VendorTransactions(c, c.Param("businessId"), limit, before)
 	if err != nil {
 		httpx.Abort(c, err)
 		return
