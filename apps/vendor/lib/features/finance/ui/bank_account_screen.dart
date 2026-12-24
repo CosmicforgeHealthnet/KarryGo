@@ -46,16 +46,46 @@ const nigerianBanks = <NigerianBank>[
   NigerianBank('Zenith Bank', '057'),
 ];
 
+/// The live bank directory from the server, when it has loaded.
+List<NigerianBank> _liveBanks = const [];
+
+/// Every bank a payout account can be at: the live list, or the built-in
+/// one when the server can't be reached.
+List<NigerianBank> get allBanks =>
+    _liveBanks.isNotEmpty ? _liveBanks : nigerianBanks;
+
+/// Loads the live bank directory once.
+Future<void> loadLiveBanks(VendorRuntime runtime) async {
+  if (_liveBanks.isNotEmpty) return;
+  try {
+    final data = (await runtime.backend.financeApi.request(
+      'GET',
+      '/api/v1/vendor/finance/banks',
+    )).data;
+    final banks = [
+      for (final b in (data as List? ?? const []))
+        if (b is Map &&
+            '${b['name'] ?? ''}'.isNotEmpty &&
+            '${b['code'] ?? ''}'.isNotEmpty)
+          NigerianBank('${b['name']}', '${b['code']}'),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    if (banks.length >= 10) _liveBanks = banks;
+  } catch (_) {}
+}
+
 String bankNameForCode(Object? code) {
   final value = code?.toString() ?? '';
-  for (final bank in nigerianBanks) {
+  for (final bank in allBanks) {
     if (bank.code == value) return bank.name;
   }
   return value.isEmpty ? 'Bank' : 'Bank ($value)';
 }
 
 /// Opens the payout-account form. Returns true when an account was saved.
-Future<bool> openPayoutAccount(BuildContext context, VendorRuntime runtime) async {
+Future<bool> openPayoutAccount(
+  BuildContext context,
+  VendorRuntime runtime,
+) async {
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(builder: (_) => BankAccountScreen(runtime: runtime)),
   );
@@ -81,10 +111,15 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   String? _commandFingerprint;
   VendorCommand? _command;
 
+  bool _warned = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    loadLiveBanks(widget.runtime).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -119,6 +154,52 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       _bank != null && RegExp(r'^\d{10}$').hasMatch(_account.text.trim());
 
   Future<void> _pickBank() async {
+    // Changing an existing account changes where every withdrawal goes:
+    // say so once, plainly, before the form.
+    if (!_warned && '${_profile['masked_account'] ?? ''}'.isNotEmpty) {
+      final go = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.account_balance_outlined, size: 36),
+                const SizedBox(height: 12),
+                const Text(
+                  'Change your bank account?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Future withdrawals will go to the new account instead of ${bankNameForCode(_profile['bank_code'])} ${_profile['masked_account']}.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  child: const Text('Change account'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep current account'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (go != true || !mounted) return;
+      _warned = true;
+    }
     final picked = await showModalBottomSheet<NigerianBank>(
       context: context,
       isScrollControlled: true,
@@ -369,7 +450,7 @@ class _BankPickerState extends State<_BankPicker> {
   String _query = '';
   @override
   Widget build(BuildContext context) {
-    final banks = nigerianBanks
+    final banks = allBanks
         .where((b) => b.name.toLowerCase().contains(_query.toLowerCase()))
         .toList();
     return SizedBox(

@@ -16,7 +16,7 @@ import 'package:vendor/features/finance/state/finance_workspace_controller.dart'
 import 'package:vendor/features/finance/state/withdrawal_attempt_store.dart';
 import 'package:vendor/features/finance/state/vendor_withdrawal_workflow.dart';
 import 'package:vendor/features/finance/ui/finance_design.dart';
-import 'package:vendor/features/finance/ui/finance_panel.dart';
+import 'package:vendor/features/finance/ui/earnings_tab.dart';
 import 'package:vendor/features/finance/ui/withdrawal_history_screen.dart';
 import 'dashboard_test.dart' show dashboardRuntime, flush;
 
@@ -449,50 +449,40 @@ void main() {
         MaterialApp(
           theme: vendorTheme(),
           home: Scaffold(
-            body: FinancePanel(
+            body: EarningsTab(
               runtime: runtime,
               controller: c,
-              onSetup: () async {},
               onChanged: () async {},
             ),
           ),
         ),
       );
       await flush(tester);
-      await tester.ensureVisible(find.text('Withdraw funds'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Withdraw funds'));
+      // Withdraw: amount, then a review sheet, then the code, then the record.
+      await tester.tap(find.text('Withdraw'));
       await flush(tester);
-      await tester.ensureVisible(find.text('Review withdrawal'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Review withdrawal'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
-      expect(find.text('Check your transfer.'), findsOneWidget);
+      expect(find.text('Check and confirm'), findsOneWidget);
       await tester.runAsync(() async {
-        await tester.tap(find.text('Verify and withdraw'));
+        await tester.tap(find.text('Confirm with a code'));
         await Future<void>.delayed(const Duration(milliseconds: 60));
       });
       await flush(tester);
-      expect(find.text('Authorise withdrawal'), findsWidgets);
+      expect(find.text('Enter your code'), findsWidgets);
       expect(find.byType(BottomSheet), findsNothing);
-      await tester.ensureVisible(
-        find.widgetWithText(FilledButton, 'Authorise withdrawal'),
-      );
-      await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Authorise withdrawal'),
-        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Withdraw'));
         await Future<void>.delayed(const Duration(milliseconds: 80));
       });
       await flush(tester);
-      expect(find.text('Withdrawal requested'), findsOneWidget);
+      expect(find.text('Withdrawal on its way'), findsOneWidget);
       expect(c.lastWithdrawal!['status'], 'processing');
       await tester.tap(find.text('Continue'));
       await flush(tester);
-      expect(find.text('Withdrawal details'), findsOneWidget);
-      expect(find.text('Processing'), findsOneWidget);
+      expect(find.text('Withdrawal'), findsOneWidget);
+      expect(find.text('On its way'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -523,10 +513,9 @@ void main() {
       await tester.pumpWidget(
         frame(
           Scaffold(
-            body: FinancePanel(
+            body: EarningsTab(
               runtime: runtime,
               controller: c,
-              onSetup: () async {},
               onChanged: () async {},
             ),
           ),

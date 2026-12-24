@@ -13,6 +13,18 @@ class FinanceWorkspaceController extends ChangeNotifier {
   final WithdrawalAttemptStore attempts;
   JsonObject summary = {};
   List<JsonObject> transactions = [], banks = [], withdrawals = [];
+
+  /// Each vendor order of the last 31 days with what it earned.
+  List<JsonObject> earnings = [];
+
+  /// The live bank directory, loaded when a payout account is set up.
+  List<JsonObject> bankDirectory = [];
+
+  /// The smallest and largest single withdrawal, in kobo.
+  int get withdrawalMin =>
+      (summary['withdrawal_min_kobo'] as num?)?.toInt() ?? 0;
+  int get withdrawalMax =>
+      (summary['withdrawal_max_kobo'] as num?)?.toInt() ?? 0;
   final Map<String, String> errors = {};
   final Set<String> restricted = {}, loading = {}, fresh = {};
   bool busy = false,
@@ -26,9 +38,10 @@ class FinanceWorkspaceController extends ChangeNotifier {
   List<JsonObject> get activeBanks => banks
       .where(
         (b) =>
-            const {'active', 'verified'}.contains(
-              b['status']?.toString().toLowerCase(),
-            ) &&
+            const {
+              'active',
+              'verified',
+            }.contains(b['status']?.toString().toLowerCase()) &&
             b['external_ref'] is String &&
             (b['external_ref'] as String).isNotEmpty,
       )
@@ -110,6 +123,8 @@ class FinanceWorkspaceController extends ChangeNotifier {
             transactions = [];
           case 'withdrawals':
             withdrawals = [];
+          case 'earnings':
+            earnings = [];
         }
       }
     } finally {
@@ -143,7 +158,38 @@ class FinanceWorkspaceController extends ChangeNotifier {
         () async => (await app.financeApi.getFinanceWithdrawals()).data,
         (v) => withdrawals = (v as List).map(jsonObject).toList(),
       ),
+      _read(
+        'earnings',
+        () async {
+          final to = DateTime.now().toUtc().add(const Duration(minutes: 1));
+          final from = to.subtract(const Duration(days: 31));
+          return (await app.financeApi.request(
+            'GET',
+            '/api/v1/vendor/finance/earnings',
+            query: {
+              'from': from.toIso8601String().split('.').first + 'Z',
+              'to': to.toIso8601String().split('.').first + 'Z',
+              'limit': '500',
+            },
+          )).data;
+        },
+        (v) => earnings = (v as List? ?? const []).map(jsonObject).toList(),
+      ),
     ]);
+  }
+
+  /// Loads the live bank directory once; the app falls back to its own
+  /// list if the directory can't be reached.
+  Future<void> loadBankDirectory() async {
+    if (bankDirectory.isNotEmpty) return;
+    try {
+      final data = (await app.financeApi.request(
+        'GET',
+        '/api/v1/vendor/finance/banks',
+      )).data;
+      bankDirectory = (data as List? ?? const []).map(jsonObject).toList();
+      _notify();
+    } catch (_) {}
   }
 
   Future<JsonObject> readWithdrawal(String reference) async =>
@@ -160,6 +206,8 @@ class FinanceWorkspaceController extends ChangeNotifier {
         currency != summary['currency'] ||
         amount <= 0 ||
         amount > (summary['available_kobo'] as int) ||
+        (withdrawalMin > 0 && amount < withdrawalMin) ||
+        (withdrawalMax > 0 && amount > withdrawalMax) ||
         !activeBanks.any((b) => b['external_ref'] == bankAccountId)) {
       return false;
     }

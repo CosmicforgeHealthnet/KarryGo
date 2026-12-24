@@ -35,7 +35,7 @@ import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
 import '../../finance/ui/bank_account_screen.dart';
-import '../../finance/ui/finance_panel.dart';
+import '../../finance/ui/earnings_tab.dart';
 import '../../finance/ui/withdrawal_request_screen.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
@@ -417,10 +417,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                   ),
                                   _page('orders', _orders()),
                                   _page('catalogue', _catalogue()),
-                                  FinancePanel(
+                                  EarningsTab(
                                     runtime: widget.runtime,
                                     controller: finance,
-                                    onSetup: _setup,
                                     onChanged: c.load,
                                   ),
                                 ],

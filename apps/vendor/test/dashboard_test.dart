@@ -175,13 +175,13 @@ void main() {
     }
 
     await tab('Earnings');
-    expect(find.text('NGN 284,650.00'), findsOneWidget);
-    await tester.tap(find.byTooltip('Hide balances'));
+    expect(find.text('₦284,650'), findsOneWidget);
+    await tester.tap(find.byTooltip('Hide amounts'));
     await tester.pumpAndSettle();
-    expect(find.text('NGN 284,650.00'), findsNothing);
-    await tester.tap(find.byTooltip('Show balances'));
+    expect(find.text('₦284,650'), findsNothing);
+    await tester.tap(find.byTooltip('Show amounts'));
     await tester.pumpAndSettle();
-    expect(find.text('NGN 284,650.00'), findsOneWidget);
+    expect(find.text('₦284,650'), findsOneWidget);
     await tab('Home');
 
     await tab('Orders');

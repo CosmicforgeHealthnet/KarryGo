@@ -1,4 +1,3 @@
-import '../../../core/ui/premium_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,10 +5,10 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../auth/models/vendor_session.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/finance_workspace_controller.dart';
 import 'bank_account_screen.dart';
+import 'earnings_tab.dart' show naira;
 import 'finance_design.dart';
 
 class WithdrawalRequestScreen extends StatefulWidget {
@@ -55,7 +54,10 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
       ) &&
       financeMinor(_amount.text) != null &&
       financeMinor(_amount.text)! > 0 &&
-      financeMinor(_amount.text)! <= (c.summary['available_kobo'] as int);
+      financeMinor(_amount.text)! <= (c.summary['available_kobo'] as int) &&
+      (c.withdrawalMin <= 0 ||
+          financeMinor(_amount.text)! >= c.withdrawalMin) &&
+      (c.withdrawalMax <= 0 || financeMinor(_amount.text)! <= c.withdrawalMax);
   @override
   void initState() {
     super.initState();
@@ -134,46 +136,53 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
     final amount = financeMinor(_amount.text)!;
     final currency = c.summary['currency'] as String;
     final bank = _bank!;
-    final accepted = await financeSheet<bool>(
-      context,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const FinanceTitle(
-            'Check your transfer.',
-            'Confirm the amount and destination before verification.',
-          ),
-          FinanceCard(
-            color: KarryamColors.mint.forInk(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('YOU ARE REQUESTING'),
-                const SizedBox(height: 10),
-                Text(
-                  dashboardMoney(amount, currency),
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                  ),
+    final m = _W(context);
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Check and confirm', style: m.t(22, w: FontWeight.w800)),
+              const SizedBox(height: 18),
+              Center(
+                child: Text(
+                  naira(amount),
+                  style: m
+                      .t(36, w: FontWeight.w800)
+                      .copyWith(letterSpacing: -1),
                 ),
-                const SizedBox(height: 18),
-                FinanceFact('To account', bank['resolved_account_name']),
-                FinanceFact('Account number', bank['masked_account']),
-              ],
-            ),
+              ),
+              const SizedBox(height: 18),
+              m.row('To', '${bank['resolved_account_name']}'),
+              m.row(
+                'Account',
+                '${bankNameForCode(bank['bank_code'])} ${bank['masked_account']}',
+              ),
+              m.row('Fee', 'Free'),
+              m.row('Arrives', 'Usually within minutes'),
+              const SizedBox(height: 18),
+              m.button(
+                'Confirm with a code',
+                () => Navigator.pop(context, true),
+                icon: Icons.lock_outline_rounded,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'We\u2019ll send a code to keep your money safe.',
+                textAlign: TextAlign.center,
+                style: m.t(13, c: m.muted),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
-          const Text(
-            'A verification code is required to authorise this withdrawal. An accepted request may still be processing.',
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-      footer: FinanceButton(
-        'Verify and withdraw',
-        icon: Icons.shield_outlined,
-        onPressed: () => Navigator.pop(context, true),
+        ),
       ),
     );
     if (accepted != true || !mounted || !_valid) return;
@@ -264,7 +273,7 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
       if (accepted) {
         await showOrderFeedback(
           context,
-          title: 'Withdrawal requested',
+          title: 'Withdrawal on its way',
           message: financeStatusCopy(c.lastWithdrawal?['status']),
           success: c.lastWithdrawal?['status'] != 'requires_otp',
           warning: c.lastWithdrawal?['status'] == 'requires_otp',
@@ -273,9 +282,9 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
       } else if (c.unknown || c.journalBlocked) {
         await showOrderFeedback(
           context,
-          title: 'Your request needs checking',
+          title: 'We\u2019re checking your withdrawal',
           message:
-              'We could not confirm the outcome. New withdrawals are paused to protect your funds. Finance will keep this request so you can retry the original safely.',
+              'We couldn\u2019t confirm it went through. Your money is safe. Check again from Earnings before withdrawing more.',
           warning: true,
         );
         if (mounted) Navigator.pop(context);
@@ -288,7 +297,7 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
         });
         await showOrderFeedback(
           context,
-          title: 'Withdrawal not accepted',
+          title: 'Withdrawal didn\u2019t go through',
           message: _error!,
         );
       }
@@ -300,7 +309,7 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
         });
         await showOrderFeedback(
           context,
-          title: 'Verification could not be completed',
+          title: 'That code didn\u2019t work',
           message: _error!,
         );
       }
@@ -315,20 +324,22 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
     builder: (context, _) => PopScope(
       canPop: !_busy,
       child: Scaffold(
+        backgroundColor: _W(context).canvas,
         appBar: AppBar(
-          title: Text(_verify ? 'Authorise withdrawal' : 'Withdraw funds'),
-          backgroundColor: KarryamColors.canvas.forSurface(context),
+          backgroundColor: _W(context).canvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          title: Text(
+            _verify ? 'Enter your code' : 'Withdraw',
+            style: _W(context).t(18, w: FontWeight.w700),
+          ),
         ),
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-            child: FinanceButton(
-              _verify ? 'Authorise withdrawal' : 'Review withdrawal',
-              busy: _submitting,
-              icon: _verify
-                  ? Icons.lock_outline_rounded
-                  : Icons.arrow_forward_rounded,
-              onPressed: _verify
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            child: _W(context).button(
+              _verify ? 'Withdraw' : 'Continue',
+              _verify
                   ? (_challenge != null &&
                             _remaining > 0 &&
                             _code.text.length == 6 &&
@@ -337,11 +348,12 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                         ? _submit
                         : null)
                   : (_valid ? _review : null),
+              busy: _submitting,
             ),
           ),
         ),
         body: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -355,228 +367,396 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
     ),
   );
   Widget _details() {
+    final m = _W(context);
     final amount = financeMinor(_amount.text);
-    final available = c.summary['available_kobo'];
+    final available = (c.summary['available_kobo'] as num?)?.toInt() ?? 0;
+    final min = c.withdrawalMin, max = c.withdrawalMax;
+    final cap = max > 0 && max < available ? max : available;
+    final problem = _amount.text.isEmpty
+        ? null
+        : amount == null || amount <= 0
+        ? 'Enter an amount'
+        : amount > available
+        ? 'That\u2019s more than you have'
+        : min > 0 && amount < min
+        ? 'The least you can withdraw is ${naira(min)}'
+        : max > 0 && amount > max
+        ? 'The most at once is ${naira(max)}'
+        : null;
+    void set(int kobo) {
+      final whole = kobo ~/ 100, cents = kobo % 100;
+      _amount.text = cents == 0
+          ? '$whole'
+          : '$whole.${cents.toString().padLeft(2, '0')}';
+      setState(() {});
+    }
+
+    final chips = <(String, int)>[
+      if (cap > 0) ('All', cap),
+      for (final v in const [500000, 1000000, 2000000, 5000000])
+        if (v < cap && v >= min) (naira(v), v),
+    ];
     return Column(
       key: const ValueKey('withdrawal-details'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FinanceTitle(
-          'Withdraw funds',
-          'Choose an amount and payout account.',
-        ),
         if (c.loading.contains('summary') || c.loading.contains('banks'))
-          const PremiumSkeleton(rows: 2),
+          const LinearProgressIndicator(minHeight: 2),
         for (final key in ['summary', 'banks'])
           if (c.errors[key] != null)
-            FinanceNotice(c.errors[key]!, error: !c.restricted.contains(key)),
-        FinanceCard(
-          color: KarryamColors.mint.forInk(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'AVAILABLE TO WITHDRAW',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                dashboardMoney(available, c.summary['currency']),
-                style: const TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(c.errors[key]!, style: m.t(14, c: m.red)),
+            ),
+        const SizedBox(height: 12),
+        Text(
+          'How much?',
+          textAlign: TextAlign.center,
+          style: m.t(15, w: FontWeight.w600, c: m.muted),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 6),
         TextField(
           controller: _amount,
+          autofocus: widget.runtime.mode != VendorDataMode.mock,
+          textAlign: TextAlign.center,
           onChanged: (_) => setState(() {}),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
           ],
+          style: m.t(40, w: FontWeight.w800).copyWith(letterSpacing: -1),
           decoration: InputDecoration(
-            labelText: 'Amount (${c.summary['currency'] ?? 'wallet currency'})',
-            hintText: '0.00',
-            errorText:
-                _amount.text.isNotEmpty && (amount == null || amount <= 0)
-                ? 'Enter a valid positive amount with up to two decimal places.'
-                : amount != null && available is int && amount > available
-                ? 'This exceeds your available balance.'
-                : null,
+            border: InputBorder.none,
+            prefixText: '\u20a6',
+            prefixStyle: m.t(40, w: FontWeight.w800, c: m.muted),
+            hintText: '0',
+            hintStyle: m.t(40, w: FontWeight.w800, c: m.line),
           ),
         ),
-        const SizedBox(height: 20),
-        Material(
-          color: Colors.white.forSurface(context),
-          borderRadius: BorderRadius.circular(22),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: _busy || c.activeBanks.isEmpty ? null : _selectBank,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.account_balance_outlined,
-                    color: KarryamColors.tealInk.forInk(context),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'PAYOUT ACCOUNT',
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          _bank?['resolved_account_name']?.toString() ??
-                              'Select an active account',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        if (_bank != null)
-                          Text(_bank!['masked_account'].toString()),
-                      ],
+        Text(
+          problem ?? 'You have ${naira(available)}',
+          textAlign: TextAlign.center,
+          style: m.t(
+            14,
+            w: FontWeight.w600,
+            c: problem != null ? m.red : m.muted,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (label, value) in chips)
+              ActionChip(
+                label: Text(label),
+                labelStyle: m.t(
+                  14,
+                  w: FontWeight.w700,
+                  c: amount == value ? m.onTeal : m.ink,
+                ),
+                backgroundColor: amount == value ? m.teal : m.card,
+                side: BorderSide(color: amount == value ? m.teal : m.line),
+                onPressed: _busy ? null : () => set(value),
+              ),
+          ],
+        ),
+        if (min > 0 || max > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              [
+                if (min > 0) 'From ${naira(min)}',
+                if (max > 0) 'up to ${naira(max)} at once',
+              ].join(' '),
+              textAlign: TextAlign.center,
+              style: m.t(12.5, c: m.muted),
+            ),
+          ),
+        const SizedBox(height: 26),
+        Text(
+          'To',
+          style: m.t(14, w: FontWeight.w600, c: m.muted),
+        ),
+        const SizedBox(height: 8),
+        if (c.activeBanks.isEmpty && !c.loading.contains('banks'))
+          Material(
+            color: m.tint,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _busy
+                  ? null
+                  : () async {
+                      final saved = await openPayoutAccount(
+                        context,
+                        widget.runtime,
+                      );
+                      if (saved) await c.load();
+                      if (mounted) setState(() {});
+                    },
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Icon(Icons.add_rounded, color: m.teal),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Add your bank account',
+                      style: m.t(15, w: FontWeight.w700, c: m.teal),
                     ),
-                  ),
-                  const Icon(Icons.expand_more_rounded),
-                ],
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Material(
+            color: m.card,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: _busy || c.activeBanks.length < 2 ? null : _selectBank,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: m.line),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: m.tint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.account_balance_outlined,
+                        color: m.teal,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _bank?['resolved_account_name']?.toString() ??
+                                'Choose an account',
+                            style: m.t(15, w: FontWeight.w700),
+                          ),
+                          if (_bank != null)
+                            Text(
+                              '${bankNameForCode(_bank!['bank_code'])} ${_bank!['masked_account']}',
+                              style: m.t(13, c: m.muted),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (c.activeBanks.length > 1)
+                      Icon(Icons.expand_more_rounded, color: m.muted),
+                  ],
+                ),
               ),
             ),
           ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.bolt_rounded, size: 16, color: m.muted),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                'Free \u00b7 usually within minutes',
+                textAlign: TextAlign.center,
+                style: m.t(13, c: m.muted),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 18),
-        if (c.activeBanks.isEmpty && !c.loading.contains('banks')) ...[
-          const FinanceNotice(
-            'Add your business bank account so we know where to send your money.',
-          ),
-          FinanceButton(
-            'Add bank account',
-            icon: Icons.account_balance_outlined,
-            onPressed: _busy
-                ? null
-                : () async {
-                    final saved = await openPayoutAccount(
-                      context,
-                      widget.runtime,
-                    );
-                    if (saved) await c.load();
-                    if (mounted) setState(() {});
-                  },
-          ),
-        ],
-
-        const SizedBox(height: 28),
       ],
     );
   }
 
-  Widget _security() => Column(
-    key: const ValueKey('withdrawal-security'),
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const FinanceTitle(
-        'Verify withdrawal',
-        'Enter the code sent to your sign-in contact.',
-      ),
-      FinanceCard(
-        color: KarryamColors.mint.forInk(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.shield_outlined,
-                  color: KarryamColors.tealInk.forInk(context),
-                  size: 32,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    dashboardMoney(_lockedAmount, _lockedCurrency),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Text(_bank?['resolved_account_name']?.toString() ?? ''),
-            Text(_bank?['masked_account']?.toString() ?? ''),
-          ],
+  Widget _security() {
+    final m = _W(context);
+    return Column(
+      key: const ValueKey('withdrawal-security'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Container(
+          width: 64,
+          height: 64,
+          margin: const EdgeInsets.symmetric(horizontal: 140),
+          decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
+          child: Icon(Icons.lock_outline_rounded, color: m.teal, size: 30),
         ),
-      ),
-      const SizedBox(height: 24),
-      if (_error != null) FinanceNotice(_error!, error: true),
-      TextField(
-        controller: _code,
-        enabled: !_busy && _challenge != null && _remaining > 0,
-        onChanged: (_) => setState(() {}),
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(6),
-        ],
-        obscureText: true,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: const InputDecoration(
-          labelText: 'Verification code',
-          hintText: '6 digits',
-        ),
-      ),
-      const SizedBox(height: 10),
-      if (_challenge != null)
+        const SizedBox(height: 14),
         Text(
-          _remaining > 0
-              ? 'Code expires in ${_remaining ~/ 60}:${(_remaining % 60).toString().padLeft(2, '0')}'
-              : 'This code has expired. Request a new code.',
+          'Enter the 6-digit code',
+          textAlign: TextAlign.center,
+          style: m.t(21, w: FontWeight.w800),
         ),
-      const SizedBox(height: 24),
+        const SizedBox(height: 6),
+        Text(
+          'We sent it to the phone number or email you sign in with. It confirms ${naira(_lockedAmount)} to ${_bank?['resolved_account_name'] ?? 'your account'}.',
+          textAlign: TextAlign.center,
+          style: m.t(14, c: m.muted).copyWith(height: 1.4),
+        ),
+        const SizedBox(height: 22),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: m.t(14, c: m.red),
+            ),
+          ),
+        TextField(
+          controller: _code,
+          autofocus: true,
+          enabled: !_busy && _challenge != null && _remaining > 0,
+          onChanged: (_) => setState(() {}),
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(6),
+          ],
+          obscureText: true,
+          obscuringCharacter: '\u25cf',
+          enableSuggestions: false,
+          autocorrect: false,
+          textAlign: TextAlign.center,
+          style: m.t(28, w: FontWeight.w800).copyWith(letterSpacing: 14),
+          decoration: InputDecoration(
+            hintText: '\u2022\u2022\u2022\u2022\u2022\u2022',
+            hintStyle: m
+                .t(28, w: FontWeight.w800, c: m.line)
+                .copyWith(letterSpacing: 14),
+            filled: true,
+            fillColor: m.soft,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide.none,
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 18),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_challenge != null)
+          Text(
+            _remaining > 0
+                ? 'Code expires in ${_remaining ~/ 60}:${(_remaining % 60).toString().padLeft(2, '0')}'
+                : 'This code has expired.',
+            textAlign: TextAlign.center,
+            style: m.t(13.5, c: _remaining > 0 ? m.muted : m.red),
+          ),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: _busy ? null : _startCode,
+          style: TextButton.styleFrom(foregroundColor: m.teal),
+          child: _starting
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Send a new code'),
+        ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () {
+                  _timer?.cancel();
+                  _code.clear();
+                  setState(() {
+                    _verify = false;
+                    _challenge = null;
+                    _error = null;
+                  });
+                  unawaited(_load());
+                },
+          style: TextButton.styleFrom(foregroundColor: m.muted),
+          child: const Text('Change the amount or account'),
+        ),
+      ],
+    );
+  }
+}
 
-      const SizedBox(height: 12),
-      TextButton(
-        onPressed: _busy ? null : _startCode,
-        child: _starting
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('Request a new code'),
-      ),
-      TextButton(
-        onPressed: _busy
-            ? null
-            : () {
-                _timer?.cancel();
-                _code.clear();
-                setState(() {
-                  _verify = false;
-                  _challenge = null;
-                  _error = null;
-                });
-                unawaited(_load());
-              },
-        child: const Text('Change withdrawal details'),
-      ),
-    ],
+/// The withdraw look: the app's teal and navy, big clear type.
+class _W {
+  _W(BuildContext context)
+    : dark = Theme.of(context).brightness == Brightness.dark;
+  final bool dark;
+  Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+  Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+  Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
+  Color get card => dark ? const Color(0xFF202124) : Colors.white;
+  Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
+  Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
+  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
+  Color get onTeal => dark ? const Color(0xFF06201D) : Colors.white;
+  Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
+  TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
+      TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.25);
+  Widget row(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: t(15, c: muted)),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: t(15, w: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget button(
+    String label,
+    VoidCallback? onPressed, {
+    bool busy = false,
+    IconData? icon,
+  }) => FilledButton(
+    onPressed: busy ? null : onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: teal,
+      foregroundColor: onTeal,
+      disabledBackgroundColor: soft,
+      minimumSize: const Size.fromHeight(54),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+    ),
+    child: busy
+        ? SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: onTeal),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+              ),
+            ],
+          ),
   );
 }
