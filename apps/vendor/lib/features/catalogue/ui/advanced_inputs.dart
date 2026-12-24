@@ -38,7 +38,7 @@ class CatalogueWeekdays extends StatelessWidget {
                   side: BorderSide(
                     color:
                         (days.contains(day)
-                                ? const Color(0xFF91DCCE)
+                                ? const Color(0xFF91DCD6)
                                 : const Color(0xFFDDE7E3))
                             .forOutline(context),
                   ),
@@ -282,7 +282,7 @@ class CatalogueFreshOptions extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Material(
-              color: Color(0xFFF1F8F5).forSurface(context),
+              color: Color(0xFFF1F8F8).forSurface(context),
               borderRadius: BorderRadius.circular(18),
               child: Padding(
                 padding: const EdgeInsets.all(12),

@@ -36,7 +36,7 @@ class _M {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF00A99D);
   Color get fill => const Color(0xFF00BFAE);
   Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);

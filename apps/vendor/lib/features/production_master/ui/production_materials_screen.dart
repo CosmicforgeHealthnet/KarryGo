@@ -36,7 +36,7 @@ class ProductionMaterialsHub extends StatelessWidget {
                     size: 42,
                     color:
                         (ingredient
-                                ? const Color(0xFF3B8B70)
+                                ? const Color(0xFF00A99D)
                                 : const Color(0xFFB17D43))
                             .forInk(context),
                   ),
@@ -312,7 +312,7 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
     widget.ingredient ? Icons.eco_outlined : Icons.takeout_dining_outlined,
     size: size,
     color:
-        (widget.ingredient ? const Color(0xFF3B8B70) : const Color(0xFFB17D43))
+        (widget.ingredient ? const Color(0xFF00A99D) : const Color(0xFFB17D43))
             .forInk(context),
   );
   @override

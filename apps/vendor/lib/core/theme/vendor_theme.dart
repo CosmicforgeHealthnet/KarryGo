@@ -10,9 +10,9 @@ abstract final class KarryamColors {
   static const teal = Color(0xFF00BFAE);
   static const indigo = Color(0xFF586B76);
   static const gray = Color(0xFF7A8798);
-  static const mint = Color(0xFFE4F3EE);
+  static const mint = Color(0xFFE4F3F2);
   static const border = Color(0xFFE3E4E8);
-  static const tealInk = Color(0xFF007D73);
+  static const tealInk = Color(0xFF00A99D);
   static const error = Color(0xFFB42318);
   static const darkCanvas = Color(0xFF141517);
   static const darkSurface = Color(0xFF202124);
@@ -28,7 +28,7 @@ const _canvases = {0xF8FAF8, 0xF5F7F3};
 const _teals = {0x00BFAE, 0x00C2A8};
 const _inks = {0x092339, 0x0B1F44};
 const _mutedInks = {0x586B76, 0x7A8798, 0x5B706C, 0x8A9A96, 0x2D3A5B, 0xA7B0BB};
-const _tealInks = {0x007D73, 0x007D6D};
+const _tealInks = {0x00A99D, 0x007D6D};
 
 extension VendorAdaptiveColor on Color {
   double _darkness(BuildContext context) =>

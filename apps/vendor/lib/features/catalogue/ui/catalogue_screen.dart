@@ -1542,7 +1542,7 @@ class CatalogueBanner extends StatelessWidget {
           colors:
               (kind.index <= CatalogueKind.modifiers.index
                       ? const [Color(0xFFFFF2DA), Color(0xFFFFFBF3)]
-                      : const [Color(0xFFE0F7F0), Color(0xFFF1FCF9)])
+                      : const [Color(0xFFE0F7F5), Color(0xFFF1FCFB)])
                   .map((color) => color.forSurface(context))
                   .toList(),
           begin: Alignment.topLeft,

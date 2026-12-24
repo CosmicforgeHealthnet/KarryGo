@@ -214,7 +214,7 @@ class _BusinessScene extends StatelessWidget {
         Positioned.fill(
           child: CustomPaint(
             painter: _OrbitPainter(
-              surface: const Color(0xFFE7EEE5).forSurface(context),
+              surface: const Color(0xFFE2F1F0).forSurface(context),
               ink: KarryamColors.tealInk.forInk(context),
             ),
           ),
@@ -355,7 +355,7 @@ class _CatalogueScene extends StatelessWidget {
         Positioned.fill(
           child: CustomPaint(
             painter: _OrbitPainter(
-              surface: const Color(0xFFE7EEE5).forSurface(context),
+              surface: const Color(0xFFE2F1F0).forSurface(context),
               ink: KarryamColors.tealInk.forInk(context),
             ),
           ),
@@ -511,7 +511,7 @@ class _FulfilmentScene extends StatelessWidget {
           child: CustomPaint(
             painter: _OrbitPainter(
               route: true,
-              surface: const Color(0xFFE7EEE5).forSurface(context),
+              surface: const Color(0xFFE2F1F0).forSurface(context),
               ink: KarryamColors.tealInk.forInk(context),
             ),
           ),
