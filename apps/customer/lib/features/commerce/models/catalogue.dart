@@ -347,7 +347,9 @@ class ShopItem {
     required this.productRef,
     this.mediaRefs = const [],
     required this.productName,
+    this.description = '',
     required this.brand,
+    this.temperatureZone = '',
     required this.variantRef,
     required this.variantName,
     required this.listingRef,
@@ -367,7 +369,9 @@ class ShopItem {
       productRef: readString(json, 'product_ref'),
       mediaRefs: readMediaRefs(json),
       productName: readString(json, 'product_name'),
+      description: readString(json, 'description'),
       brand: readString(json, 'brand'),
+      temperatureZone: readString(json, 'temperature_zone'),
       variantRef: readString(json, 'variant_ref'),
       variantName: readString(json, 'variant_name'),
       listingRef: readString(json, 'listing_ref'),
@@ -388,7 +392,13 @@ class ShopItem {
   final String productRef;
   final List<String> mediaRefs;
   final String productName;
+
+  /// What the shop wrote about the product.
+  final String description;
   final String brand;
+
+  /// How it is kept: AMBIENT, CHILLED or FROZEN.
+  final String temperatureZone;
   final String variantRef;
   final String variantName;
   final String listingRef;

@@ -472,11 +472,6 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
         final busy = controller.cartBusy(CommerceDomain.shop);
         final price = unit?.retailPriceMinor ?? _item.startingPriceMinor;
         final measured = unit?.isMeasured ?? false;
-        final facts = [
-          if (_item.brand.isNotEmpty) _item.brand,
-          if (_item.categoryName.isNotEmpty) _item.categoryName,
-          if (unit != null && _item.sellUnits.length == 1) unit.displayName,
-        ];
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -490,65 +485,65 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                     shrinkWrap: true,
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                     children: [
-                      // Product photos are shot on white: they sit on a white
-                      // tile in either theme rather than as a bright block.
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: ColoredBox(
-                          color: Colors.white,
-                          child: FoodPhoto(
-                            refs: _item.mediaRefs,
-                            height: 240,
-                            label: _item.productName,
-                            radius: 20,
+                      ProductGallery(
+                        refs: _item.mediaRefs,
+                        label: _item.productName,
+                        height: 280,
+                      ),
+                      const SizedBox(height: 20),
+                      if (_item.brand.isNotEmpty) ...[
+                        Text(
+                          _item.brand.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: .6,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 18),
+                        const SizedBox(height: 4),
+                      ],
                       Text(
                         _item.productName,
                         style: TextStyle(
                           fontSize: 24,
-                          height: 1.2,
-                          fontWeight: FontWeight.w800,
+                          height: 1.25,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: -.3,
                           color: colors.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           if (price != null)
                             Text(
                               '${measured ? 'From ' : ''}${money(price)}',
                               style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                color: colors.primary,
-                              ),
-                            ),
-                          const Spacer(),
-                          if (_item.onlyLeft != null)
-                            Text(
-                              'Only ${_item.onlyLeft} left',
-                              style: const TextStyle(
-                                fontSize: 13,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFFB7791F),
+                                color: colors.onSurface,
                               ),
                             ),
+                          if (unit != null && unit.displayName.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '/ ${unit.displayName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 10),
+                          const Spacer(),
+                          _StockTag(item: _item),
                         ],
                       ),
-                      if (facts.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          facts.join(' · '),
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
                       if (unit != null &&
                           !measured &&
                           unit.priceBreaks.isNotEmpty) ...[
@@ -558,41 +553,6 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           quantity: _quantity,
                           max: _maxFor(unit),
                           onPick: (q) => setState(() => _quantity = q),
-                        ),
-                      ],
-                      if (unit?.maximumOrderQuantity != null) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 16,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Up to ${unit!.maximumOrderQuantity} per order',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (_item.handlingFlags.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final flag in _item.handlingFlags)
-                              StatusPill(
-                                flag.replaceAll('_', ' ').toLowerCase(),
-                                tone: PillTone.warning,
-                              ),
-                          ],
                         ),
                       ],
                       if (widget.variants.length > 1) ...[
@@ -654,6 +614,33 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           ),
                         ),
                       ],
+                      if (_item.description.isNotEmpty) ...[
+                        const CommerceSectionTitle('About this product'),
+                        _ReadMore(_item.description),
+                      ],
+                      const CommerceSectionTitle('Details'),
+                      _Details(
+                        rows: [
+                          if (_item.categoryName.isNotEmpty)
+                            ('Category', _item.categoryName),
+                          if (_item.brand.isNotEmpty) ('Brand', _item.brand),
+                          if (_item.variantName.isNotEmpty)
+                            ('Size', _item.variantName),
+                          if (unit != null && unit.displayName.isNotEmpty)
+                            ('Sold as', unit.displayName),
+                          if (unit != null && unit.minimumOrderQuantity > 1)
+                            ('Least per order', '${unit.minimumOrderQuantity}'),
+                          if (unit?.maximumOrderQuantity != null)
+                            ('Most per order', '${unit!.maximumOrderQuantity}'),
+                          if (_storage(_item.temperatureZone) case final zone?)
+                            ('Storage', zone),
+                          if (_item.handlingFlags.isNotEmpty)
+                            (
+                              'Handling',
+                              _item.handlingFlags.map(_readable).join(', '),
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: 18),
                       _ReplacementRow(
                         value: _substitution,
@@ -935,6 +922,161 @@ class _PriceBreaks extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+String _readable(String code) {
+  final t = code.replaceAll('_', ' ').toLowerCase();
+  return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+}
+
+String? _storage(String zone) => switch (zone) {
+  'CHILLED' => 'Keep chilled',
+  'FROZEN' => 'Keep frozen',
+  'AMBIENT' => 'Room temperature',
+  _ => null,
+};
+
+/// In stock, Only 3 left, Pre-order or Sold out, in its state colour.
+class _StockTag extends StatelessWidget {
+  const _StockTag({required this.item});
+  final ShopItem item;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (label, color) = !item.canBuy
+        ? ('Sold out', colors.error)
+        : switch (item.stockState) {
+            'PREORDER' => ('Pre-order', const Color(0xFFB7791F)),
+            'BACKORDER' => ('Back-order', const Color(0xFFB7791F)),
+            _ when item.onlyLeft != null => (
+              'Only ${item.onlyLeft} left',
+              const Color(0xFFB7791F),
+            ),
+            _ => ('In stock', const Color(0xFF009595)),
+          };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Long descriptions start at four lines with "Read more".
+class _ReadMore extends StatefulWidget {
+  const _ReadMore(this.text);
+  final String text;
+  @override
+  State<_ReadMore> createState() => _ReadMoreState();
+}
+
+class _ReadMoreState extends State<_ReadMore> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = TextStyle(
+      fontSize: 15,
+      height: 1.5,
+      color: colors.onSurfaceVariant,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: 4,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: box.maxWidth);
+        final long = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: _open ? null : 4,
+              overflow: _open ? null : TextOverflow.ellipsis,
+            ),
+            if (long)
+              TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => setState(() => _open = !_open),
+                child: Text(_open ? 'Show less' : 'Read more'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Label left, value right, one quiet line between rows.
+class _Details extends StatelessWidget {
+  const _Details({required this.rows});
+  final List<(String, String)> rows;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0)
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: .5),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    rows[i].$1,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    rows[i].$2,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

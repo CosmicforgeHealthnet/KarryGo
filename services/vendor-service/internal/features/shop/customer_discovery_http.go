@@ -47,6 +47,7 @@ type CustomerDiscoveryItem struct {
 	CategoryName       string                    `json:"category_name"`
 	ProductRef         string                    `json:"product_ref"`
 	ProductName        string                    `json:"product_name"`
+	Description        string                    `json:"description,omitempty"`
 	Brand              string                    `json:"brand,omitempty"`
 	ProductClass       string                    `json:"product_class"`
 	VariantRef         string                    `json:"variant_ref"`
@@ -90,7 +91,7 @@ func CustomerViewOf(item DiscoveryItem) CustomerDiscoveryItem {
 		MediaRefs:   media,
 		ImageURLs:   customermedia.URLs(media),
 		CategoryRef: item.CategoryRef, CategoryName: item.CategoryName,
-		ProductRef: item.ProductRef, ProductName: item.ProductName, Brand: item.Brand,
+		ProductRef: item.ProductRef, ProductName: item.ProductName, Description: item.Description, Brand: item.Brand,
 		ProductClass: item.ProductClass, VariantRef: item.VariantRef, VariantName: item.VariantName,
 		TemperatureZone: item.TemperatureZone, ListingRef: item.ListingRef,
 		OperatingModel: item.OperatingModel, RetailEnabled: item.RetailEnabled,

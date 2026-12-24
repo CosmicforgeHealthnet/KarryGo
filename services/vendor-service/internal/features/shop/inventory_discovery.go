@@ -82,6 +82,7 @@ type DiscoveryItem struct {
 	CategoryName            string                    `json:"category_name"`
 	ProductRef              string                    `json:"product_ref"`
 	ProductName             string                    `json:"product_name"`
+	Description             string                    `json:"description,omitempty"`
 	Brand                   string                    `json:"brand,omitempty"`
 	ProductClass            string                    `json:"product_class"`
 	VariantRef              string                    `json:"variant_ref"`
@@ -492,7 +493,7 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 	if _, err = tx.Exec(ctx, `SET LOCAL enable_nestloop = off`); err != nil {
 		return nil, false, 0, 0, err
 	}
-	rows, err := tx.Query(ctx, `SELECT c.id,c.name,p.id,p.name,COALESCE(p.brand,''),p.product_class,v.id,v.name,v.temperature_zone,l.id,COALESCE(l.operating_model,''),l.retail_enabled,l.wholesale_enabled,COALESCE(l.retail_price_override_minor,v.retail_price_minor),l.auto_hide_when_unavailable,l.stock_tracking,l.sold_out,ARRAY(SELECT m.media_ref FROM shop_product_media m WHERE m.product_id=p.id AND m.business_id=p.business_id ORDER BY m.position,m.id)
+	rows, err := tx.Query(ctx, `SELECT c.id,c.name,p.id,p.name,COALESCE(p.description,''),COALESCE(p.brand,''),p.product_class,v.id,v.name,v.temperature_zone,l.id,COALESCE(l.operating_model,''),l.retail_enabled,l.wholesale_enabled,COALESCE(l.retail_price_override_minor,v.retail_price_minor),l.auto_hide_when_unavailable,l.stock_tracking,l.sold_out,ARRAY(SELECT m.media_ref FROM shop_product_media m WHERE m.product_id=p.id AND m.business_id=p.business_id ORDER BY m.position,m.id)
 		FROM shop_branch_listings l JOIN shop_variants v ON v.id=l.variant_id AND v.business_id=l.business_id
 		JOIN shop_products p ON p.id=l.product_id AND p.business_id=l.business_id JOIN shop_categories c ON c.id=p.category_id AND c.business_id=p.business_id
 		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.status='ACTIVE' AND p.status='ACTIVE' AND v.status='ACTIVE' AND c.status='ACTIVE'
@@ -507,7 +508,7 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 	var items []DiscoveryItem
 	for rows.Next() {
 		var item DiscoveryItem
-		if err = rows.Scan(&item.CategoryRef, &item.CategoryName, &item.ProductRef, &item.ProductName, &item.Brand, &item.ProductClass, &item.VariantRef, &item.VariantName, &item.TemperatureZone, &item.ListingRef, &item.OperatingModel, &item.RetailEnabled, &item.WholesaleEnabled, &item.StartingPriceMinor, &item.AutoHideWhenUnavailable, &item.StockTracking, &item.SoldOut, &item.MediaRefs); err != nil {
+		if err = rows.Scan(&item.CategoryRef, &item.CategoryName, &item.ProductRef, &item.ProductName, &item.Description, &item.Brand, &item.ProductClass, &item.VariantRef, &item.VariantName, &item.TemperatureZone, &item.ListingRef, &item.OperatingModel, &item.RetailEnabled, &item.WholesaleEnabled, &item.StartingPriceMinor, &item.AutoHideWhenUnavailable, &item.StockTracking, &item.SoldOut, &item.MediaRefs); err != nil {
 			return nil, false, 0, 0, err
 		}
 		items = append(items, item)

@@ -61,7 +61,10 @@ class FoodPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final ref = refs
         .where(
-          (r) => r.startsWith('assets/food/') || r.startsWith('assets/home/') || CommerceMedia.isLoadable(r),
+          (r) =>
+              r.startsWith('assets/food/') ||
+              r.startsWith('assets/home/') ||
+              CommerceMedia.isLoadable(r),
         )
         .firstOrNull;
     final fallback = Container(
@@ -543,6 +546,214 @@ class FoodMessage extends StatelessWidget {
           ),
         ],
       ],
+    ),
+  );
+}
+
+/// Every photo the vendor added, swipeable, with dots and a count. Tap a
+/// photo to see it full screen and pinch to zoom.
+class ProductGallery extends StatefulWidget {
+  const ProductGallery({
+    super.key,
+    required this.refs,
+    required this.label,
+    this.height = 280,
+    this.radius = 22,
+    this.fallbackSymbol = CustomerSymbol.food,
+  });
+  final List<String> refs;
+  final String label;
+  final double height, radius;
+  final CustomerSymbol fallbackSymbol;
+
+  /// The photos that can actually be shown, once each.
+  static List<String> photosOf(List<String> refs) {
+    final out = <String>[];
+    for (final r in refs) {
+      final ok =
+          r.startsWith('assets/food/') ||
+          r.startsWith('assets/home/') ||
+          CommerceMedia.isLoadable(r);
+      if (ok && !out.contains(r)) out.add(r);
+    }
+    return out;
+  }
+
+  @override
+  State<ProductGallery> createState() => _ProductGalleryState();
+}
+
+class _ProductGalleryState extends State<ProductGallery> {
+  final _pages = PageController();
+  int _at = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _open(List<String> photos) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) =>
+          _PhotoViewer(photos: photos, start: _at, label: widget.label),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = ProductGallery.photosOf(widget.refs);
+    Widget photo(String ref) => ColoredBox(
+      // Product photos are shot on white: a white tile in either theme.
+      color: Colors.white,
+      child: FoodPhoto(
+        refs: [ref],
+        height: widget.height,
+        label: widget.label,
+        radius: 0,
+        fallbackSymbol: widget.fallbackSymbol,
+      ),
+    );
+    if (photos.length < 2) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(widget.radius),
+        child: photos.isEmpty
+            ? FoodPhoto(
+                refs: const [],
+                height: widget.height,
+                label: widget.label,
+                radius: 0,
+                fallbackSymbol: widget.fallbackSymbol,
+              )
+            : GestureDetector(
+                onTap: () => _open(photos),
+                child: photo(photos.first),
+              ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(widget.radius),
+      child: SizedBox(
+        height: widget.height,
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller: _pages,
+              itemCount: photos.length,
+              onPageChanged: (i) => setState(() => _at = i),
+              itemBuilder: (_, i) => GestureDetector(
+                onTap: () => _open(photos),
+                child: photo(photos[i]),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              right: 12,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: .55),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    '${_at + 1}/${photos.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < photos.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: i == _at ? 18 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _at
+                            ? const Color(0xFF00A3A3)
+                            : Colors.black.withValues(alpha: .22),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoViewer extends StatefulWidget {
+  const _PhotoViewer({
+    required this.photos,
+    required this.start,
+    required this.label,
+  });
+  final List<String> photos;
+  final int start;
+  final String label;
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final _pages = PageController(initialPage: widget.start);
+  late int _at = widget.start;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      title: widget.photos.length > 1
+          ? Text('${_at + 1} of ${widget.photos.length}')
+          : null,
+    ),
+    body: PageView.builder(
+      controller: _pages,
+      itemCount: widget.photos.length,
+      onPageChanged: (i) => setState(() => _at = i),
+      itemBuilder: (_, i) {
+        final ref = widget.photos[i];
+        return InteractiveViewer(
+          maxScale: 4,
+          child: Center(
+            child: ref.startsWith('assets/')
+                ? Image.asset(ref.split('#').first, fit: BoxFit.contain)
+                : CommerceMedia.image(
+                    ref,
+                    fit: BoxFit.contain,
+                    fallback: const SizedBox.shrink(),
+                    semanticLabel: widget.label,
+                  ),
+          ),
+        );
+      },
     ),
   );
 }

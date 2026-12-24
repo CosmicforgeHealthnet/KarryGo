@@ -611,11 +611,10 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                     children: [
                       if (_item.mediaRefs.isNotEmpty) ...[
-                        FoodPhoto(
+                        ProductGallery(
                           refs: _item.mediaRefs,
-                          height: 205,
                           label: _item.name,
-                          radius: 22,
+                          height: 240,
                         ),
                         const SizedBox(height: 22),
                       ],
