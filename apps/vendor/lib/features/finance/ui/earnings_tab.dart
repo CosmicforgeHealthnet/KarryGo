@@ -552,7 +552,7 @@ class _EarningsTabState extends State<EarningsTab> {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: m.t(13, w: FontWeight.w600),
+                style: m.t(13),
               ),
             ],
           ),
@@ -1413,7 +1413,7 @@ class _FilteredListState extends State<_FilteredList> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(title, style: m.t(18, w: FontWeight.w700)),
+              child: Text(title, style: m.t(17, w: FontWeight.w700)),
             ),
             for (final (value, label) in options)
               ListTile(
@@ -1461,29 +1461,28 @@ class _FilteredListState extends State<_FilteredList> {
   Widget _chip(_E m, String label, bool on, VoidCallback onTap) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: Material(
-      color: on ? m.teal : m.card,
-      shape: StadiumBorder(side: BorderSide(color: on ? m.teal : m.line)),
+      color: on ? m.tint : m.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: on ? m.teal.withValues(alpha: .5) : m.line),
+      ),
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 label,
-                style: m.t(
-                  13,
-                  w: FontWeight.w600,
-                  c: on ? Colors.white : m.ink,
-                ),
+                style: m.t(13, w: FontWeight.w500, c: on ? m.teal : m.ink),
               ),
               const SizedBox(width: 2),
               Icon(
                 Icons.expand_more_rounded,
                 size: 18,
-                color: on ? Colors.white : m.muted,
+                color: on ? m.teal : m.muted,
               ),
             ],
           ),
@@ -1553,7 +1552,7 @@ class _FilteredListState extends State<_FilteredList> {
                       _status = null;
                       _sort = 'Newest';
                     }),
-                    style: TextButton.styleFrom(foregroundColor: m.teal),
+                    style: TextButton.styleFrom(foregroundColor: m.muted),
                     child: const Text('Clear'),
                   ),
               ],
