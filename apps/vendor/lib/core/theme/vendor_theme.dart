@@ -99,9 +99,9 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
         brightness: brightness,
       ).copyWith(
         primary: KarryamColors.teal,
-        onPrimary: KarryamColors.navy,
+        onPrimary: Colors.white,
         secondary: KarryamColors.teal,
-        onSecondary: KarryamColors.navy,
+        onSecondary: Colors.white,
         surface: surface,
         onSurface: ink,
         onSurfaceVariant: muted,
@@ -233,7 +233,7 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: dark ? const Color(0xFF00BFAE) : KarryamColors.teal,
-        foregroundColor: KarryamColors.navy,
+        foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(52),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
