@@ -34,6 +34,7 @@ import (
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"cosmicforge/logistics/shared/go/serviceauth"
 
+	vendoranalytics "cosmicforge/logistics/services/vendor-service/internal/features/analytics"
 	vendorauthhttp "cosmicforge/logistics/services/vendor-service/internal/features/auth/http"
 	vendorauthrepositories "cosmicforge/logistics/services/vendor-service/internal/features/auth/repositories"
 	vendorauthusecases "cosmicforge/logistics/services/vendor-service/internal/features/auth/usecases"
@@ -46,7 +47,6 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/cost"
 	"cosmicforge/logistics/services/vendor-service/internal/features/crm"
 	"cosmicforge/logistics/services/vendor-service/internal/features/delivery"
-	vendoranalytics "cosmicforge/logistics/services/vendor-service/internal/features/analytics"
 	financeprojection "cosmicforge/logistics/services/vendor-service/internal/features/finance_projection"
 	"cosmicforge/logistics/services/vendor-service/internal/features/food"
 	"cosmicforge/logistics/services/vendor-service/internal/features/fulfilment"
