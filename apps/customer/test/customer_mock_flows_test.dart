@@ -9,7 +9,6 @@ import 'package:customer/features/commerce/ui/commerce_scope.dart';
 import 'package:customer/features/commerce/ui/commerce_home_screen.dart';
 import 'package:customer/features/commerce/ui/commerce_search_screen.dart';
 import 'package:customer/features/commerce/models/catalogue.dart';
-import 'package:customer/shared/design/customer_journey.dart';
 import 'package:customer/features/hauling/state/hauling_booking_controller.dart';
 import 'package:customer/features/hauling/ui/hauling_flow_screen.dart';
 import 'package:flutter/services.dart';
@@ -508,13 +507,13 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  mealAdded = await showModalBottomSheet<bool>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => FoodItemSheet(
-                      scope: foodScope,
-                      storefront: restaurant,
-                      item: dish,
+                  mealAdded = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => FoodItemSheet(
+                        scope: foodScope,
+                        storefront: restaurant,
+                        item: dish,
+                      ),
                     ),
                   );
                 },
@@ -527,14 +526,15 @@ void main() {
       await tester.tap(find.text('Open meal'));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<JourneyButton>(find.byType(JourneyButton)).onPressed,
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
       await tester.ensureVisible(find.text('Egg'));
       await tester.tap(find.text('Egg'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Add to cart -'), findsOneWidget);
-      await tester.tap(find.textContaining('Add to cart -'));
+      expect(find.text('Add to cart'), findsOneWidget);
+      await tester.tap(find.text('Add to cart'));
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(mealAdded, isTrue);
       expect(foodCommerce.cart(CommerceDomain.food)?.itemCount, 1);
@@ -849,7 +849,8 @@ void main() {
         image.dispose();
       });
 
-      await tester.tap(find.textContaining('Add to cart -'));
+      await tester.tap(find.text('Add to cart'));
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Open cart'));

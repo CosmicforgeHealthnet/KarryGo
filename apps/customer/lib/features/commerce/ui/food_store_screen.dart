@@ -4,6 +4,7 @@ import '../../../shared/design/customer_icons.dart';
 import 'cart_access.dart';
 import '../../../shared/design/customer_journey.dart';
 import 'package:flutter/material.dart';
+import 'product_page.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../models/cart.dart';
@@ -86,25 +87,15 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
   }
 
   Future<void> _openItem(FoodItem item) async {
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => FoodItemSheet(
+    final added = await openProductPage(
+      context,
+      FoodItemSheet(
         scope: widget.scope,
         storefront: widget.storefront,
         item: item,
       ),
     );
-    if (added == true && mounted) {
+    if (added && mounted) {
       showJourneyToast(context, '${item.name} added to your cart.');
     }
   }
@@ -553,12 +544,12 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
     });
   }
 
-  Future<void> _add() async {
+  Future<bool> _add() async {
     final controller = widget.scope.controller;
     if (controller.cartBusy(CommerceDomain.food) ||
         !widget.storefront.canOrder ||
         !_item.sellability.sellable) {
-      return;
+      return false;
     }
     if (controller.wouldReplaceFoodCart(widget.storefront.branchId)) {
       final replace = await showJourneyConfirm(
@@ -569,8 +560,8 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
         action: 'Start a new cart',
         destructive: true,
       );
-      if (replace != true) return;
-      if (!await controller.clearCart(CommerceDomain.food)) return;
+      if (replace != true) return false;
+      if (!await controller.clearCart(CommerceDomain.food)) return false;
     }
     final added = await controller.addToCart(
       CommerceDomain.food,
@@ -586,7 +577,7 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
         ],
       ),
     );
-    if (added && mounted) Navigator.of(context).pop(true);
+    return added;
   }
 
   @override
@@ -597,211 +588,112 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
       builder: (context, _) {
         final incomplete = _incompleteGroup;
         final busy = controller.cartBusy(CommerceDomain.food);
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+        final open = widget.storefront.canOrder && _item.sellability.sellable;
+        return ProductPage(
+          photos: _item.mediaRefs,
+          label: _item.name,
+          actions: [
+            CommerceCartAction(
+              scope: widget.scope,
+              domain: CommerceDomain.food,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                    children: [
-                      if (_item.mediaRefs.isNotEmpty) ...[
-                        ProductGallery(
-                          refs: _item.mediaRefs,
-                          label: _item.name,
-                          height: 240,
-                        ),
-                        const SizedBox(height: 22),
-                      ],
-                      Text(
-                        _item.name,
-                        style: customerTextStyle(
-                          context,
-                          journeyTitle,
-                        ).copyWith(fontSize: 24),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        money(_unitPrice),
-                        style: customerTextStyle(
-                          context,
-                          journeyTitle,
-                        ).copyWith(fontSize: 22),
-                      ),
-                      if (_item.description.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _item.description,
-                          style: TextStyle(
-                            color: customerColor(
-                              context,
-                              CustomerFigmaColors.muted,
-                              role: CustomerColorRole.foreground,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (_item.prepMaxMinutes > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Ready in about ${_item.prepMinMinutes}-${_item.prepMaxMinutes} min',
-                            style: TextStyle(
-                              color: customerColor(
-                                context,
-                                CustomerFigmaColors.muted,
-                                role: CustomerColorRole.foreground,
-                              ),
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                      if (_item.dietaryCodes.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final code in _item.dietaryCodes)
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const FoodSymbol('leaf', size: 17),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      code.replaceAll('_', ' ').toLowerCase(),
-                                      style: customerTextStyle(
-                                        context,
-                                        journeyBody,
-                                      ).copyWith(fontSize: 14),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (_item.allergenCodes.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: JourneyNotice(
-                            'Contains ${_item.allergenCodes.map((c) => c.replaceAll('_', ' ').toLowerCase()).join(', ')}.',
-                            title: 'Allergen information',
-                            tone: JourneyTone.warning,
-                          ),
-                        ),
-                      if (_item.variants.length > 1) ...[
-                        const CommerceSectionTitle('Choose a size'),
-                        for (final variant in _item.variants)
-                          FoodOption(
-                            title: variant.name,
-                            price: money(_item.unitPriceFor(variant)),
-                            selected: _variant == variant,
-                            radio: true,
-                            enabled: !busy,
-                            onTap: () => setState(() => _variant = variant),
-                          ),
-                      ],
-                      for (final group in _item.modifierGroups) ...[
-                        CommerceSectionTitle(group.name),
-                        Text(
-                          _groupRule(group),
-                          style: TextStyle(
-                            color: customerColor(
-                              context,
-                              CustomerFigmaColors.muted,
-                              role: CustomerColorRole.foreground,
-                            ),
-                            fontSize: 15,
-                          ),
-                        ),
-                        if (group.description.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              group.description,
-                              style: customerTextStyle(
-                                context,
-                                journeyBody,
-                              ).copyWith(fontSize: 14),
-                            ),
-                          ),
-                        for (final modifier in group.modifiers)
-                          FoodOption(
-                            title: modifier.name,
-                            price: modifier.priceDeltaMinor == 0
-                                ? 'Included'
-                                : '+${money(modifier.priceDeltaMinor)}',
-                            selected:
-                                _chosen[group.id]?.contains(modifier.id) ??
-                                false,
-                            radio: group.maxSelect == 1,
-                            enabled: !busy,
-                            onTap: () => _toggle(group, modifier),
-                          ),
-                      ],
-                      const SizedBox(height: 20),
-                      if (controller.cartError != null)
-                        InlineError(controller.cartError!),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'Quantity',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: customerColor(
-                                  context,
-                                  journeyInk,
-                                  role: CustomerColorRole.foreground,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          QuantityStepper(
-                            value: _quantity,
-                            onChanged: busy
-                                ? null
-                                : (v) => setState(() => _quantity = v),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      JourneyButton(
-                        label: incomplete == null
-                            ? 'Add to cart - ${money(_unitPrice * _quantity)}'
-                            : 'Choose ${incomplete.name}',
-                        busy: busy,
-                        onPressed:
-                            incomplete == null &&
-                                !busy &&
-                                widget.storefront.canOrder &&
-                                _item.sellability.sellable
-                            ? _add
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          ],
+          bottom: ProductAddBar(
+            label: !open
+                ? 'Unavailable'
+                : incomplete == null
+                ? 'Add to cart'
+                : 'Choose ${incomplete.name}',
+            total: incomplete == null && open
+                ? money(_unitPrice * _quantity)
+                : null,
+            quantity: _quantity,
+            onQuantity: busy || !open
+                ? null
+                : (v) => setState(() => _quantity = v),
+            busy: busy,
+            onAdd: incomplete == null && !busy && open ? _add : null,
           ),
+          children: [
+            ProductHeader(
+              brand: widget.storefront.displayName,
+              name: _item.name,
+              price: money(_unitPrice),
+              tag: open ? null : 'Unavailable',
+              tagColor: Theme.of(context).colorScheme.error,
+            ),
+            if (_item.description.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              ProductReadMore(_item.description),
+            ],
+            if (_item.prepMaxMinutes > 0 || _item.dietaryCodes.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              ProductFacts([
+                if (_item.prepMaxMinutes > 0)
+                  (
+                    Icons.schedule_rounded,
+                    'Ready in',
+                    '${_item.prepMinMinutes}–${_item.prepMaxMinutes} min',
+                  ),
+                if (_item.dietaryCodes.isNotEmpty)
+                  (
+                    Icons.eco_outlined,
+                    'Diet',
+                    _item.dietaryCodes
+                        .map((c) => c.replaceAll('_', ' ').toLowerCase())
+                        .join(', '),
+                  ),
+              ]),
+            ],
+            if (_item.allergenCodes.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              JourneyNotice(
+                'Contains ${_item.allergenCodes.map((c) => c.replaceAll('_', ' ').toLowerCase()).join(', ')}.',
+                title: 'Allergen information',
+                tone: JourneyTone.warning,
+              ),
+            ],
+            if (_item.variants.length > 1) ...[
+              const ProductSection('Choose a size', note: 'Required'),
+              for (final variant in _item.variants)
+                ProductOptionCard(
+                  title: variant.name,
+                  trailing: money(_item.unitPriceFor(variant)),
+                  selected: _variant == variant,
+                  enabled: !busy,
+                  onTap: () => setState(() => _variant = variant),
+                ),
+            ],
+            for (final group in _item.modifierGroups) ...[
+              ProductSection(group.name, note: _groupRule(group)),
+              if (group.description.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    group.description,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              for (final modifier in group.modifiers)
+                ProductOptionCard(
+                  title: modifier.name,
+                  trailing: modifier.priceDeltaMinor == 0
+                      ? 'Included'
+                      : '+${money(modifier.priceDeltaMinor)}',
+                  selected: _chosen[group.id]?.contains(modifier.id) ?? false,
+                  radio: group.maxSelect == 1,
+                  enabled: !busy,
+                  onTap: () => _toggle(group, modifier),
+                ),
+            ],
+            if (controller.cartError != null) ...[
+              const SizedBox(height: 12),
+              InlineError(controller.cartError!),
+            ],
+          ],
         );
       },
     );
@@ -810,10 +702,10 @@ class _FoodItemSheetState extends State<FoodItemSheet> {
   String _groupRule(FoodModifierGroup group) {
     final min = group.minimumChoices;
     final max = group.maxSelect;
-    if (min > 0 && max == min) return 'Choose $min (required)';
-    if (min > 0 && max > min) return 'Choose $min to $max (required)';
-    if (min > 0) return 'Choose at least $min (required)';
-    if (max > 0) return 'Optional, up to $max';
+    if (min > 0 && max == min) return 'Choose $min · Required';
+    if (min > 0 && max > min) return 'Choose $min–$max · Required';
+    if (min > 0) return 'At least $min · Required';
+    if (max > 0) return 'Up to $max · Optional';
     return 'Optional';
   }
 }
