@@ -104,6 +104,12 @@ String _time(DateTime? d) {
 
 int _n(Object? v) => (v as num?)?.toInt() ?? 0;
 
+/// The short order code people say: its last four characters.
+String _four(String id) {
+  final code = shortOrderId(id);
+  return code.substring(math.max(0, code.length - 4));
+}
+
 /// A long reference, kept to one line: its start and its end.
 String _shortRef(String ref) => ref.length <= 18
     ? ref
@@ -757,54 +763,56 @@ class _EarningsTabState extends State<EarningsTab> {
       for (final e in _earnings)
         if (_n(e['on_its_way_minor']) > 0) e,
     ];
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: .6,
-        maxChildSize: .9,
-        builder: (context, scroll) => ListView(
-          controller: scroll,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          children: [
-            Text('Pending', style: m.t(22, w: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(
-              _money(_pending),
-              style: m.t(28, w: FontWeight.w700).copyWith(letterSpacing: -.6),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'From orders that aren’t complete yet. Each moves to your balance when its order is complete.',
-              style: m.t(13, c: m.muted).copyWith(height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            if (rows.isEmpty)
-              Text('Nothing pending right now.', style: m.t(13, c: m.muted))
-            else
-              Container(
-                decoration: m.box(),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < rows.length; i++) ...[
-                      if (i > 0) Divider(height: 1, indent: 16, color: m.line),
-                      _OrderRow(
-                        row: rows[i],
-                        show: _show,
-                        pending: true,
-                        onOpen: (r) {
-                          Navigator.pop(context);
-                          _openOrder(r);
-                        },
-                      ),
-                    ],
-                  ],
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        Builder(
+          builder: (context) => _page(
+            context,
+            'Pending',
+            ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+              children: [
+                Text(
+                  _money(_pending),
+                  style: m
+                      .t(36, w: FontWeight.w700)
+                      .copyWith(letterSpacing: -.9),
                 ),
-              ),
-          ],
+                const SizedBox(height: 6),
+                Text(
+                  'Money from orders that aren\u2019t complete yet. Each moves to your balance when its order is complete.',
+                  style: m.t(14, c: m.muted).copyWith(height: 1.45),
+                ),
+                const SizedBox(height: 24),
+                if (rows.isEmpty)
+                  _empty(
+                    m,
+                    Icons.hourglass_bottom_rounded,
+                    'Nothing pending',
+                    'Money from orders in progress shows here.',
+                  )
+                else
+                  Container(
+                    decoration: m.box(),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < rows.length; i++) ...[
+                          if (i > 0)
+                            Divider(height: 1, indent: 18, color: m.line),
+                          _OrderRow(
+                            row: rows[i],
+                            show: _show,
+                            pending: true,
+                            onOpen: _openOrder,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -939,7 +947,7 @@ class _Tx {
       : credit
       ? (order == null
             ? 'Order payment'
-            : 'Order #${shortOrderId(order!).substring(math.max(0, shortOrderId(order!).length - 4))} paid')
+            : 'Payment for order #${_four(order!)}')
       : 'Money out';
 
   IconData get icon => withdrawal
@@ -976,22 +984,22 @@ class TransactionDetailScreen extends StatelessWidget {
     final m = _E(context);
     final tx = _Tx(row, controller);
     final status = tx.status;
-    Widget fact(String label, String value, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+    Widget fact(String label, String value, {Widget? trailing}) => SizedBox(
+      height: 52,
       child: Row(
         children: [
+          Text(label, style: m.t(15, c: m.muted)),
+          const SizedBox(width: 16),
           Expanded(
-            child: Text(label, style: m.t(15, c: m.muted)),
-          ),
-          Flexible(
-            flex: 2,
             child: Text(
               value,
               textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: m.t(15, w: FontWeight.w600),
             ),
           ),
-          ?trailing,
+          if (trailing != null) ...[const SizedBox(width: 4), trailing],
         ],
       ),
     );
@@ -1049,9 +1057,11 @@ class TransactionDetailScreen extends StatelessWidget {
             decoration: m.box(),
             child: Column(
               children: [
-                fact('Type', tx.credit ? 'Money in' : 'Money out'),
-                Divider(height: 1, color: m.line),
-                fact('Date', _time(_when(row['created_at']))),
+                fact('Date & time', _time(_when(row['created_at']))),
+                if (tx.order != null) ...[
+                  Divider(height: 1, color: m.line),
+                  fact('Order', '#${_four(tx.order!)}'),
+                ],
                 if (tx.bankLine != null) ...[
                   Divider(height: 1, color: m.line),
                   fact('Bank', tx.bankLine!),
@@ -1094,7 +1104,7 @@ class TransactionDetailScreen extends StatelessWidget {
                       ('Order total', 'sales_minor', false),
                       ('Karryam fee', 'commission_minor', true),
                       ('Refunded', 'refunded_minor', true),
-                      ('You got', 'earned_minor', false),
+                      ('You receive', 'earned_minor', false),
                     ])
                       if (_n(e[key]) > 0 || key == 'earned_minor')
                         Padding(
