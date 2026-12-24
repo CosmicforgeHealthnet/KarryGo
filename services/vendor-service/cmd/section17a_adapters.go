@@ -736,15 +736,20 @@ func (a *section17AShopAuthority) ValidateShopCartItem(
 		return cart.ValidatedItem{}, cart.ErrInvalidCatalogueItem
 	}
 
+	// The cart refuses what is certain: over the shop's per-order limit,
+	// switched off as sold out, or more than a counted shelf holds. The
+	// counted figure is a projection that can lag a fresh delivery, so an
+	// empty projection is left to checkout, which holds real stock.
 	switch {
 	case sellability.Sellable:
 	case sellability.ReasonCode == "MAX_ORDER_EXCEEDED":
 		return cart.ValidatedItem{}, cart.ErrOrderLimit
-	case sellability.ReasonCode == "INSUFFICIENT_STOCK" || sellability.ReasonCode == "OUT_OF_STOCK" ||
-		sellability.ReasonCode == shop.ReasonSoldOut:
+	case sellability.ReasonCode == shop.ReasonSoldOut:
 		return cart.ValidatedItem{}, cart.ErrNotEnoughStock
-	default:
-		return cart.ValidatedItem{}, cart.ErrNotSellable
+	case sellability.ReasonCode == "INSUFFICIENT_STOCK" &&
+		sellability.Availability.PhysicalOnHand > 0 &&
+		input.Quantity > sellability.Availability.PhysicalAvailable:
+		return cart.ValidatedItem{}, cart.ErrNotEnoughStock
 	}
 
 	inventoryRevision := sellability.InventoryRevision
