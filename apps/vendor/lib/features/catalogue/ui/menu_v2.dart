@@ -41,7 +41,7 @@ class _M {
   Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
-  Color get onTeal => const Color(0xFF092339);
+  Color get onTeal => Colors.white;
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.3);
   BoxDecoration box() => BoxDecoration(

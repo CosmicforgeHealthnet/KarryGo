@@ -811,8 +811,8 @@ class _V2StatsState extends State<V2Stats> {
         : null;
     final everSold = widget.orders.any((o) => !_gone.contains(o['status']));
     // Customer aqua with navy writing, as in the customer app.
-    const white = Color(0xFF092339);
-    final soft = white.withValues(alpha: .78);
+    const white = Colors.white;
+    final soft = white.withValues(alpha: .85);
 
     // Three honest states: a day with sales, a quiet day so far, and a
     // brand-new store.
@@ -970,8 +970,8 @@ class _CardFact extends StatelessWidget {
         icon,
         size: 16,
         color: star
-            ? const Color(0xFF8A5300)
-            : const Color(0xFF092339).withValues(alpha: .78),
+            ? const Color(0xFFFFE08A)
+            : Colors.white.withValues(alpha: .78),
       ),
       const SizedBox(width: 5),
       Text(
@@ -979,7 +979,7 @@ class _CardFact extends StatelessWidget {
         style: TextStyle(
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
-          color: const Color(0xFF092339).withValues(alpha: .85),
+          color: Colors.white.withValues(alpha: .85),
         ),
       ),
     ],
@@ -1042,20 +1042,20 @@ class _SalesLine extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            const Color(0xFF092339).withValues(alpha: .16),
-            const Color(0xFF092339).withValues(alpha: 0),
+            Colors.white.withValues(alpha: .16),
+            Colors.white.withValues(alpha: 0),
           ],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF092339).withValues(alpha: .85)
+        ..color = Colors.white.withValues(alpha: .85)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(pts.last, 3.5, Paint()..color = const Color(0xFF092339));
+    canvas.drawCircle(pts.last, 3.5, Paint()..color = Colors.white);
   }
 
   @override
@@ -1245,7 +1245,7 @@ class V2TopSellers extends StatelessWidget {
                             style: l.text(
                               11,
                               weight: FontWeight.w800,
-                              color: i == 0 ? const Color(0xFF092339) : l.ink,
+                              color: i == 0 ? Colors.white : l.ink,
                             ),
                           ),
                         ),
@@ -1715,7 +1715,7 @@ class V2NewOrder extends StatelessWidget {
                       onPressed: onAccept,
                       style: FilledButton.styleFrom(
                         backgroundColor: l.fill,
-                        foregroundColor: const Color(0xFF092339),
+                        foregroundColor: Colors.white,
                         minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         textStyle: const TextStyle(
@@ -3252,7 +3252,7 @@ class _OrderThumb extends StatelessWidget {
                   style: l.text(
                     11.5,
                     weight: FontWeight.w700,
-                    color: const Color(0xFF092339),
+                    color: Colors.white,
                   ),
                 ),
               ),
@@ -3346,7 +3346,7 @@ class V2NewOrderCard extends StatelessWidget {
                             Icon(
                               Icons.bolt_rounded,
                               size: 16,
-                              color: const Color(0xFF092339),
+                              color: Colors.white,
                             ),
                             const SizedBox(width: 3),
                             Text(
@@ -3354,7 +3354,7 @@ class V2NewOrderCard extends StatelessWidget {
                               style: l.text(
                                 12.5,
                                 weight: FontWeight.w700,
-                                color: const Color(0xFF092339),
+                                color: Colors.white,
                               ),
                             ),
                           ],
@@ -3445,7 +3445,7 @@ class V2NewOrderCard extends StatelessWidget {
                           onPressed: onAccept,
                           style: FilledButton.styleFrom(
                             backgroundColor: l.fill,
-                            foregroundColor: const Color(0xFF092339),
+                            foregroundColor: Colors.white,
                             minimumSize: const Size(0, 44),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -3756,9 +3756,7 @@ class V2OrderViews extends StatelessWidget {
                               style: l.text(
                                 11.5,
                                 weight: FontWeight.w700,
-                                color: value == view
-                                    ? const Color(0xFF092339)
-                                    : l.muted,
+                                color: value == view ? Colors.white : l.muted,
                               ),
                             ),
                           ),
@@ -4013,7 +4011,7 @@ class V2ActiveOrderCard extends StatelessWidget {
                             onPressed: () => onStep!(step.$2),
                             style: FilledButton.styleFrom(
                               backgroundColor: l.fill,
-                              foregroundColor: const Color(0xFF092339),
+                              foregroundColor: Colors.white,
                               minimumSize: const Size(0, 38),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 18,
@@ -4395,7 +4393,7 @@ class V2OrderTabs extends StatelessWidget {
                                   11.5,
                                   weight: FontWeight.w700,
                                   color: tab == 'Needs action'
-                                      ? const Color(0xFF092339)
+                                      ? Colors.white
                                       : (value == tab ? l.green : l.muted),
                                 ),
                               ),

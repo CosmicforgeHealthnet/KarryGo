@@ -761,7 +761,7 @@ class _W {
   Color get fill => const Color(0xFF00BFAE);
   Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
-  Color get onTeal => const Color(0xFF092339);
+  Color get onTeal => Colors.white;
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.25);

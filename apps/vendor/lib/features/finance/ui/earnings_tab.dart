@@ -327,8 +327,8 @@ class _EarningsTabState extends State<EarningsTab> {
 
   Widget _balance(_E m) {
     // Customer aqua with navy writing, as in the customer app.
-    const white = Color(0xFF092339);
-    final soft = white.withValues(alpha: .78);
+    const white = Colors.white;
+    final soft = white.withValues(alpha: .85);
     final brand = m.fill;
     final loading =
         !_sample &&
@@ -411,7 +411,7 @@ class _EarningsTabState extends State<EarningsTab> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: white,
                               side: BorderSide(
-                                color: white.withValues(alpha: .45),
+                                color: white.withValues(alpha: .6),
                               ),
                               shape: const StadiumBorder(),
                               minimumSize: const Size(0, 36),
@@ -547,7 +547,7 @@ class _EarningsTabState extends State<EarningsTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(color: brand, shape: BoxShape.circle),
-                child: Icon(icon, color: const Color(0xFF092339), size: 24),
+                child: Icon(icon, color: Colors.white, size: 24),
               ),
               const SizedBox(height: 8),
               Text(
@@ -645,7 +645,7 @@ class _EarningsTabState extends State<EarningsTab> {
             width: 46,
             height: 46,
             decoration: BoxDecoration(color: m.fill, shape: BoxShape.circle),
-            child: Icon(icon, color: const Color(0xFF092339), size: 22),
+            child: Icon(icon, color: Colors.white, size: 22),
           ),
         ),
         const SizedBox(height: 14),

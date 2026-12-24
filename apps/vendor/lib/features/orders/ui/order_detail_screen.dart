@@ -584,7 +584,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Color get _amber => _dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get _red => _dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get _green => _dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
-  Color get _onTeal => const Color(0xFF092339);
+  Color get _onTeal => Colors.white;
   TextStyle _t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? _ink, height: 1.3);
 
