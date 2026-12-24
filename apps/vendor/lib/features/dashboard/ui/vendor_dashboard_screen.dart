@@ -1071,7 +1071,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       Icons.add_circle_outline_rounded,
       c.food ? 'Add item' : 'Add product',
       c.food
-          ? () => _quickAdd(foodOnly: true)
+          ? (c.branchId == null ? () {} : _addDish)
           : c.branchId == null
           ? () {}
           : _addShopProduct,
@@ -1090,6 +1090,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   Future<void> _soldOut() async {
     if (!c.catalogueLoaded) await c.loadCatalogue();
     if (!mounted) return;
+    if (c.foodEntries.isEmpty) {
+      // Nothing to mark yet: go where dishes are added, not to an empty sheet.
+      _select(2);
+      showVendorToast(
+        context,
+        'Add your first dish, then you can mark it sold out.',
+      );
+      return;
+    }
     await showSoldOutSheet(
       context,
       runtime: widget.runtime,
@@ -1239,7 +1248,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     );
   }
 
-  Future<void> _quickAdd({bool? foodOnly}) async {
     if (_quickOpening) return;
     setState(() => _quickOpening = true);
     try {

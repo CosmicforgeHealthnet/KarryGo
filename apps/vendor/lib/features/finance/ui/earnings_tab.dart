@@ -1552,7 +1552,7 @@ class _FilteredListState extends State<_FilteredList> {
                       _status = null;
                       _sort = 'Newest';
                     }),
-                    style: TextButton.styleFrom(foregroundColor: m.muted),
+                    style: TextButton.styleFrom(foregroundColor: m.red),
                     child: const Text('Clear'),
                   ),
               ],

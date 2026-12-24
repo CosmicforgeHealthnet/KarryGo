@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,7 +27,7 @@ class WithdrawalRequestScreen extends StatefulWidget {
 
 class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
   late final _amount = TextEditingController(
-    text: widget.runtime.mode == VendorDataMode.mock ? '10000.00' : '',
+    text: widget.runtime.mode == VendorDataMode.mock ? '10,000' : '',
   );
   final _code = TextEditingController();
   JsonObject? _bank;
@@ -40,6 +41,9 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
   String? _lockedCurrency;
   String? _staffId, _vendorId;
   FinanceWorkspaceController get c => widget.controller;
+
+  /// The typed amount in kobo; commas are only for reading.
+  int? get _kobo => financeMinor(_amount.text.replaceAll(',', ''));
   int get _remaining => _expires == null
       ? 0
       : (_expires!.difference(DateTime.now()).inMilliseconds / 1000)
@@ -52,12 +56,11 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
       c.activeBanks.any(
         (bank) => bank['external_ref'] == _bank!['external_ref'],
       ) &&
-      financeMinor(_amount.text) != null &&
-      financeMinor(_amount.text)! > 0 &&
-      financeMinor(_amount.text)! <= (c.summary['available_kobo'] as int) &&
-      (c.withdrawalMin <= 0 ||
-          financeMinor(_amount.text)! >= c.withdrawalMin) &&
-      (c.withdrawalMax <= 0 || financeMinor(_amount.text)! <= c.withdrawalMax);
+      _kobo != null &&
+      _kobo! > 0 &&
+      _kobo! <= (c.summary['available_kobo'] as int) &&
+      (c.withdrawalMin <= 0 || _kobo! >= c.withdrawalMin) &&
+      (c.withdrawalMax <= 0 || _kobo! <= c.withdrawalMax);
   @override
   void initState() {
     super.initState();
@@ -133,7 +136,7 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
   Future<void> _review() async {
     if (!_valid) return;
     FocusScope.of(context).unfocus();
-    final amount = financeMinor(_amount.text)!;
+    final amount = _kobo!;
     final currency = c.summary['currency'] as String;
     final bank = _bank!;
     final m = _W(context);
@@ -167,7 +170,6 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                 '${bankNameForCode(bank['bank_code'])} ${bank['masked_account']}',
               ),
               m.row('Fee', 'Free'),
-              m.row('Arrives', 'Usually within minutes'),
               const SizedBox(height: 18),
               m.button(
                 'Confirm with a code',
@@ -366,36 +368,55 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
       ),
     ),
   );
+
+  /// Round amounts under the balance to tap, then All.
+  List<(String, int)> _quickAmounts(int available) {
+    final min = c.withdrawalMin;
+    final max = c.withdrawalMax > 0 ? c.withdrawalMax : available;
+    final cap = math.min(available, max);
+    if (cap <= 0) return const [];
+    const steps = [
+      100000,
+      200000,
+      500000,
+      1000000,
+      2000000,
+      5000000,
+      10000000,
+      20000000,
+      50000000,
+      100000000,
+    ];
+    final under = [
+      for (final s in steps)
+        if (s < cap && s >= min) s,
+    ];
+    final picks = under.length <= 3 ? under : under.sublist(under.length - 3);
+    return [for (final p in picks) (naira(p), p), ('All', cap)];
+  }
+
   Widget _details() {
     final m = _W(context);
-    final amount = financeMinor(_amount.text);
+    final amount = _kobo;
     final available = (c.summary['available_kobo'] as num?)?.toInt() ?? 0;
     final min = c.withdrawalMin, max = c.withdrawalMax;
-    final cap = max > 0 && max < available ? max : available;
     final problem = _amount.text.isEmpty
         ? null
         : amount == null || amount <= 0
         ? 'Enter an amount'
         : amount > available
-        ? 'That\u2019s more than you have'
+        ? 'That’s more than you have'
         : min > 0 && amount < min
         ? 'The least you can withdraw is ${naira(min)}'
         : max > 0 && amount > max
         ? 'The most at once is ${naira(max)}'
         : null;
     void set(int kobo) {
-      final whole = kobo ~/ 100, cents = kobo % 100;
-      _amount.text = cents == 0
-          ? '$whole'
-          : '$whole.${cents.toString().padLeft(2, '0')}';
+      _amount.text = _commas('${kobo ~/ 100}');
+      _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
       setState(() {});
     }
 
-    final chips = <(String, int)>[
-      if (cap > 0) ('All', cap),
-      for (final v in const [500000, 1000000, 2000000, 5000000])
-        if (v < cap && v >= min) (naira(v), v),
-    ];
     return Column(
       key: const ValueKey('withdrawal-details'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -408,84 +429,112 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(c.errors[key]!, style: m.t(14, c: m.red)),
             ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 28),
         Text(
-          'How much?',
+          'Amount',
           textAlign: TextAlign.center,
-          style: m.t(15, w: FontWeight.w600, c: m.muted),
+          style: m.t(14, w: FontWeight.w500, c: m.muted),
         ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: _amount,
-          autofocus: widget.runtime.mode != VendorDataMode.mock,
-          textAlign: TextAlign.center,
-          onChanged: (_) => setState(() {}),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+        const SizedBox(height: 8),
+        // The ₦ sits with the number, both centred; commas as you type.
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              '₦',
+              style: m.t(
+                36,
+                w: FontWeight.w700,
+                c: _amount.text.isEmpty ? m.line : m.ink,
+              ),
+            ),
+            const SizedBox(width: 4),
+            IntrinsicWidth(
+              child: TextField(
+                controller: _amount,
+                autofocus: widget.runtime.mode != VendorDataMode.mock,
+                onChanged: (_) => setState(() {}),
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                  _CommaFormatter(),
+                ],
+                style: m.t(36, w: FontWeight.w700).copyWith(letterSpacing: -.9),
+                decoration: InputDecoration.collapsed(
+                  hintText: '0',
+                  hintStyle: m.t(36, w: FontWeight.w700, c: m.line),
+                ),
+              ),
+            ),
           ],
-          style: m.t(40, w: FontWeight.w800).copyWith(letterSpacing: -1),
-          decoration: InputDecoration(
-            border: InputBorder.none,
-            prefixText: '\u20a6',
-            prefixStyle: m.t(40, w: FontWeight.w800, c: m.muted),
-            hintText: '0',
-            hintStyle: m.t(40, w: FontWeight.w800, c: m.line),
-          ),
         ),
+        const SizedBox(height: 10),
         Text(
-          problem ?? 'You have ${naira(available)}',
+          problem ?? 'Available ${naira(available)}',
           textAlign: TextAlign.center,
-          style: m.t(
-            14,
-            w: FontWeight.w600,
-            c: problem != null ? m.red : m.muted,
-          ),
+          style: m.t(14, c: problem != null ? m.red : m.muted),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (label, value) in chips)
-              ActionChip(
-                label: Text(label),
-                labelStyle: m.t(
-                  14,
-                  w: FontWeight.w700,
-                  c: amount == value ? m.onTeal : m.ink,
+            for (final (label, value) in _quickAmounts(available))
+              Material(
+                color: amount == value ? m.tint : m.card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(
+                    color: amount == value
+                        ? m.teal.withValues(alpha: .5)
+                        : m.line,
+                  ),
                 ),
-                backgroundColor: amount == value ? m.teal : m.card,
-                side: BorderSide(color: amount == value ? m.teal : m.line),
-                onPressed: _busy ? null : () => set(value),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _busy ? null : () => set(value),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    child: Text(
+                      label,
+                      style: m.t(14, c: amount == value ? m.teal : m.ink),
+                    ),
+                  ),
+                ),
               ),
           ],
         ),
         if (min > 0 || max > 0)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(top: 12),
             child: Text(
               [
-                if (min > 0) 'From ${naira(min)}',
-                if (max > 0) 'up to ${naira(max)} at once',
-              ].join(' '),
+                if (min > 0) 'Min ${naira(min)}',
+                if (max > 0) 'Max ${naira(max)}',
+              ].join(' · '),
               textAlign: TextAlign.center,
-              style: m.t(12.5, c: m.muted),
+              style: m.t(13, c: m.muted),
             ),
           ),
-        const SizedBox(height: 26),
+        const SizedBox(height: 32),
         Text(
-          'To',
-          style: m.t(14, w: FontWeight.w600, c: m.muted),
+          'Send to',
+          style: m.t(14, w: FontWeight.w500, c: m.muted),
         ),
         const SizedBox(height: 8),
         if (c.activeBanks.isEmpty && !c.loading.contains('banks'))
           Material(
-            color: m.tint,
-            borderRadius: BorderRadius.circular(16),
+            color: m.card,
+            borderRadius: BorderRadius.circular(14),
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               onTap: _busy
                   ? null
                   : () async {
@@ -496,16 +545,27 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                       if (saved) await c.load();
                       if (mounted) setState(() {});
                     },
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: m.line),
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.add_rounded, color: m.teal),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Add your bank account',
-                      style: m.t(15, w: FontWeight.w700, c: m.teal),
+                    Icon(
+                      Icons.account_balance_outlined,
+                      color: m.teal,
+                      size: 22,
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Add bank account',
+                        style: m.t(15, w: FontWeight.w600, c: m.teal),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: m.muted),
                   ],
                 ),
               ),
@@ -514,30 +574,22 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
         else
           Material(
             color: m.card,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               onTap: _busy || c.activeBanks.length < 2 ? null : _selectBank,
               child: Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: m.line),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: m.tint,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.account_balance_outlined,
-                        color: m.teal,
-                        size: 20,
-                      ),
+                    Icon(
+                      Icons.account_balance_outlined,
+                      color: m.ink,
+                      size: 22,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -547,7 +599,9 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                           Text(
                             _bank?['resolved_account_name']?.toString() ??
                                 'Choose an account',
-                            style: m.t(15, w: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: m.t(15, w: FontWeight.w600),
                           ),
                           if (_bank != null)
                             Text(
@@ -558,27 +612,12 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                       ),
                     ),
                     if (c.activeBanks.length > 1)
-                      Icon(Icons.expand_more_rounded, color: m.muted),
+                      Icon(Icons.chevron_right_rounded, color: m.muted),
                   ],
                 ),
               ),
             ),
           ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.bolt_rounded, size: 16, color: m.muted),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                'Free \u00b7 usually within minutes',
-                textAlign: TextAlign.center,
-                style: m.t(13, c: m.muted),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -759,4 +798,25 @@ class _W {
             ],
           ),
   );
+}
+
+String _commas(String digits) =>
+    digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+/// Shows 50000 as 50,000 while typing; the cursor stays at the end.
+class _CommaFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text
+        .replaceAll(',', '')
+        .replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final text = _commas(digits);
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
 }
