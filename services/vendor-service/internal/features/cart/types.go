@@ -65,6 +65,9 @@ var (
 	ErrInvalidReceiver      = errors.New("invalid third-party receiver")
 	ErrInvalidAddress       = errors.New("invalid delivery address snapshot")
 	ErrInvalidCatalogueItem = errors.New("invalid authoritative catalogue result")
+	ErrNotEnoughStock       = errors.New("not enough stock for this quantity")
+	ErrOrderLimit           = errors.New("quantity is over the shop's per-order limit")
+	ErrNotSellable          = errors.New("item cannot be sold right now")
 	ErrDependencyMissing    = errors.New("required authoritative dependency is not connected")
 
 	ErrInvalidSubstitutionPolicy = errors.New("invalid substitution policy for this cart line")

@@ -581,6 +581,21 @@ func (s *Service) AddItem(
 		return Cart{}, err
 	}
 
+	// The same plain item again raises the existing line instead of adding
+	// a second one, and the total is what gets checked against stock.
+	var existing *CartItem
+	if len(input.Options) == 0 && input.ExpectedMeasureQuantity == 0 {
+		for i := range current.Items {
+			if sameLine(current.Items[i], input) {
+				existing = &current.Items[i]
+				break
+			}
+		}
+	}
+	if existing != nil {
+		input.Quantity += existing.Quantity
+	}
+
 	validated, err := s.validateAuthoritativeItem(
 		ctx,
 		current.Domain,
@@ -668,6 +683,40 @@ func (s *Service) AddItem(
 			cart.FoodBusinessID = validated.BusinessID
 			cart.FoodBranchID = validated.BranchID
 		}
+	}
+
+	if existing != nil {
+		tag, err := tx.Exec(
+			ctx,
+			`
+        UPDATE commerce_cart_items
+        SET quantity=$3,
+            unit_price_minor_snapshot=$4,
+            price_reference=$5,
+            catalogue_revision=$6,
+            inventory_revision=$7,
+            substitution_policy=$8,
+            version=version+1,
+            updated_at=now()
+        WHERE id=$1
+          AND cart_id=$2
+        `,
+			existing.ID,
+			cart.ID,
+			validated.Quantity,
+			validated.UnitPriceMinor,
+			validated.PriceReference,
+			validated.CatalogueRevision,
+			validated.InventoryRevision,
+			substitutionPolicy,
+		)
+		if err != nil {
+			return Cart{}, err
+		}
+		if tag.RowsAffected() != 1 {
+			return Cart{}, ErrVersionConflict
+		}
+		return s.finishLineChange(ctx, tx, customerID, cart.ID, "commerce.cart.item_updated", existing.ID)
 	}
 
 	itemID := newID("citem_")
@@ -851,6 +900,18 @@ func (s *Service) UpdateQuantity(
 
 	if quantity < 1 || quantity > MaxCartItemQuantity {
 		return Cart{}, ErrInvalidQuantity
+	}
+
+	// A bigger quantity must still be in stock and within the shop's limit.
+	if current, err := s.GetCart(ctx, customerID, cartID); err == nil {
+		for _, item := range current.Items {
+			if item.ID != itemID || quantity <= item.Quantity {
+				continue
+			}
+			if _, err := s.validateAuthoritativeItem(ctx, current.Domain, inputOf(item, quantity)); err != nil {
+				return Cart{}, err
+			}
+		}
 	}
 
 	tx, err := s.store.db.Begin(ctx)
@@ -1787,4 +1848,53 @@ func appendHistory(
 	)
 
 	return err
+}
+
+// sameLine reports whether a request is for exactly the item a line holds.
+func sameLine(item CartItem, input AddItemInput) bool {
+	return len(item.Options) == 0 &&
+		item.ExpectedMeasureQuantity == 0 &&
+		item.ItemRef == strings.TrimSpace(input.ItemRef) &&
+		item.VariantRef == strings.TrimSpace(input.VariantRef) &&
+		item.MenuRef == strings.TrimSpace(input.MenuRef) &&
+		item.ListingRef == strings.TrimSpace(input.ListingRef) &&
+		item.SellUnitRef == strings.TrimSpace(input.SellUnitRef) &&
+		item.SizeRef == strings.TrimSpace(input.SizeRef)
+}
+
+// inputOf rebuilds the request a line was added with, at a new quantity.
+func inputOf(item CartItem, quantity int64) AddItemInput {
+	options := make([]RequestedOption, 0, len(item.Options))
+	for _, o := range item.Options {
+		options = append(options, RequestedOption{GroupRef: o.GroupRef, OptionRef: o.OptionRef, Quantity: o.Quantity})
+	}
+	return AddItemInput{
+		ItemRef: item.ItemRef, VariantRef: item.VariantRef, MenuRef: item.MenuRef,
+		ListingRef: item.ListingRef, SellUnitRef: item.SellUnitRef, SizeRef: item.SizeRef,
+		Quantity:                quantity,
+		RequestedMeasureRef:     item.RequestedMeasureRef,
+		ExpectedMeasureQuantity: item.ExpectedMeasureQuantity,
+		PricingBasis:            item.PricingBasis,
+		SubstitutionPolicy:      item.SubstitutionPolicy,
+		Options:                 options,
+	}
+}
+
+// finishLineChange bumps the cart version, records history and commits.
+func (s *Service) finishLineChange(ctx context.Context, tx pgx.Tx, customerID, cartID, event, itemID string) (Cart, error) {
+	nextVersion, err := bumpCartVersion(ctx, tx, cartID)
+	if err != nil {
+		return Cart{}, err
+	}
+	if err = s.recordHistory(ctx, tx, cartID, customerID, event, itemID, "", nextVersion); err != nil {
+		return Cart{}, err
+	}
+	updated, err := loadOwnedCart(ctx, tx, customerID, cartID, false)
+	if err != nil {
+		return Cart{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Cart{}, err
+	}
+	return updated, nil
 }

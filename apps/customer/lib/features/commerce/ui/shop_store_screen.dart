@@ -422,7 +422,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
 
   bool get _ready {
     final unit = _unit;
-    if (unit == null || !_item.canBuy) return false;
+    if (unit == null || !_item.canBuy || _full(unit)) return false;
     if (unit.isMeasured && (_measureValue == null || _measureValue! <= 0)) {
       return false;
     }
@@ -458,7 +458,32 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
     var max = _item.onlyLeft ?? 100000;
     final limit = unit.maximumOrderQuantity;
     if (limit != null && limit < max) max = limit;
+    // What is already in the cart counts toward both.
+    final inCart =
+        (widget.scope.controller.cart(CommerceDomain.shop)?.items ?? const [])
+            .where(
+              (i) =>
+                  i.listingRef == _item.listingRef && i.sellUnitRef == unit.id,
+            )
+            .fold(0, (t, i) => t + i.quantity);
+    max -= inCart;
     return max < unit.minimumOrderQuantity ? unit.minimumOrderQuantity : max;
+  }
+
+  /// True when the cart already holds all this customer may have.
+  bool _full(ShopSellUnit unit) {
+    final left = _item.onlyLeft;
+    final limit = unit.maximumOrderQuantity;
+    if (left == null && limit == null) return false;
+    final inCart =
+        (widget.scope.controller.cart(CommerceDomain.shop)?.items ?? const [])
+            .where(
+              (i) =>
+                  i.listingRef == _item.listingRef && i.sellUnitRef == unit.id,
+            )
+            .fold(0, (t, i) => t + i.quantity);
+    final cap = [?left, ?limit].reduce((a, b) => a < b ? a : b);
+    return inCart + unit.minimumOrderQuantity > cap;
   }
 
   @override
@@ -680,7 +705,9 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                         ],
                         Expanded(
                           child: FigmaPrimaryButton(
-                            label: _item.canBuy
+                            label: unit != null && _item.canBuy && _full(unit)
+                                ? 'All left is in your cart'
+                                : _item.canBuy
                                 ? 'Add${unit?.unitPriceFor(_quantity) == null || measured ? '' : '  ${money(unit!.unitPriceFor(_quantity)! * _quantity)}'}'
                                 : 'Unavailable',
                             isLoading: busy,

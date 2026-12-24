@@ -736,6 +736,17 @@ func (a *section17AShopAuthority) ValidateShopCartItem(
 		return cart.ValidatedItem{}, cart.ErrInvalidCatalogueItem
 	}
 
+	switch {
+	case sellability.Sellable:
+	case sellability.ReasonCode == "MAX_ORDER_EXCEEDED":
+		return cart.ValidatedItem{}, cart.ErrOrderLimit
+	case sellability.ReasonCode == "INSUFFICIENT_STOCK" || sellability.ReasonCode == "OUT_OF_STOCK" ||
+		sellability.ReasonCode == shop.ReasonSoldOut:
+		return cart.ValidatedItem{}, cart.ErrNotEnoughStock
+	default:
+		return cart.ValidatedItem{}, cart.ErrNotSellable
+	}
+
 	inventoryRevision := sellability.InventoryRevision
 
 	validated := cart.ValidatedItem{

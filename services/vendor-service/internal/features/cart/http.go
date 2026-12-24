@@ -236,6 +236,24 @@ func cartHTTPError(
 			err,
 		)
 
+	case errors.Is(err, ErrNotEnoughStock):
+		return apperrors.Conflict(
+			"There isn't enough of this item left for that quantity.",
+			err,
+		)
+
+	case errors.Is(err, ErrOrderLimit):
+		return apperrors.Conflict(
+			"That's more than this shop allows in one order.",
+			err,
+		)
+
+	case errors.Is(err, ErrNotSellable):
+		return apperrors.Conflict(
+			"This item can't be ordered right now.",
+			err,
+		)
+
 	case errors.Is(err, ErrInvalidQuantity):
 		return apperrors.BadRequest(
 			"Cart quantity is invalid.",

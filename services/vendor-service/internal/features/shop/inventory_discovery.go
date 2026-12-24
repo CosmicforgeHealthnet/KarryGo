@@ -395,12 +395,16 @@ func (s *Service) ResolveSellability(ctx context.Context, actor Actor, scope Sco
 	var listingID, listingStatus, productStatus, variantStatus, unitStatus, stockTracking string
 	var retailEnabled, wholesaleEnabled, unitEnabled, soldOut bool
 	var minimum, orderMultiple int64
-	err := s.db.QueryRow(ctx, `SELECT l.id,l.status,p.status,v.status,su.status,l.retail_enabled,l.wholesale_enabled,lu.enabled,l.minimum_order_quantity,l.order_multiple,l.stock_tracking,l.sold_out
+	var maximum *int64
+	err := s.db.QueryRow(ctx, `SELECT l.id,l.status,p.status,v.status,su.status,l.retail_enabled,l.wholesale_enabled,lu.enabled,l.minimum_order_quantity,l.order_multiple,l.stock_tracking,l.sold_out,
+		CASE WHEN su.maximum_order_quantity IS NULL THEN l.maximum_order_quantity
+		     WHEN l.maximum_order_quantity IS NULL THEN su.maximum_order_quantity
+		     ELSE LEAST(su.maximum_order_quantity,l.maximum_order_quantity) END
 		FROM shop_branch_listings l JOIN shop_products p ON p.id=l.product_id AND p.business_id=l.business_id
 		JOIN shop_variants v ON v.id=l.variant_id AND v.business_id=l.business_id
 		JOIN shop_listing_sell_units lu ON lu.listing_id=l.id AND lu.business_id=l.business_id
 		JOIN shop_sell_units su ON su.id=lu.sell_unit_id AND su.business_id=lu.business_id
-		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.variant_id=$3 AND su.id=$4`, actor.VendorID, branchID, variantID, sellUnitID).Scan(&listingID, &listingStatus, &productStatus, &variantStatus, &unitStatus, &retailEnabled, &wholesaleEnabled, &unitEnabled, &minimum, &orderMultiple, &stockTracking, &soldOut)
+		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.variant_id=$3 AND su.id=$4`, actor.VendorID, branchID, variantID, sellUnitID).Scan(&listingID, &listingStatus, &productStatus, &variantStatus, &unitStatus, &retailEnabled, &wholesaleEnabled, &unitEnabled, &minimum, &orderMultiple, &stockTracking, &soldOut, &maximum)
 	if err != nil {
 		return result, mapDB(err, "Listing", CodeListingNotFound)
 	}
@@ -422,6 +426,8 @@ func (s *Service) ResolveSellability(ctx context.Context, actor Actor, scope Sco
 		reason = "MOQ_NOT_MET"
 	case quantity%orderMultiple != 0:
 		reason = "ORDER_MULTIPLE_INVALID"
+	case maximum != nil && quantity > *maximum:
+		reason = "MAX_ORDER_EXCEEDED"
 	}
 	if reason == "SELLABLE" && soldOut {
 		reason = ReasonSoldOut
