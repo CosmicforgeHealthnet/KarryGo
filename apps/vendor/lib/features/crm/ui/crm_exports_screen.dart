@@ -405,7 +405,7 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
   Widget exportIcon(String state) {
     final color =
         (state == 'READY'
-                ? const Color(0xFF00A99D)
+                ? const Color(0xFF009C91)
                 : ['FAILED', 'EXPIRED'].contains(state)
                 ? const Color(0xFFBA4B51)
                 : const Color(0xFF3478BA))

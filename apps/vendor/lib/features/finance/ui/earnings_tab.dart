@@ -30,8 +30,8 @@ class _E {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF00A99D);
-  Color get fill => const Color(0xFF00BFAE);
+  Color get teal => dark ? const Color(0xFF00B2A3) : const Color(0xFF009C91);
+  Color get fill => const Color(0xFF00B2A3);
   Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
@@ -900,7 +900,7 @@ class _TransactionRow extends StatelessWidget {
               style: m.t(
                 15,
                 w: FontWeight.w700,
-                c: tx.credit && show ? m.teal : m.ink,
+                c: !show ? m.ink : (tx.credit ? m.teal : m.red),
               ),
             ),
           ],
@@ -1029,7 +1029,7 @@ class TransactionDetailScreen extends StatelessWidget {
             show ? '${tx.credit ? '+' : '−'}${naira(tx.amount)}' : '₦••••',
             textAlign: TextAlign.center,
             style: m
-                .t(36, w: FontWeight.w700, c: tx.credit ? m.teal : m.ink)
+                .t(36, w: FontWeight.w700, c: !show ? m.ink : (tx.credit ? m.teal : m.red))
                 .copyWith(letterSpacing: -.9),
           ),
           const SizedBox(height: 4),
