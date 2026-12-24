@@ -511,7 +511,9 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
         final facts = <(IconData, String, String)>[
           if (_item.variantName.isNotEmpty)
             (Icons.straighten_rounded, 'Size', _item.variantName),
-          if (unit != null && unit.displayName.isNotEmpty)
+          if (unit != null &&
+              unit.displayName.isNotEmpty &&
+              unit.displayName.toLowerCase() != _item.productName.toLowerCase())
             (Icons.inventory_2_outlined, 'Sold as', unit.displayName),
           if (_storage(_item.temperatureZone) case final zone?)
             (Icons.ac_unit_rounded, 'Storage', zone),
@@ -566,7 +568,11 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
               price: price == null
                   ? 'Choose a size'
                   : '${measured ? 'From ' : ''}${money(price)}',
-              priceNote: unit != null && unit.displayName.isNotEmpty
+              priceNote:
+                  unit != null &&
+                      unit.displayName.isNotEmpty &&
+                      unit.displayName.toLowerCase() !=
+                          _item.productName.toLowerCase()
                   ? 'per ${unit.displayName}'
                   : null,
               tag: tag,

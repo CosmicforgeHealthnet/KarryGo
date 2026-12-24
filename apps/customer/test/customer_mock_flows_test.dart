@@ -532,8 +532,11 @@ void main() {
       await tester.ensureVisible(find.text('Egg'));
       await tester.tap(find.text('Egg'));
       await tester.pumpAndSettle();
-      expect(find.text('Add to cart'), findsOneWidget);
-      await tester.tap(find.text('Add to cart'));
+      expect(
+        find.textContaining(RegExp(r'^Add( to cart)? · ')),
+        findsOneWidget,
+      );
+      await tester.tap(find.textContaining(RegExp(r'^Add( to cart)? · ')));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(mealAdded, isTrue);
@@ -849,7 +852,7 @@ void main() {
         image.dispose();
       });
 
-      await tester.tap(find.text('Add to cart'));
+      await tester.tap(find.textContaining(RegExp(r'^Add( to cart)? · ')));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

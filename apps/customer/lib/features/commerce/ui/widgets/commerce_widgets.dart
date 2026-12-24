@@ -8,7 +8,8 @@ import '../../../../shared/widgets/figma_customer_widgets.dart';
 import '../../../wallet/models/wallet_models.dart';
 import '../../models/storefront.dart';
 
-String money(int minor) => formatKobo(minor);
+/// ₦3,600, or ₦1,250.50 when there are kobo.
+String money(int minor) => formatKobo(minor).replaceFirst(RegExp(r'\.00$'), '');
 
 const _titleStyle = TextStyle(
   color: CustomerFigmaColors.text,

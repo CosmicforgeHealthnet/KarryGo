@@ -403,24 +403,23 @@ class ProductHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Flexible(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: price,
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -.5,
-                        color: p.ink,
-                      ),
-                    ),
-                    if (priceNote != null)
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
                       TextSpan(
-                        text: '  $priceNote',
-                        style: TextStyle(fontSize: 14, color: p.muted),
+                        text: price,
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.5,
+                          color: p.ink,
+                        ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -463,6 +462,10 @@ class ProductHeader extends StatelessWidget {
             ],
           ],
         ),
+        if (priceNote != null) ...[
+          const SizedBox(height: 2),
+          Text(priceNote!, style: TextStyle(fontSize: 14, color: p.muted)),
+        ],
         if (hint != null) ...[
           const SizedBox(height: 10),
           Row(
@@ -736,18 +739,32 @@ class _ProductAddBarState extends State<ProductAddBar> {
   Widget build(BuildContext context) {
     final p = _P(context);
     final enabled = widget.onAdd != null && !widget.busy && !_done;
-    Widget step(IconData icon, int next, bool ok) => IconButton(
-      tooltip: next < widget.quantity ? 'Fewer' : 'More',
-      visualDensity: VisualDensity.compact,
-      onPressed: ok && widget.onQuantity != null
-          ? () => widget.onQuantity!(next)
-          : null,
-      icon: Icon(
-        icon,
-        size: 20,
-        color: ok ? p.ink : p.muted.withValues(alpha: .4),
+    Widget step(IconData icon, int next, bool ok, String tip) => Semantics(
+      button: true,
+      label: tip,
+      child: Material(
+        color: ok ? p.panel : Colors.transparent,
+        shape: const CircleBorder(),
+        elevation: ok ? 1 : 0,
+        shadowColor: Colors.black26,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: ok && widget.onQuantity != null
+              ? () => widget.onQuantity!(next)
+              : null,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(
+              icon,
+              size: 22,
+              color: ok ? p.ink : p.muted.withValues(alpha: .35),
+            ),
+          ),
+        ),
       ),
     );
+    const text = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.panel,
@@ -764,125 +781,154 @@ class _ProductAddBarState extends State<ProductAddBar> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Row(
-            children: [
-              if (widget.onQuantity != null) ...[
-                Container(
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: p.soft,
-                    borderRadius: BorderRadius.circular(27),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      step(
-                        Icons.remove_rounded,
-                        widget.quantity - widget.step,
-                        widget.quantity - widget.step >= widget.min,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final stepper = widget.onQuantity != null;
+              return Row(
+                children: [
+                  if (stepper) ...[
+                    Container(
+                      height: 56,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: p.soft,
+                        borderRadius: BorderRadius.circular(28),
                       ),
-                      SizedBox(
-                        width: 28,
-                        child: Text(
-                          '${widget.quantity}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: p.ink,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          step(
+                            Icons.remove_rounded,
+                            widget.quantity - widget.step,
+                            widget.quantity - widget.step >= widget.min,
+                            'Fewer',
                           ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 36),
+                            child: Text(
+                              '${widget.quantity}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: p.ink,
+                              ),
+                            ),
+                          ),
+                          step(
+                            Icons.add_rounded,
+                            widget.quantity + widget.step,
+                            widget.quantity + widget.step <= widget.max,
+                            'More',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        onPressed: enabled ? _press : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _aqua,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: p.soft,
+                          disabledForegroundColor: p.muted,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(28),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: _done
+                              ? const Row(
+                                  key: ValueKey('done'),
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.check_circle_rounded, size: 22),
+                                    SizedBox(width: 8),
+                                    Text('Added', style: text),
+                                  ],
+                                )
+                              : widget.busy
+                              ? const SizedBox(
+                                  key: ValueKey('busy'),
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : _Label(
+                                  key: const ValueKey('label'),
+                                  label: widget.label,
+                                  total: enabled ? widget.total : null,
+                                  style: text,
+                                ),
                         ),
                       ),
-                      step(
-                        Icons.add_rounded,
-                        widget.quantity + widget.step,
-                        widget.quantity + widget.step <= widget.max,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: SizedBox(
-                  height: 54,
-                  child: FilledButton(
-                    onPressed: enabled ? _press : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _aqua,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: p.soft,
-                      disabledForegroundColor: p.muted,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(27),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                    ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: _done
-                          ? const Row(
-                              key: ValueKey('done'),
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.check_circle_rounded, size: 22),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Added',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : widget.busy
-                          ? const SizedBox(
-                              key: ValueKey('busy'),
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Row(
-                              key: const ValueKey('label'),
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    widget.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: widget.total == null
-                                        ? TextAlign.center
-                                        : TextAlign.start,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (widget.total != null && enabled)
-                                  Text(
-                                    widget.total!,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                              ],
-                            ),
                     ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+/// "Add to cart · ₦7,200" as one phrase. When it does not fit, the words
+/// shorten to "Add"; the total is never cut, only scaled down last.
+class _Label extends StatelessWidget {
+  const _Label({
+    super.key,
+    required this.label,
+    required this.total,
+    required this.style,
+  });
+  final String label;
+  final String? total;
+  final TextStyle style;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final total = this.total;
+      if (total == null) {
+        return Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: style,
+        );
+      }
+      bool fits(String s) {
+        final painter = TextPainter(
+          text: TextSpan(text: s, style: style),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final ok = painter.width <= box.maxWidth;
+        painter.dispose();
+        return ok;
+      }
+
+      final full = '$label · $total';
+      final short = label == 'Add to cart' ? 'Add · $total' : full;
+      final pick = fits(full) ? full : short;
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(pick, maxLines: 1, style: style),
+      );
+    },
+  );
 }
 
 /// Opens a product page and reports whether something was added.
