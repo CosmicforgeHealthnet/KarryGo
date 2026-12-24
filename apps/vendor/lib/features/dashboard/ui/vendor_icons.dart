@@ -40,7 +40,7 @@ class VendorIcon extends StatelessWidget {
     final stroke = hex(
       color ?? (dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339)),
     );
-    final tint = hex(dark ? const Color(0xFF00B2A3) : const Color(0xFF009C91));
+    final tint = hex(dark ? const Color(0xFF00AB9C) : const Color(0xFF00968B));
     final path = switch (symbol) {
       VendorSymbol.history =>
         '<path d="M4 8a9 9 0 1 1-1 7M4 3v5h5"/><path d="M12 7v6l4 2" stroke="$tint"/>',

@@ -934,8 +934,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                   Icons.location_on,
                                   size: 16,
                                   color: dark
-                                      ? const Color(0xFF00B2A3)
-                                      : const Color(0xFF009C91),
+                                      ? const Color(0xFF00AB9C)
+                                      : const Color(0xFF00968B),
                                 ),
                                 const SizedBox(width: 3),
                                 Flexible(

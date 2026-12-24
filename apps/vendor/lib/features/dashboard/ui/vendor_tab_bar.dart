@@ -64,7 +64,7 @@ class VendorTabItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final active = index == selected;
-    final teal = dark ? const Color(0xFF00B2A3) : const Color(0xFF009C91);
+    final teal = dark ? const Color(0xFF00AB9C) : const Color(0xFF00968B);
     final muted = dark ? const Color(0xFF9AA4AE) : const Color(0xFF7A8798);
     final color = active ? teal : muted;
     return Expanded(

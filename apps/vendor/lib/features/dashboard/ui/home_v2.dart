@@ -32,11 +32,11 @@ class _Look {
   Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get card => dark ? scheme.surface : Colors.white;
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
-  Color get green => dark ? const Color(0xFF00B2A3) : const Color(0xFF009C91);
-  Color get fill => const Color(0xFF00B2A3);
+  Color get green => dark ? const Color(0xFF00AB9C) : const Color(0xFF00968B);
+  Color get fill => const Color(0xFF00AB9C);
   Color get tealInk => green;
   Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
-  Color get up => dark ? const Color(0xFF00B2A3) : const Color(0xFF009C91);
+  Color get up => dark ? const Color(0xFF00AB9C) : const Color(0xFF00968B);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
 
@@ -860,8 +860,8 @@ class _V2StatsState extends State<V2Stats> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: l.dark
-                ? const [Color(0xFF00B2A3), Color(0xFF009C91)]
-                : const [Color(0xFF0FB9AA), Color(0xFF00A598)],
+                ? const [Color(0xFF00AB9C), Color(0xFF00968B)]
+                : const [Color(0xFF0EB2A3), Color(0xFF009E92)],
           ),
         ),
         child: CustomPaint(
