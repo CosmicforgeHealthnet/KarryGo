@@ -2,6 +2,7 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import '../../../commerce/ui/product_page.dart';
 
 import 'active_order_card.dart';
 import '../../../commerce/models/orders.dart';
@@ -249,7 +250,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     String ref,
     String name,
   ) async {
-    if (_adding || !store.canOrder) return;
+    // Browsing is allowed when the store is closed; the page says so.
+    if (_adding) return;
     final controller = widget.scope.controller;
     final token = controller.accessToken();
     if (token == null) return;
@@ -280,15 +282,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           return;
         }
         final selected = item;
-        added = await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => FoodItemSheet(
-            scope: widget.scope,
-            storefront: store,
-            item: selected,
-          ),
+        added = await openProductPage(
+          context,
+          FoodItemSheet(scope: widget.scope, storefront: store, item: selected),
         );
       } else {
         final page = await controller.api.getShopCatalogue(
@@ -304,11 +300,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           _openStore(store, domain, query: name);
           return;
         }
-        added = await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => ShopProductSheet(
+        added = await openProductPage(
+          context,
+          ShopProductSheet(
             scope: widget.scope,
             initial: variants.first,
             variants: variants,
@@ -550,10 +544,15 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
+                    // A product opens its own page, not the store's search.
                     onTap: store == null
                         ? null
-                        : () =>
-                              _openStore(store, entry.domain, query: hit.name),
+                        : () => _quickAdd(
+                            store,
+                            entry.domain,
+                            hit.itemRef,
+                            hit.name,
+                          ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
