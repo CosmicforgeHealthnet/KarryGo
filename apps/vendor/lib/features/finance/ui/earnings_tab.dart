@@ -6,7 +6,9 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/vendor_toast.dart';
 import '../../dashboard/ui/home_sample.dart';
+import '../../dashboard/ui/vendor_icons.dart';
 import '../../onboarding/ui/setup_design.dart';
+import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/finance_workspace_controller.dart';
 import 'bank_account_screen.dart';
@@ -14,10 +16,13 @@ import 'finance_design.dart';
 import 'withdrawal_history_screen.dart';
 import 'withdrawal_request_screen.dart';
 
-// The Earnings tab: what the business made, what it can withdraw, and
-// what is still on its way, then each order's money and every movement.
+// Earnings, in the order a vendor asks: how much can I take out, how much
+// did I make, and what just happened. Balance first, then earnings with a
+// labelled chart, then one activity list; the rarely used rows at the foot.
+//
+// Type scale: 24 page title, 32 balance, 26 earnings figure, 17 section,
+// 15 row, 13 secondary, 12 tag. Edges 20, sections 24 apart.
 
-/// The Earnings look: the app's teal, navy ink and quiet greys.
 class _E {
   _E(BuildContext context)
     : dark = Theme.of(context).brightness == Brightness.dark;
@@ -28,8 +33,8 @@ class _E {
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
   Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
+  Color get deep => dark ? const Color(0xFF0F4F4A) : const Color(0xFF00707A);
   Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
-  Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get onTeal => dark ? const Color(0xFF06201D) : Colors.white;
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
@@ -85,32 +90,64 @@ DateTime? _when(Object? raw) => DateTime.tryParse('${raw ?? ''}')?.toLocal();
 
 String _clock(DateTime d) {
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
-  final m = d.minute.toString().padLeft(2, '0');
-  return '$h:$m${d.hour < 12 ? 'am' : 'pm'}';
+  return '$h:${d.minute.toString().padLeft(2, '0')}${d.hour < 12 ? 'am' : 'pm'}';
 }
 
-/// "Today", "Yesterday", "Mon 21 Dec".
 String _dayLabel(DateTime d) {
   final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(d.year, d.month, d.day);
-  final diff = today.difference(day).inDays;
+  final diff = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(d.year, d.month, d.day)).inDays;
   if (diff == 0) return 'Today';
   if (diff == 1) return 'Yesterday';
   return '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
 }
 
-/// "Order ·1048": the tail of the order reference, the part people say.
-String _orderName(Object? id) {
-  final s = '${id ?? ''}'.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
-  return s.isEmpty
-      ? 'Order'
-      : 'Order ·${s.substring(math.max(0, s.length - 4)).toUpperCase()}';
-}
+String _whenLine(DateTime? d) =>
+    d == null ? '' : '${_dayLabel(d)}, ${_clock(d)}';
 
 int _n(Object? v) => (v as num?)?.toInt() ?? 0;
 
-/// Sample money for the sample switch: a month of orders and a wallet.
+/// One thing that happened to the money: an order paid, or a withdrawal.
+class _Activity {
+  _Activity.order(JsonObject row)
+    : kind = 'order',
+      data = row,
+      at = _when(row['created_at']);
+  _Activity.withdrawal(JsonObject row)
+    : kind = 'withdrawal',
+      data = row,
+      at = _when(row['created_at']);
+  final String kind;
+  final JsonObject data;
+  final DateTime? at;
+
+  bool get refunded =>
+      kind == 'order' &&
+      _n(data['refunded_minor']) > 0 &&
+      _n(data['earned_minor']) == 0;
+  bool get partRefunded =>
+      kind == 'order' &&
+      _n(data['refunded_minor']) > 0 &&
+      _n(data['earned_minor']) > 0;
+}
+
+/// A small status tag: the one place colour says what happened.
+Widget _tag(_E m, String text, Color color) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+  decoration: BoxDecoration(
+    color: color.withValues(alpha: m.dark ? .2 : .1),
+    borderRadius: BorderRadius.circular(99),
+  ),
+  child: Text(
+    text,
+    style: m.t(12, w: FontWeight.w700, c: color),
+  ),
+);
+
+/// Sample money for the sample switch.
 class _Sample {
   static final List<JsonObject> earnings = () {
     final now = DateTime.now();
@@ -119,23 +156,24 @@ class _Sample {
     int next(int max) =>
         (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % max;
     for (var d = 0; d < 30; d++) {
-      final count = d == 0 ? 6 : 2 + next(7);
+      final count = d == 0 ? 5 : 2 + next(6);
       for (var i = 0; i < count; i++) {
         final sales = (3000 + next(9000)) * 100;
-        final commission = (sales * .1).round();
+        final commission = (sales * .08).round();
         final at = DateTime(
           now.year,
           now.month,
           now.day,
-          9 + next(12),
+          9 + next(11),
           next(60),
         ).subtract(Duration(days: d));
         if (at.isAfter(now)) continue;
-        final refunded = next(25) == 0 ? sales ~/ 2 : 0;
+        final refunded = next(30) == 0 ? sales - commission : 0;
         final earned = sales - commission - refunded;
-        final released = d >= 2 ? earned : (d == 1 && i.isEven ? earned : 0);
+        final released = d >= 2 ? earned : 0;
         rows.add({
-          'vendor_order_id': 'vo_sample_${1000 + rows.length}',
+          'vendor_order_id':
+              'vo_sample_${(1048 + rows.length).toRadixString(16)}',
           'sales_minor': sales,
           'discount_minor': 0,
           'commission_minor': commission,
@@ -151,24 +189,21 @@ class _Sample {
     rows.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
     return rows;
   }();
-
-  static int get pending =>
-      earnings.fold(0, (t, e) => t + _n(e['on_its_way_minor']));
-
-  static final List<JsonObject> movements = [
-    for (var i = 0; i < 8; i++)
-      {
-        'reference': 'tx_$i',
-        'side': i == 3 ? 'DEBIT' : 'CREDIT',
-        'amount_kobo': i == 3 ? 5000000 : 420000 + i * 37000,
-        'memo': i == 3 ? 'Withdrawal to GTBank ••4821' : 'Order payment',
-        'created_at': DateTime.now()
-            .subtract(Duration(hours: i * 9 + 1))
-            .toUtc()
-            .toIso8601String(),
-      },
+  static final List<JsonObject> withdrawals = [
+    {
+      'reference': 'wd_sample_1',
+      'amount_kobo': 5000000,
+      'status': 'paid',
+      'bank_account_id': 'sample',
+      'created_at': DateTime.now()
+          .subtract(const Duration(days: 2, hours: 3))
+          .toUtc()
+          .toIso8601String(),
+    },
   ];
 }
+
+enum _Period { today, week, month }
 
 class EarningsTab extends StatefulWidget {
   const EarningsTab({
@@ -185,35 +220,28 @@ class EarningsTab extends StatefulWidget {
 }
 
 class _EarningsTabState extends State<EarningsTab> {
-  int _period = 1; // 0 today, 1 week, 2 month
+  _Period _period = _Period.week;
+  int? _bar;
   FinanceWorkspaceController get c => widget.controller;
   bool get _sample => HomeSample.on;
   bool get _show => widget.runtime.balancesVisible;
+  String _hide(String v) => _show ? v : '₦••••';
 
   List<JsonObject> get _earnings => _sample ? _Sample.earnings : c.earnings;
-  List<JsonObject> get _movements =>
-      _sample ? _Sample.movements : c.transactions;
+  List<JsonObject> get _withdrawals =>
+      _sample ? _Sample.withdrawals : c.withdrawals;
   int get _available => _sample ? 4825000 : _n(c.summary['available_kobo']);
-  int get _pending => _sample ? _Sample.pending : _n(c.summary['pending_kobo']);
+  int get _onItsWay => _sample
+      ? _Sample.earnings.fold(0, (t, e) => t + _n(e['on_its_way_minor']))
+      : _n(c.summary['pending_kobo']);
+  JsonObject? get _bank => _sample
+      ? {'bank_code': '058', 'masked_account': '••4821'}
+      : c.activeBanks.firstOrNull;
 
-  String _hide(String value) => _show ? value : '₦••••';
-
-  /// The window for a period, and the one before it to compare with.
-  (DateTime, DateTime, DateTime) _window(int period) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final days = switch (period) {
-      0 => 1,
-      1 => 7,
-      _ => 30,
-    };
-    final start = today.subtract(Duration(days: days - 1));
-    return (
-      start,
-      today.add(const Duration(days: 1)),
-      start.subtract(Duration(days: days)),
-    );
-  }
+  List<_Activity> get _activity => [
+    for (final e in _earnings) _Activity.order(e),
+    for (final w in _withdrawals) _Activity.withdrawal(w),
+  ]..sort((a, b) => (b.at ?? DateTime(2000)).compareTo(a.at ?? DateTime(2000)));
 
   List<JsonObject> _between(DateTime from, DateTime to) => [
     for (final e in _earnings)
@@ -221,6 +249,9 @@ class _EarningsTabState extends State<EarningsTab> {
           when !d.isBefore(from) && d.isBefore(to))
         e,
   ];
+
+  int _sum(List<JsonObject> rows, String key) =>
+      rows.fold(0, (t, e) => t + _n(e[key]));
 
   Future<void> _withdraw() async {
     if (_sample) {
@@ -245,6 +276,10 @@ class _EarningsTabState extends State<EarningsTab> {
   }
 
   Future<void> _addBank() async {
+    if (_sample) {
+      showVendorToast(context, 'Sample earnings.');
+      return;
+    }
     await openPayoutAccount(context, widget.runtime);
     await c.load();
   }
@@ -270,17 +305,10 @@ class _EarningsTabState extends State<EarningsTab> {
     animation: Listenable.merge([c, widget.runtime]),
     builder: (context, _) {
       final m = _E(context);
-      final (from, to, prevFrom) = _window(_period);
-      final current = _between(from, to);
-      final previous = _between(prevFrom, from);
-      final earned = current.fold(0, (t, e) => t + _n(e['earned_minor']));
-      final before = previous.fold(0, (t, e) => t + _n(e['earned_minor']));
-      final sales = current.fold(0, (t, e) => t + _n(e['sales_minor']));
-      final fees = current.fold(0, (t, e) => t + _n(e['commission_minor']));
       final loading =
           !_sample &&
-          c.loading.contains('summary') &&
-          !c.fresh.contains('summary');
+          !c.fresh.contains('summary') &&
+          c.loading.contains('summary');
       return RefreshIndicator(
         color: m.teal,
         onRefresh: () async {
@@ -292,79 +320,223 @@ class _EarningsTabState extends State<EarningsTab> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Earnings',
-                    style: m
-                        .t(28, w: FontWeight.w800)
-                        .copyWith(letterSpacing: -.6),
-                  ),
-                ),
-                IconButton(
-                  tooltip: _show ? 'Hide amounts' : 'Show amounts',
-                  onPressed: widget.runtime.toggleBalances,
-                  icon: Icon(
-                    _show
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: m.muted,
-                  ),
-                ),
-              ],
+            Text(
+              'Earnings',
+              style: m.t(24, w: FontWeight.w800).copyWith(letterSpacing: -.4),
             ),
             if (!_sample && (c.unknown || c.journalBlocked)) _recovery(m),
-            const SizedBox(height: 10),
-            _periods(m),
-            const SizedBox(height: 14),
-            _hero(m, earned, before, sales, fees, current.length),
-            const SizedBox(height: 14),
-            loading ? _skeleton(m, 150) : _wallet(m),
-            const SizedBox(height: 14),
-            _shortcuts(m),
-            _orders(m),
-            _activity(m),
+            const SizedBox(height: 16),
+            _balance(m, loading),
+            const SizedBox(height: 24),
+            _earningsCard(m),
+            const SizedBox(height: 24),
+            _recent(m),
+            const SizedBox(height: 24),
+            _manage(m),
           ],
         ),
       );
     },
   );
 
-  Widget _skeleton(_E m, double height) => Container(
-    height: height,
-    decoration: m.box(),
-    alignment: Alignment.center,
-    child: SizedBox.square(
-      dimension: 24,
-      child: CircularProgressIndicator(strokeWidth: 2.4, color: m.teal),
-    ),
-  );
+  // ----- Balance -----
 
-  Widget _recovery(_E m) {
-    final confirmed = c.lastWithdrawal?['reference'] is String;
-    final body = c.pending?['body'] as Map?;
+  Widget _balance(_E m, bool loading) {
+    final min = _sample ? 0 : c.withdrawalMin;
+    final noBank =
+        !_sample && !c.loading.contains('banks') && c.activeBanks.isEmpty;
+    final blocked =
+        !_sample && (c.unknown || c.journalBlocked || c.withdrawDenied);
+    final tooSmall = _available > 0 && min > 0 && _available < min;
+    final can = _sample || (c.canWithdraw && !tooSmall);
+    final note = blocked
+        ? c.withdrawDenied
+              ? 'Your role can’t withdraw. Ask the business owner.'
+              : 'Waiting for your last withdrawal to be checked.'
+        : tooSmall
+        ? 'You can withdraw from ${naira(min)}.'
+        : _available <= 0 && !noBank
+        ? 'Money from completed orders lands here.'
+        : null;
+    final onTeal = m.dark ? const Color(0xFFE8FFFB) : Colors.white;
     return Container(
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
       decoration: BoxDecoration(
-        color: m.amber.withValues(alpha: m.dark ? .16 : .08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: m.amber.withValues(alpha: .35)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [m.teal, m.deep],
+        ),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.hourglass_top_rounded, color: m.amber),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Available balance',
+                    style: m.t(
+                      13,
+                      w: FontWeight.w600,
+                      c: onTeal.withValues(alpha: .85),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.runtime.toggleBalances,
+                child: Tooltip(
+                  message: _show ? 'Hide amounts' : 'Show amounts',
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: VendorIcon(
+                      _show ? VendorSymbol.eye : VendorSymbol.eyeOff,
+                      size: 18,
+                      color: onTeal.withValues(alpha: .85),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          loading
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: onTeal,
+                    ),
+                  ),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _hide(naira(_available)),
+                    style: m
+                        .t(32, w: FontWeight.w800, c: onTeal)
+                        .copyWith(letterSpacing: -.8),
+                  ),
+                ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: noBank ? _addBank : (can ? _withdraw : null),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF00707A),
+                disabledBackgroundColor: Colors.white.withValues(alpha: .25),
+                disabledForegroundColor: onTeal.withValues(alpha: .7),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  VendorIcon(
+                    noBank ? VendorSymbol.bank : VendorSymbol.moneyOut,
+                    size: 20,
+                    color: noBank || can
+                        ? const Color(0xFF00707A)
+                        : onTeal.withValues(alpha: .7),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        noBank ? 'Add bank account to withdraw' : 'Withdraw',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 8),
+            Text(note, style: m.t(13, c: onTeal.withValues(alpha: .85))),
+          ],
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: _onItsWaySheet,
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  VendorIcon(
+                    VendorSymbol.clock,
+                    size: 18,
+                    color: onTeal.withValues(alpha: .85),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: _hide(naira(_onItsWay)),
+                            style: m.t(13, w: FontWeight.w700, c: onTeal),
+                          ),
+                          TextSpan(
+                            text: ' on its way from orders in progress',
+                            style: m.t(13, c: onTeal.withValues(alpha: .85)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: onTeal.withValues(alpha: .85),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _recovery(_E m) {
+    final confirmed = c.lastWithdrawal?['reference'] is String;
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: m.box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const VendorIcon(VendorSymbol.clock, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   confirmed
                       ? 'Your withdrawal went through'
                       : 'Checking your last withdrawal',
-                  style: m.t(16, w: FontWeight.w700),
+                  style: m.t(15, w: FontWeight.w700),
                 ),
               ),
             ],
@@ -372,16 +544,12 @@ class _EarningsTabState extends State<EarningsTab> {
           const SizedBox(height: 6),
           Text(
             confirmed
-                ? 'Tap Done to finish. Then you can withdraw again.'
-                : 'We couldn’t confirm it went through${body == null ? '' : ' (${naira(body['amount_kobo'] as num?)})'}. Your money is safe. Check again before withdrawing more.',
-            style: m.t(14, c: m.muted).copyWith(height: 1.4),
+                ? 'Tap Done to finish, then you can withdraw again.'
+                : 'We couldn’t confirm it went through. Your money is safe.',
+            style: m.t(13, c: m.muted).copyWith(height: 1.4),
           ),
-          if (c.commandError != null) ...[
-            const SizedBox(height: 6),
-            Text(c.commandError!, style: m.t(13, c: m.amber)),
-          ],
           const SizedBox(height: 12),
-          FilledButton(
+          OutlinedButton(
             onPressed: c.busy
                 ? null
                 : confirmed && c.journalBlocked
@@ -389,10 +557,10 @@ class _EarningsTabState extends State<EarningsTab> {
                 : c.pending != null && !c.journalBlocked
                 ? _retry
                 : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: m.amber,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(46),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: m.teal,
+              side: BorderSide(color: m.teal),
+              minimumSize: const Size.fromHeight(44),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -404,596 +572,487 @@ class _EarningsTabState extends State<EarningsTab> {
     );
   }
 
-  Widget _periods(_E m) {
-    Widget pill(int i, String label) {
-      final on = _period == i;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => setState(() => _period = i),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? m.card : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: on
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: m.dark ? .3 : .07,
-                        ),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Text(
-              label,
-              style: m.t(14, w: FontWeight.w700, c: on ? m.ink : m.muted),
-            ),
-          ),
-        ),
-      );
-    }
+  // ----- Earnings -----
 
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: m.soft,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Row(
-        children: [pill(0, 'Today'), pill(1, '7 days'), pill(2, '30 days')],
-      ),
-    );
-  }
+  String get _periodLabel => switch (_period) {
+    _Period.today => 'Today',
+    _Period.week => 'Last 7 days',
+    _Period.month => 'Last 30 days',
+  };
 
-  Widget _hero(_E m, int earned, int before, int sales, int fees, int orders) {
-    final change = before > 0
-        ? ((earned - before) / before * 100).round()
-        : null;
-    final (from, to, _) = _window(_period == 0 ? 1 : _period);
-    // Bars: one per day; "today" shows the last 7 days with today marked.
-    final days = (to.difference(from).inDays);
-    final bars = <(DateTime, int)>[
-      for (var i = 0; i < days; i++)
-        () {
-          final day = from.add(Duration(days: i));
-          final total = _between(
-            day,
-            day.add(const Duration(days: 1)),
-          ).fold(0, (t, e) => t + _n(e['earned_minor']));
-          return (day, total);
-        }(),
-    ];
-    final top = bars.fold(0, (t, b) => math.max(t, b.$2));
-    final today = DateTime.now();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            m.tint,
-            m.tint.withValues(alpha: m.dark ? .45 : .5),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(switch (_period) {
-            0 => 'You earned today',
-            1 => 'You earned in the last 7 days',
-            _ => 'You earned in the last 30 days',
-          }, style: m.t(14, w: FontWeight.w600, c: m.muted)),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+  Future<void> _pickPeriod() async {
+    final m = _E(context);
+    final picked = await showModalBottomSheet<_Period>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _hide(naira(earned)),
-                    style: m
-                        .t(34, w: FontWeight.w800)
-                        .copyWith(letterSpacing: -1),
-                  ),
+              for (final (p, label) in const [
+                (_Period.today, 'Today'),
+                (_Period.week, 'Last 7 days'),
+                (_Period.month, 'Last 30 days'),
+              ])
+                ListTile(
+                  title: Text(label, style: m.t(15, w: FontWeight.w600)),
+                  trailing: _period == p
+                      ? Icon(Icons.check_rounded, color: m.teal)
+                      : null,
+                  onTap: () => Navigator.pop(context, p),
                 ),
-              ),
-              if (change != null && _show) ...[
-                const SizedBox(width: 10),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (change >= 0 ? m.teal : m.amber).withValues(
-                        alpha: m.dark ? .22 : .12,
-                      ),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      '${change >= 0 ? '↑' : '↓'} ${change.abs()}%',
-                      style: m.t(
-                        12.5,
-                        w: FontWeight.w800,
-                        c: change >= 0 ? m.teal : m.amber,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            orders == 0
-                ? 'No paid orders yet'
-                : '$orders ${orders == 1 ? 'order' : 'orders'} · ${_hide(naira(sales))} sales · ${_hide(naira(fees))} Karryam fee',
-            style: m.t(13.5, c: m.muted),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 72,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (day, total) in bars)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: bars.length > 10 ? 1.2 : 4,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOutCubic,
-                            height: top == 0
-                                ? 4
-                                : math.max(4, 52 * total / top).toDouble(),
-                            decoration: BoxDecoration(
-                              color:
-                                  day.day == today.day &&
-                                      day.month == today.month
-                                  ? m.teal
-                                  : m.teal.withValues(alpha: .35),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          if (bars.length <= 10) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              _days[day.weekday - 1].substring(0, 1),
-                              style: m.t(11, w: FontWeight.w600, c: m.muted),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
+    if (picked != null && mounted) {
+      setState(() {
+        _period = picked;
+        _bar = null;
+      });
+    }
   }
 
-  Widget _wallet(_E m) {
-    final noBank =
-        !_sample &&
-        !c.loading.contains('banks') &&
-        c.errors['banks'] == null &&
-        c.activeBanks.isEmpty;
-    final can = _sample || c.canWithdraw;
-    final under =
-        !_sample &&
-        c.withdrawalMin > 0 &&
-        _available > 0 &&
-        _available < c.withdrawalMin;
-    final reason = _sample || can
-        ? null
-        : c.unknown || c.journalBlocked
-        ? 'Waiting for your last withdrawal to be checked'
-        : c.withdrawDenied
-        ? 'Your role can’t withdraw. Ask the business owner.'
-        : c.errors['summary'] != null || c.errors['banks'] != null
-        ? 'Couldn’t load your wallet. Pull down to refresh.'
-        : under
-        ? 'You can withdraw from ${naira(c.withdrawalMin)}'
-        : _available <= 0
-        ? null
+  /// Bars: 7 days for a week, 5 spans of 6 days for a month.
+  List<(String, DateTime, DateTime)> _buckets() {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    if (_period == _Period.month) {
+      return [
+        for (var i = 4; i >= 0; i--)
+          () {
+            final to = tomorrow.subtract(Duration(days: i * 6));
+            final from = to.subtract(const Duration(days: 6));
+            return ('${from.day} ${_months[from.month - 1]}', from, to);
+          }(),
+      ];
+    }
+    return [
+      for (var i = 6; i >= 0; i--)
+        () {
+          final from = tomorrow.subtract(Duration(days: i + 1));
+          return (
+            _days[from.weekday - 1].substring(0, 1),
+            from,
+            from.add(const Duration(days: 1)),
+          );
+        }(),
+    ];
+  }
+
+  Widget _earningsCard(_E m) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final span = switch (_period) {
+      _Period.today => 1,
+      _Period.week => 7,
+      _Period.month => 30,
+    };
+    final from = today.subtract(Duration(days: span - 1));
+    final to = today.add(const Duration(days: 1));
+    final rows = _between(from, to);
+    final earned = _sum(rows, 'earned_minor');
+    final sales = _sum(rows, 'sales_minor');
+    final fees = _sum(rows, 'commission_minor');
+    final before = _sum(
+      _between(from.subtract(Duration(days: span)), from),
+      'earned_minor',
+    );
+    final change = before > 0 && earned > 0
+        ? ((earned - before) / before * 100).round()
         : null;
-    return Container(
-      decoration: m.box(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Available to withdraw',
-                        style: m.t(13.5, w: FontWeight.w600, c: m.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      FittedBox(
+    final buckets = _period == _Period.today
+        ? const <(String, DateTime, DateTime)>[]
+        : _buckets();
+    final values = [
+      for (final b in buckets) _sum(_between(b.$2, b.$3), 'earned_minor'),
+    ];
+    final top = values.fold(0, math.max);
+    final selected = _bar != null && _bar! < values.length ? _bar! : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Your earnings', style: m.t(17, w: FontWeight.w700)),
+            ),
+            InkWell(
+              onTap: _pickPeriod,
+              borderRadius: BorderRadius.circular(99),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                decoration: BoxDecoration(
+                  color: m.soft,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_periodLabel, style: m.t(13, w: FontWeight.w700)),
+                    Icon(Icons.expand_more_rounded, size: 18, color: m.muted),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          decoration: m.box(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (earned == 0 && rows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    _period == _Period.today
+                        ? 'No sales yet today'
+                        : 'No sales in this period',
+                    style: m.t(17, w: FontWeight.w700, c: m.muted),
+                  ),
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          _hide(naira(_available)),
+                          _hide(
+                            naira(selected == null ? earned : values[selected]),
+                          ),
                           style: m
                               .t(26, w: FontWeight.w800)
                               .copyWith(letterSpacing: -.6),
                         ),
                       ),
+                    ),
+                    if (change != null && _show && selected == null) ...[
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${change >= 0 ? '↑' : '↓'} ${change.abs()}%',
+                          style: m.t(
+                            13,
+                            w: FontWeight.w700,
+                            c: change >= 0 ? m.teal : m.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              const SizedBox(height: 4),
+              Text(
+                selected != null
+                    ? (_period == _Period.month
+                          ? '6 days from ${buckets[selected].$1}'
+                          : _dayLabel(buckets[selected].$2))
+                    : rows.isEmpty
+                    ? 'Paid orders will show here'
+                    : [
+                        '${rows.length} ${rows.length == 1 ? 'order' : 'orders'}',
+                        '${_hide(naira(sales))} sales',
+                        if (fees > 0) '${_hide(naira(fees))} Karryam fee',
+                      ].join(' · '),
+                style: m.t(13, c: m.muted),
+              ),
+              if (buckets.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 120,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < buckets.length; i++)
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                setState(() => _bar = _bar == i ? null : i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOutCubic,
+                                    height: top == 0
+                                        ? 6
+                                        : math
+                                              .max(6, 88 * values[i] / top)
+                                              .toDouble(),
+                                    decoration: BoxDecoration(
+                                      color: selected == null
+                                          ? (i == buckets.length - 1
+                                                ? m.teal
+                                                : m.teal.withValues(alpha: .4))
+                                          : (selected == i
+                                                ? m.teal
+                                                : m.teal.withValues(
+                                                    alpha: .25,
+                                                  )),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    buckets[i].$1,
+                                    maxLines: 1,
+                                    style: m.t(
+                                      12,
+                                      w: selected == i
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      c: selected == i ? m.ink : m.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                FilledButton.icon(
-                  onPressed: can && !noBank ? _withdraw : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: m.teal,
-                    foregroundColor: m.onTeal,
-                    disabledBackgroundColor: m.soft,
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                if (selected == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Tap a bar to see its total',
+                      textAlign: TextAlign.center,
+                      style: m.t(12, c: m.muted),
                     ),
                   ),
-                  icon: const Icon(Icons.north_east_rounded, size: 18),
-                  label: const Text('Withdraw'),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ----- Recent activity -----
+
+  Widget _recent(_E m) {
+    final rows = _activity;
+    final error =
+        !_sample &&
+        (c.errors['earnings'] != null && c.errors['withdrawals'] != null);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Recent activity',
+                style: m.t(17, w: FontWeight.w700),
+              ),
+            ),
+            if (rows.length > 6)
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  setupRoute<void>(
+                    _ActivityScreen(rows: rows, show: _show, banks: c.banks),
+                  ),
                 ),
+                style: TextButton.styleFrom(foregroundColor: m.teal),
+                child: const Text('See all'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (error)
+          _empty(
+            m,
+            VendorSymbol.receipt,
+            'Couldn’t load your activity',
+            'Pull down to try again.',
+          )
+        else if (rows.isEmpty)
+          _empty(
+            m,
+            VendorSymbol.wallet,
+            'Your first payment will show here',
+            'When a customer pays for an order, you’ll see it here. Once the order is complete, the money moves to your balance.',
+          )
+        else
+          Container(
+            decoration: m.box(),
+            child: Column(
+              children: [
+                for (var i = 0; i < math.min(6, rows.length); i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 66, color: m.line),
+                  _ActivityRow(activity: rows[i], show: _show, banks: c.banks),
+                ],
               ],
             ),
           ),
-          if (noBank)
-            Material(
-              color: m.tint.withValues(alpha: m.dark ? .5 : .55),
-              child: InkWell(
-                onTap: _addBank,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.account_balance_outlined, color: m.teal),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Add your bank account to withdraw',
-                          style: m.t(14.5, w: FontWeight.w700, c: m.teal),
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded, color: m.teal),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          else if (reason != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-              child: Text(reason, style: m.t(13, c: m.muted)),
+      ],
+    );
+  }
+
+  Widget _empty(_E m, VendorSymbol icon, String title, String note) =>
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+        decoration: m.box(),
+        child: Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
+              child: VendorIcon(icon, size: 26),
             ),
-          Divider(height: 1, color: m.line),
-          InkWell(
-            onTap: _onItsWay,
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(20),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: m.t(15, w: FontWeight.w700),
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: m.soft,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.schedule_rounded,
-                      size: 18,
-                      color: m.muted,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('On its way', style: m.t(15, w: FontWeight.w600)),
-                        Text(
-                          'From orders still being completed',
-                          style: m.t(12.5, c: m.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    _hide(naira(_pending)),
-                    style: m.t(15.5, w: FontWeight.w700),
-                  ),
-                  Icon(Icons.chevron_right_rounded, color: m.muted),
-                ],
+            const SizedBox(height: 4),
+            Text(
+              note,
+              textAlign: TextAlign.center,
+              style: m.t(13, c: m.muted).copyWith(height: 1.4),
+            ),
+          ],
+        ),
+      );
+
+  // ----- Manage -----
+
+  Widget _manage(_E m) {
+    final bank = _bank;
+    final active = _withdrawals
+        .where(
+          (w) => const {
+            'pending',
+            'processing',
+            'requires_otp',
+          }.contains(w['status']),
+        )
+        .length;
+    Widget row(
+      VendorSymbol icon,
+      String title,
+      String value,
+      VoidCallback onTap,
+    ) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Row(
+          children: [
+            VendorIcon(icon, size: 22),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(title, style: m.t(15, w: FontWeight.w600)),
+            ),
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: m.t(13, c: m.muted),
               ),
             ),
+            Icon(Icons.chevron_right_rounded, color: m.muted),
+          ],
+        ),
+      ),
+    );
+    return Container(
+      decoration: m.box(),
+      child: Column(
+        children: [
+          row(
+            VendorSymbol.history,
+            'Withdrawals',
+            active > 0 ? '$active in progress' : '',
+            () => _sample
+                ? showVendorToast(context, 'Sample earnings.')
+                : Navigator.push(
+                    context,
+                    setupRoute<void>(WithdrawalHistoryScreen(controller: c)),
+                  ),
+          ),
+          Divider(height: 1, indent: 52, color: m.line),
+          row(
+            VendorSymbol.bank,
+            'Bank account',
+            bank == null
+                ? 'Add'
+                : '${bankNameForCode(bank['bank_code'])} ${bank['masked_account'] ?? ''}',
+            _addBank,
           ),
         ],
       ),
     );
   }
 
-  Widget _shortcuts(_E m) {
-    final active = _sample
-        ? 1
-        : c.withdrawals
-              .where(
-                (w) => const {
-                  'pending',
-                  'processing',
-                  'requires_otp',
-                }.contains(w['status']),
-              )
-              .length;
-    final bank = _sample
-        ? {
-            'resolved_account_name': 'Mama Put Ltd',
-            'masked_account': '••••4821',
-            'bank_code': '058',
-          }
-        : c.activeBanks.firstOrNull;
-    Widget tile(IconData icon, String title, String note, VoidCallback onTap) =>
-        Expanded(
-          child: Material(
-            color: m.card,
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: onTap,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: m.line),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(icon, color: m.teal, size: 22),
-                    const SizedBox(height: 10),
-                    Text(title, style: m.t(15, w: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(
-                      note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: m.t(12.5, c: m.muted),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-    return Row(
-      children: [
-        tile(
-          Icons.receipt_long_outlined,
-          'Withdrawals',
-          active > 0 ? '$active in progress' : 'See every transfer',
-          () => _sample
-              ? showVendorToast(context, 'Sample earnings.')
-              : Navigator.push(
-                  context,
-                  setupRoute<void>(WithdrawalHistoryScreen(controller: c)),
-                ),
-        ),
-        const SizedBox(width: 12),
-        tile(
-          Icons.account_balance_outlined,
-          'Bank account',
-          bank == null
-              ? 'Not added yet'
-              : '${bankNameForCode(bank['bank_code'])} ${bank['masked_account'] ?? ''}',
-          () => _sample
-              ? showVendorToast(context, 'Sample earnings.')
-              : _addBank(),
-        ),
-      ],
-    );
-  }
-
-  Widget _section(_E m, String title, {VoidCallback? onAll}) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 26, 2, 10),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(title, style: m.t(18, w: FontWeight.w800)),
-        ),
-        if (onAll != null)
-          TextButton(
-            onPressed: onAll,
-            style: TextButton.styleFrom(foregroundColor: m.teal),
-            child: const Text('See all'),
-          ),
-      ],
-    ),
-  );
-
-  Widget _orders(_E m) {
-    final rows = _earnings;
-    final error = !_sample ? c.errors['earnings'] : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section(
-          m,
-          'Orders',
-          onAll: rows.length > 5
-              ? () => Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    _EarningsListScreen(rows: rows, show: _show),
-                  ),
-                )
-              : null,
-        ),
-        if (error != null)
-          _note(
-            m,
-            Icons.cloud_off_rounded,
-            'Couldn’t load your orders’ money. Pull down to refresh.',
-          )
-        else if (rows.isEmpty)
-          _note(
-            m,
-            Icons.receipt_long_outlined,
-            'When customers pay for orders, you’ll see what each one made here.',
-          )
-        else
-          Container(
-            decoration: m.box(),
-            child: Column(
-              children: [
-                for (var i = 0; i < math.min(5, rows.length); i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 64, color: m.line),
-                  _EarningRow(row: rows[i], show: _show),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _activity(_E m) {
-    final rows = _movements;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section(
-          m,
-          'Money in and out',
-          onAll: rows.length > 5
-              ? () => Navigator.push(
-                  context,
-                  setupRoute<void>(_MovementsScreen(rows: rows, show: _show)),
-                )
-              : null,
-        ),
-        if (!_sample && c.errors['transactions'] != null)
-          _note(
-            m,
-            Icons.cloud_off_rounded,
-            'Couldn’t load your wallet activity. Pull down to refresh.',
-          )
-        else if (rows.isEmpty)
-          _note(
-            m,
-            Icons.swap_vert_rounded,
-            'Payments in and withdrawals out will show here.',
-          )
-        else
-          Container(
-            decoration: m.box(),
-            child: Column(
-              children: [
-                for (var i = 0; i < math.min(5, rows.length); i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 64, color: m.line),
-                  _MovementRow(row: rows[i], show: _show),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _note(_E m, IconData icon, String text) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: m.box(),
-    child: Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
-          child: Icon(icon, color: m.teal, size: 20),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Text(text, style: m.t(14, c: m.muted).copyWith(height: 1.4)),
-        ),
-      ],
-    ),
-  );
-
-  Future<void> _onItsWay() async {
+  Future<void> _onItsWaySheet() async {
     final m = _E(context);
     final rows = [
       for (final e in _earnings)
-        if (_n(e['on_its_way_minor']) > 0) e,
+        if (_n(e['on_its_way_minor']) > 0) _Activity.order(e),
     ];
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (context) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * .7,
-        child: ListView(
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .6,
+        maxChildSize: .9,
+        builder: (context, scroll) => ListView(
+          controller: scroll,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            Text('On its way', style: m.t(22, w: FontWeight.w800)),
-            const SizedBox(height: 4),
+            Text('On its way', style: m.t(20, w: FontWeight.w800)),
+            const SizedBox(height: 6),
             Text(
-              'Money from orders that aren’t finished yet. It moves to your available balance once each order is complete.',
-              style: m.t(14, c: m.muted).copyWith(height: 1.4),
+              'Money from orders that aren’t complete yet. It moves to your balance when each order is complete.',
+              style: m.t(13, c: m.muted).copyWith(height: 1.4),
             ),
             const SizedBox(height: 14),
             Text(
-              _hide(naira(_pending)),
-              style: m.t(30, w: FontWeight.w800).copyWith(letterSpacing: -.8),
+              _hide(naira(_onItsWay)),
+              style: m.t(26, w: FontWeight.w800).copyWith(letterSpacing: -.6),
             ),
             const SizedBox(height: 14),
             if (rows.isEmpty)
-              Text('Nothing on its way right now.', style: m.t(14, c: m.muted))
+              Text('Nothing on its way right now.', style: m.t(13, c: m.muted))
             else
               Container(
                 decoration: m.box(),
                 child: Column(
                   children: [
                     for (var i = 0; i < rows.length; i++) ...[
-                      if (i > 0) Divider(height: 1, indent: 64, color: m.line),
-                      _EarningRow(row: rows[i], show: _show, onItsWay: true),
+                      if (i > 0) Divider(height: 1, indent: 66, color: m.line),
+                      _ActivityRow(
+                        activity: rows[i],
+                        show: _show,
+                        banks: const [],
+                        onItsWay: true,
+                      ),
                     ],
                   ],
                 ),
@@ -1005,35 +1064,74 @@ class _EarningsTabState extends State<EarningsTab> {
   }
 }
 
-/// One order's money in a list: tap for the full breakdown.
-class _EarningRow extends StatelessWidget {
-  const _EarningRow({
-    required this.row,
+/// One line of activity: an order's money or a withdrawal, with one tag.
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({
+    required this.activity,
     required this.show,
+    required this.banks,
     this.onItsWay = false,
   });
-  final JsonObject row;
+  final _Activity activity;
   final bool show, onItsWay;
+  final List<JsonObject> banks;
 
   @override
   Widget build(BuildContext context) {
     final m = _E(context);
-    final at = _when(row['created_at']);
-    final refunded = _n(row['refunded_minor']) > 0;
-    final amount = onItsWay
-        ? _n(row['on_its_way_minor'])
-        : _n(row['earned_minor']);
+    final a = activity;
+    final d = a.data;
+    late final String title;
+    late final int amount;
+    late final VendorSymbol icon;
+    late final (String, Color) tag;
+    var sign = '';
+    if (a.kind == 'withdrawal') {
+      final bank = banks
+          .where((b) => b['external_ref'] == d['bank_account_id'])
+          .firstOrNull;
+      title = bank == null
+          ? 'Withdrawal to your bank'
+          : 'Withdrawal to ${bankNameForCode(bank['bank_code'])} ${bank['masked_account']}';
+      amount = _n(d['amount_kobo']);
+      icon = VendorSymbol.moneyOut;
+      sign = '−';
+      tag = switch ('${d['status']}') {
+        'paid' => ('Sent', m.muted),
+        'failed' => ('Failed', m.red),
+        'reversed' => ('Returned', m.red),
+        _ => ('Sending', m.muted),
+      };
+    } else {
+      title = 'Order #${shortOrderId('${d['vendor_order_id']}')}';
+      icon = a.refunded ? VendorSymbol.refund : VendorSymbol.receipt;
+      amount = onItsWay ? _n(d['on_its_way_minor']) : _n(d['earned_minor']);
+      sign = amount > 0 ? '+' : '';
+      tag = a.refunded
+          ? ('Refunded', m.red)
+          : _n(d['on_its_way_minor']) > 0
+          ? ('On its way', m.muted)
+          : ('Paid in', m.teal);
+    }
     return InkWell(
-      onTap: () => showEarningSheet(context, row, show: show),
+      onTap: a.kind == 'order'
+          ? () => showEarningSheet(context, d, show: show)
+          : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
             Container(
               width: 38,
               height: 38,
-              decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
-              child: Icon(Icons.receipt_long_outlined, size: 19, color: m.teal),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: a.refunded
+                    ? m.red.withValues(alpha: m.dark ? .16 : .08)
+                    : m.soft,
+                shape: BoxShape.circle,
+              ),
+              child: VendorIcon(icon, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1041,23 +1139,31 @@ class _EarningRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _orderName(row['vendor_order_id']),
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: m.t(15, w: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    [
-                      if (at != null) '${_dayLabel(at)}, ${_clock(at)}',
-                      if (refunded) 'Part refunded',
-                    ].join(' · '),
-                    style: m.t(12.5, c: refunded ? m.amber : m.muted),
-                  ),
+                  Text(_whenLine(a.at), style: m.t(13, c: m.muted)),
                 ],
               ),
             ),
-            Text(
-              show ? '+${naira(amount)}' : '₦••••',
-              style: m.t(15.5, w: FontWeight.w800, c: m.teal),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  show ? '$sign${naira(amount)}' : '₦••••',
+                  style: m.t(
+                    15,
+                    w: FontWeight.w700,
+                    c: a.refunded ? m.muted : m.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                _tag(m, tag.$1, tag.$2),
+              ],
             ),
           ],
         ),
@@ -1066,7 +1172,7 @@ class _EarningRow extends StatelessWidget {
   }
 }
 
-/// The full money of one order, as a receipt.
+/// One order's money as a receipt.
 Future<void> showEarningSheet(
   BuildContext context,
   JsonObject row, {
@@ -1091,7 +1197,18 @@ Future<void> showEarningSheet(
             ],
           ),
         );
+  final earned = _n(row['earned_minor']);
+  final refunded = _n(row['refunded_minor']);
   final onItsWay = _n(row['on_its_way_minor']);
+  final (statusText, statusIcon, statusColor) = refunded > 0 && earned == 0
+      ? ('Refunded to the customer', VendorSymbol.refund, m.red)
+      : onItsWay > 0
+      ? (
+          '${money(onItsWay)} on its way to your balance',
+          VendorSymbol.clock,
+          m.muted,
+        )
+      : ('Paid into your balance', VendorSymbol.success, m.teal);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -1105,20 +1222,16 @@ Future<void> showEarningSheet(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _orderName(row['vendor_order_id']),
-              style: m.t(22, w: FontWeight.w800),
+              'Order #${shortOrderId('${row['vendor_order_id']}')}',
+              style: m.t(20, w: FontWeight.w800),
             ),
-            if (at != null)
-              Text(
-                '${_dayLabel(at)}, ${_clock(at)}',
-                style: m.t(14, c: m.muted),
-              ),
+            if (at != null) Text(_whenLine(at), style: m.t(13, c: m.muted)),
             const SizedBox(height: 16),
             line('Order total', _n(row['sales_minor'])),
             line('Your discount', _n(row['discount_minor']), minus: true),
             line('Karryam fee', _n(row['commission_minor']), minus: true),
             line('Delivery', _n(row['delivery_minor'])),
-            line('Refunded', _n(row['refunded_minor']), minus: true),
+            line('Refunded', refunded, minus: true),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Divider(height: 1, color: m.line),
@@ -1126,13 +1239,17 @@ Future<void> showEarningSheet(
             Row(
               children: [
                 Expanded(
-                  child: Text('You get', style: m.t(17, w: FontWeight.w800)),
+                  child: Text('You get', style: m.t(17, w: FontWeight.w700)),
                 ),
                 Text(
-                  money(_n(row['earned_minor'])),
+                  money(earned),
                   style: m
-                      .t(24, w: FontWeight.w800, c: m.teal)
-                      .copyWith(letterSpacing: -.5),
+                      .t(
+                        26,
+                        w: FontWeight.w800,
+                        c: earned > 0 ? m.teal : m.muted,
+                      )
+                      .copyWith(letterSpacing: -.6),
                 ),
               ],
             ),
@@ -1145,21 +1262,14 @@ Future<void> showEarningSheet(
               ),
               child: Row(
                 children: [
-                  Icon(
-                    onItsWay > 0
-                        ? Icons.schedule_rounded
-                        : Icons.check_circle_rounded,
-                    size: 18,
-                    color: onItsWay > 0 ? m.muted : m.teal,
+                  VendorIcon(
+                    statusIcon,
+                    size: 20,
+                    color: statusColor == m.muted ? null : statusColor,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      onItsWay > 0
-                          ? '${money(onItsWay)} is on its way to your wallet'
-                          : 'Paid into your wallet',
-                      style: m.t(14, w: FontWeight.w600),
-                    ),
+                    child: Text(statusText, style: m.t(13, w: FontWeight.w600)),
                   ),
                 ],
               ),
@@ -1171,184 +1281,54 @@ Future<void> showEarningSheet(
   );
 }
 
-/// One money movement: + in, − out, with a plain title and a time.
-class _MovementRow extends StatelessWidget {
-  const _MovementRow({required this.row, required this.show});
-  final JsonObject row;
+class _ActivityScreen extends StatelessWidget {
+  const _ActivityScreen({
+    required this.rows,
+    required this.show,
+    required this.banks,
+  });
+  final List<_Activity> rows;
   final bool show;
-
-  static String title(JsonObject row) {
-    final memo = '${row['memo'] ?? ''}'.trim();
-    if (memo.isNotEmpty) return memo;
-    final type = '${row['transaction_type'] ?? ''}'.toLowerCase();
-    if (type.contains('withdraw')) return 'Withdrawal';
-    if (type.contains('refund')) return 'Refund to a customer';
-    if (type.contains('release') || type.contains('payable'))
-      return 'Order payment';
-    final t = type.replaceAll('_', ' ').trim();
-    return t.isEmpty ? 'Wallet movement' : t[0].toUpperCase() + t.substring(1);
-  }
-
+  final List<JsonObject> banks;
   @override
   Widget build(BuildContext context) {
     final m = _E(context);
-    final credit = row['side'] == 'CREDIT';
-    final at = _when(row['created_at']);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: credit ? m.tint : m.soft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              credit ? Icons.south_west_rounded : Icons.north_east_rounded,
-              size: 18,
-              color: credit ? m.teal : m.muted,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title(row),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: m.t(15, w: FontWeight.w600),
-                ),
-                if (at != null)
-                  Text(
-                    '${_dayLabel(at)}, ${_clock(at)}',
-                    style: m.t(12.5, c: m.muted),
-                  ),
-              ],
-            ),
-          ),
-          Text(
-            show
-                ? '${credit ? '+' : '−'}${naira(_n(row['amount_kobo']))}'
-                : '₦••••',
-            style: m.t(15.5, w: FontWeight.w800, c: credit ? m.teal : m.ink),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A day header with that day's total, for the full lists.
-Widget _dayHeader(_E m, String label, String total) => Padding(
-  padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-  child: Row(
-    children: [
-      Expanded(
-        child: Text(
-          label,
-          style: m.t(14, w: FontWeight.w700, c: m.muted),
-        ),
-      ),
-      Text(
-        total,
-        style: m.t(14, w: FontWeight.w700, c: m.muted),
-      ),
-    ],
-  ),
-);
-
-Map<String, List<JsonObject>> _byDay(List<JsonObject> rows) {
-  final out = <String, List<JsonObject>>{};
-  for (final r in rows) {
-    final d = _when(r['created_at']);
-    out.putIfAbsent(d == null ? 'Earlier' : _dayLabel(d), () => []).add(r);
-  }
-  return out;
-}
-
-class _EarningsListScreen extends StatelessWidget {
-  const _EarningsListScreen({required this.rows, required this.show});
-  final List<JsonObject> rows;
-  final bool show;
-  @override
-  Widget build(BuildContext context) {
-    final m = _E(context);
-    final days = _byDay(rows);
+    final days = <String, List<_Activity>>{};
+    for (final r in rows) {
+      days
+          .putIfAbsent(r.at == null ? 'Earlier' : _dayLabel(r.at!), () => [])
+          .add(r);
+    }
     return Scaffold(
       backgroundColor: m.canvas,
       appBar: AppBar(
         backgroundColor: m.canvas,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        title: Text('Orders', style: m.t(18, w: FontWeight.w700)),
+        title: Text('Activity', style: m.t(17, w: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          Text('The last 30 days', style: m.t(14, c: m.muted)),
           for (final entry in days.entries) ...[
-            _dayHeader(
-              m,
-              entry.key,
-              show
-                  ? naira(
-                      entry.value.fold<int>(
-                        0,
-                        (t, e) => t + _n(e['earned_minor']),
-                      ),
-                    )
-                  : '₦••••',
-            ),
-            Container(
-              decoration: m.box(),
-              child: Column(
-                children: [
-                  for (var i = 0; i < entry.value.length; i++) ...[
-                    if (i > 0) Divider(height: 1, indent: 64, color: m.line),
-                    _EarningRow(row: entry.value[i], show: show),
-                  ],
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+              child: Text(
+                entry.key,
+                style: m.t(13, w: FontWeight.w700, c: m.muted),
               ),
             ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MovementsScreen extends StatelessWidget {
-  const _MovementsScreen({required this.rows, required this.show});
-  final List<JsonObject> rows;
-  final bool show;
-  @override
-  Widget build(BuildContext context) {
-    final m = _E(context);
-    final days = _byDay(rows);
-    return Scaffold(
-      backgroundColor: m.canvas,
-      appBar: AppBar(
-        backgroundColor: m.canvas,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        title: Text('Money in and out', style: m.t(18, w: FontWeight.w700)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-        children: [
-          for (final entry in days.entries) ...[
-            _dayHeader(m, entry.key, ''),
             Container(
               decoration: m.box(),
               child: Column(
                 children: [
                   for (var i = 0; i < entry.value.length; i++) ...[
-                    if (i > 0) Divider(height: 1, indent: 64, color: m.line),
-                    _MovementRow(row: entry.value[i], show: show),
+                    if (i > 0) Divider(height: 1, indent: 66, color: m.line),
+                    _ActivityRow(
+                      activity: entry.value[i],
+                      show: show,
+                      banks: banks,
+                    ),
                   ],
                 ],
               ),
