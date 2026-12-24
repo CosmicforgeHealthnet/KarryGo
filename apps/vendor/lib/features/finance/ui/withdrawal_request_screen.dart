@@ -338,7 +338,8 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
         ),
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            // Rides above the keyboard so Continue is always reachable.
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
             child: _W(context).button(
               _verify ? 'Withdraw' : 'Continue',
               _verify
@@ -463,7 +464,17 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
                   _CommaFormatter(),
                 ],
                 style: m.t(36, w: FontWeight.w700).copyWith(letterSpacing: -.9),
-                decoration: InputDecoration.collapsed(
+                cursorColor: m.teal,
+                // Plain number: no box, even when the app theme adds one.
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
                   hintText: '0',
                   hintStyle: m.t(36, w: FontWeight.w700, c: m.line),
                 ),
