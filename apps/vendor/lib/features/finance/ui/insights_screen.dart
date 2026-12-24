@@ -29,15 +29,15 @@ class _I {
       TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.3);
   BoxDecoration box() => BoxDecoration(
     color: card,
-    borderRadius: BorderRadius.circular(22),
+    borderRadius: BorderRadius.circular(18),
     border: dark ? Border.all(color: line) : null,
     boxShadow: dark
         ? null
         : const [
             BoxShadow(
-              color: Color(0x12000000),
-              blurRadius: 18,
-              offset: Offset(0, 4),
+              color: Color(0x0A000000),
+              blurRadius: 12,
+              offset: Offset(0, 2),
             ),
           ],
   );
@@ -361,7 +361,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        Text('No orders yet', style: m.t(16, w: FontWeight.w700)),
+        Text('No orders yet', style: m.t(15, w: FontWeight.w700)),
         const SizedBox(height: 6),
         Text(
           _days == 1
@@ -426,8 +426,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   Widget _title(_I m, String text) => Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 12),
-    child: Text(text, style: m.t(17, w: FontWeight.w700)),
+    padding: const EdgeInsets.only(top: 24, bottom: 10),
+    child: Text(text, style: m.t(16, w: FontWeight.w700)),
   );
 
   /// "▲ 12% vs previous 7 days", or null when there is nothing to compare.
@@ -440,7 +440,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   Widget _tile(_I m, String label, String value, {String? note}) => Expanded(
     child: Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: m.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,7 +455,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               value,
-              style: m.t(22, w: FontWeight.w700).copyWith(letterSpacing: -.4),
+              style: m.t(18, w: FontWeight.w700).copyWith(letterSpacing: -.2),
             ),
           ),
           if (note != null) ...[
@@ -482,7 +482,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final up = change != null && change.startsWith('▲');
     final down = change != null && change.startsWith('▼');
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: m.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,7 +497,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               _money(d.sales),
-              style: m.t(36, w: FontWeight.w700).copyWith(letterSpacing: -.9),
+              style: m.t(28, w: FontWeight.w700).copyWith(letterSpacing: -.6),
             ),
           ),
           if (change != null) ...[
@@ -725,14 +725,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final top = hours.fold(0, math.max);
     final peak = hours.indexOf(top);
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: m.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             top == 0 ? 'No orders yet' : 'Busiest around ${_hour(peak)}',
-            style: m.t(16, w: FontWeight.w700),
+            style: m.t(15, w: FontWeight.w700),
           ),
           const SizedBox(height: 2),
           Text('Orders by hour of the day', style: m.t(13, c: m.muted)),
@@ -764,7 +764,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
       'Sunday',
     ];
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       decoration: m.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -773,7 +773,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             top == 0
                 ? 'No orders yet'
                 : '${full[weekdays.indexOf(top)]} is busiest',
-            style: m.t(16, w: FontWeight.w700),
+            style: m.t(15, w: FontWeight.w700),
           ),
           const SizedBox(height: 2),
           Text('Orders by day of the week', style: m.t(13, c: m.muted)),
@@ -803,7 +803,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             if (i > 0)
               Divider(height: 1, indent: 18, endIndent: 18, color: m.line),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Row(
                 children: [
                   Container(
@@ -832,7 +832,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                           '${items[i]['name']}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: m.t(15, w: FontWeight.w600),
+                          style: m.t(14, w: FontWeight.w600),
                         ),
                         const SizedBox(height: 6),
                         ClipRRect(
@@ -855,7 +855,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     children: [
                       Text(
                         '${_n(items[i]['quantity'])} sold',
-                        style: m.t(15, w: FontWeight.w600),
+                        style: m.t(14, w: FontWeight.w600),
                       ),
                       Text(
                         _money(_n(items[i]['sales_minor'])),
@@ -885,11 +885,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
         Expanded(
           child: Text(label, style: m.t(14, c: m.muted)),
         ),
-        Text('$value', style: m.t(15, w: FontWeight.w600)),
+        Text('$value', style: m.t(14, w: FontWeight.w600)),
       ],
     );
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: m.box(),
       child: Row(
         children: [
@@ -923,7 +923,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('${d.customers}', style: m.t(20, w: FontWeight.w700)),
+                    Text('${d.customers}', style: m.t(18, w: FontWeight.w700)),
                     Text('people', style: m.t(11, c: m.muted)),
                   ],
                 ),
@@ -959,7 +959,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         children: [
           Text(
             '${d.cancelled} of ${d.orders} orders ($rate%)',
-            style: m.t(16, w: FontWeight.w700),
+            style: m.t(15, w: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           for (final r in d.reasons)
@@ -968,11 +968,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(_reason('${r['code']}'), style: m.t(15)),
+                    child: Text(_reason('${r['code']}'), style: m.t(14)),
                   ),
                   Text(
                     '${_n(r['count'])}',
-                    style: m.t(15, w: FontWeight.w600, c: m.red),
+                    style: m.t(14, w: FontWeight.w600, c: m.red),
                   ),
                 ],
               ),

@@ -863,12 +863,12 @@ class _TransactionRow extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: tx.credit ? m.tint : m.soft,
                 shape: BoxShape.circle,
@@ -881,17 +881,20 @@ class _TransactionRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tx.title,
+                    tx.short,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: m.t(15, w: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text.rich(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: _time(_when(row['created_at'])),
+                          text:
+                              '${tx.kind} · ${_time(_when(row['created_at']))}',
                           style: m.t(13, c: m.muted),
                         ),
                         if (tx.status case final s?)
@@ -953,6 +956,24 @@ class _Tx {
   late final int amount;
   late final String? order, bankLine;
   late final JsonObject? wd;
+
+  /// The list line: just what it was about.
+  String get short => withdrawal
+      ? 'Withdrawal'
+      : refund
+      ? 'Refund'
+      : credit && order != null
+      ? 'Order #${_four(order!)}'
+      : title;
+
+  /// What kind of movement, under the short title.
+  String get kind => withdrawal
+      ? (bankLine ?? 'To your bank')
+      : refund
+      ? 'To customer'
+      : credit
+      ? 'Payment'
+      : 'Money out';
 
   String get title => withdrawal
       ? 'Withdrawal${bankLine == null ? '' : ' to $bankLine'}'
