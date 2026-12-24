@@ -670,7 +670,7 @@ class _EarningsTabState extends State<EarningsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section(m, 'Recent transactions', onAll: _history),
+        _section(m, 'Transactions', onAll: _history),
         if (!_sample && c.errors['transactions'] != null)
           _empty(
             m,
@@ -1324,6 +1324,285 @@ Scaffold _page(BuildContext context, String title, Widget body) {
   );
 }
 
+/// A full list with filters: date, type or status, and sort. Each chip
+/// opens a short sheet; Clear appears once anything is set.
+class _FilteredList extends StatefulWidget {
+  const _FilteredList({
+    required this.title,
+    required this.rows,
+    required this.item,
+    required this.amount,
+    required this.statuses,
+    required this.statusOf,
+    this.kindOf,
+    this.indent = 18,
+  });
+  final String title;
+  final List<JsonObject> rows;
+  final Widget Function(JsonObject) item;
+  final int Function(JsonObject) amount;
+  final List<String> statuses;
+  final String Function(JsonObject) statusOf;
+
+  /// 'in' or 'out', for lists that have a type.
+  final String Function(JsonObject)? kindOf;
+  final double indent;
+  @override
+  State<_FilteredList> createState() => _FilteredListState();
+}
+
+class _FilteredListState extends State<_FilteredList> {
+  int _days = 0; // 0 any time; 1, 7, 30; -1 picked range
+  DateTimeRange? _range;
+  String? _kind, _status;
+  String _sort = 'Newest';
+
+  bool get _active =>
+      _days != 0 || _kind != null || _status != null || _sort != 'Newest';
+
+  String get _dateLabel => switch (_days) {
+    1 => 'Today',
+    7 => 'Last 7 days',
+    30 => 'Last 30 days',
+    -1 when _range != null =>
+      '${_range!.start.day} ${_months[_range!.start.month - 1]} – ${_range!.end.day} ${_months[_range!.end.month - 1]}',
+    _ => 'Date',
+  };
+
+  List<JsonObject> get _shown {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final out = widget.rows.where((r) {
+      final d = _when(r['created_at']);
+      if (_days > 0) {
+        if (d == null ||
+            d.isBefore(today.subtract(Duration(days: _days - 1)))) {
+          return false;
+        }
+      } else if (_days == -1 && _range != null) {
+        final end = DateTime(
+          _range!.end.year,
+          _range!.end.month,
+          _range!.end.day + 1,
+        );
+        if (d == null || d.isBefore(_range!.start) || !d.isBefore(end))
+          return false;
+      }
+      if (_kind != null && widget.kindOf?.call(r) != _kind) return false;
+      if (_status != null && widget.statusOf(r) != _status) return false;
+      return true;
+    }).toList();
+    if (_sort == 'Highest amount') {
+      out.sort((a, b) => widget.amount(b).compareTo(widget.amount(a)));
+    } else if (_sort == 'Lowest amount') {
+      out.sort((a, b) => widget.amount(a).compareTo(widget.amount(b)));
+    }
+    return out;
+  }
+
+  Future<T?> _choose<T>(String title, List<(T, String)> options, T current) {
+    final m = _E(context);
+    return showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(title, style: m.t(18, w: FontWeight.w700)),
+            ),
+            for (final (value, label) in options)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(label, style: m.t(15, w: FontWeight.w500)),
+                trailing: value == current
+                    ? Icon(Icons.check_rounded, color: m.teal)
+                    : null,
+                onTap: () => Navigator.pop(context, value),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await _choose<int>('Date', const [
+      (0, 'Any time'),
+      (1, 'Today'),
+      (7, 'Last 7 days'),
+      (30, 'Last 30 days'),
+      (-1, 'Choose dates'),
+    ], _days);
+    if (picked == null || !mounted) return;
+    if (picked == -1) {
+      final now = DateTime.now();
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: now.subtract(const Duration(days: 365)),
+        lastDate: now,
+        initialDateRange: _range,
+      );
+      if (range == null || !mounted) return;
+      setState(() {
+        _days = -1;
+        _range = range;
+      });
+    } else {
+      setState(() => _days = picked);
+    }
+  }
+
+  Widget _chip(_E m, String label, bool on, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Material(
+      color: on ? m.teal : m.card,
+      shape: StadiumBorder(side: BorderSide(color: on ? m.teal : m.line)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: m.t(
+                  13,
+                  w: FontWeight.w600,
+                  c: on ? Colors.white : m.ink,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 18,
+                color: on ? Colors.white : m.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _E(context);
+    final rows = _shown;
+    return _page(
+      context,
+      widget.title,
+      Column(
+        children: [
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(20, 6, 12, 6),
+              children: [
+                _chip(m, _dateLabel, _days != 0, _pickDate),
+                if (widget.kindOf != null)
+                  _chip(
+                    m,
+                    _kind == null
+                        ? 'Type'
+                        : (_kind == 'in' ? 'Money in' : 'Money out'),
+                    _kind != null,
+                    () async {
+                      final v = await _choose<String?>('Type', const [
+                        (null, 'All'),
+                        ('in', 'Money in'),
+                        ('out', 'Money out'),
+                      ], _kind);
+                      if (mounted && v != _kind) setState(() => _kind = v);
+                    },
+                  ),
+                _chip(m, _status ?? 'Status', _status != null, () async {
+                  final v = await _choose<String?>('Status', [
+                    (null, 'All'),
+                    for (final s in widget.statuses) (s, s),
+                  ], _status);
+                  if (mounted && v != _status) setState(() => _status = v);
+                }),
+                _chip(
+                  m,
+                  _sort == 'Newest' ? 'Sort' : _sort,
+                  _sort != 'Newest',
+                  () async {
+                    final v = await _choose<String>('Sort by', const [
+                      ('Newest', 'Newest first'),
+                      ('Highest amount', 'Highest amount'),
+                      ('Lowest amount', 'Lowest amount'),
+                    ], _sort);
+                    if (mounted && v != null) setState(() => _sort = v);
+                  },
+                ),
+                if (_active)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _days = 0;
+                      _range = null;
+                      _kind = null;
+                      _status = null;
+                      _sort = 'Newest';
+                    }),
+                    style: TextButton.styleFrom(foregroundColor: m.teal),
+                    child: const Text('Clear'),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: rows.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        _active
+                            ? 'Nothing matches these filters.'
+                            : 'Nothing here yet.',
+                        textAlign: TextAlign.center,
+                        style: m.t(15, c: m.muted),
+                      ),
+                    ),
+                  )
+                : _sort == 'Newest'
+                ? _dayGroups(context, rows, widget.item, indent: widget.indent)
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                    children: [
+                      Container(
+                        decoration: m.box(),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < rows.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: widget.indent,
+                                  color: m.line,
+                                ),
+                              widget.item(rows[i]),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TransactionsScreen extends StatelessWidget {
   const _TransactionsScreen({
     required this.runtime,
@@ -1336,20 +1615,24 @@ class _TransactionsScreen extends StatelessWidget {
   final List<JsonObject> rows;
   final bool show;
   @override
-  Widget build(BuildContext context) => _page(
-    context,
-    'Transactions',
-    _dayGroups(
-      context,
-      rows,
-      (r) => _TransactionRow(
-        runtime: runtime,
-        controller: controller,
-        row: r,
-        show: show,
-      ),
-      indent: 66,
+  Widget build(BuildContext context) => _FilteredList(
+    title: 'Transactions',
+    rows: rows,
+    indent: 70,
+    item: (r) => _TransactionRow(
+      runtime: runtime,
+      controller: controller,
+      row: r,
+      show: show,
     ),
+    amount: (r) => _n(r['amount_kobo']),
+    kindOf: (r) => '${r['side']}'.toLowerCase() == 'credit' ? 'in' : 'out',
+    statuses: const ['Completed', 'Sending', 'Failed'],
+    statusOf: (r) => switch (_Tx(r, controller).status?.$1) {
+      'Sending' => 'Sending',
+      'Failed' || 'Returned' => 'Failed',
+      _ => 'Completed',
+    },
   );
 }
 
@@ -1363,14 +1646,17 @@ class _OrdersScreen extends StatelessWidget {
   final bool show;
   final void Function(JsonObject) onOpen;
   @override
-  Widget build(BuildContext context) => _page(
-    context,
-    'Orders',
-    _dayGroups(
-      context,
-      rows,
-      (r) => _OrderRow(row: r, show: show, onOpen: onOpen),
-    ),
+  Widget build(BuildContext context) => _FilteredList(
+    title: 'Orders',
+    rows: rows,
+    item: (r) => _OrderRow(row: r, show: show, onOpen: onOpen),
+    amount: (r) => _n(r['earned_minor']),
+    statuses: const ['Paid in', 'Pending', 'Refunded'],
+    statusOf: (r) => _n(r['refunded_minor']) > 0 && _n(r['earned_minor']) == 0
+        ? 'Refunded'
+        : _n(r['on_its_way_minor']) > 0
+        ? 'Pending'
+        : 'Paid in',
   );
 }
 
