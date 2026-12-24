@@ -257,10 +257,37 @@ type CommerceRefundRequest struct {
 }
 
 type VendorPayableSummary struct {
-	OwnerID       string `json:"owner_id"`
-	Currency      string `json:"currency"`
-	AvailableKobo int64  `json:"available_kobo"`
-	PendingKobo   int64  `json:"pending_kobo"`
+	OwnerID           string `json:"owner_id"`
+	Currency          string `json:"currency"`
+	AvailableKobo     int64  `json:"available_kobo"`
+	PendingKobo       int64  `json:"pending_kobo"`
+	WithdrawalMinKobo int64  `json:"withdrawal_min_kobo"`
+	WithdrawalMaxKobo int64  `json:"withdrawal_max_kobo"`
+}
+
+// VendorEarning is one vendor order's money: sales, what came off, and what
+// the vendor keeps, released or still on its way.
+type VendorEarning struct {
+	VendorOrderID   string    `json:"vendor_order_id"`
+	Status          string    `json:"status"`
+	SalesMinor      int64     `json:"sales_minor"`
+	DiscountMinor   int64     `json:"discount_minor"`
+	CommissionMinor int64     `json:"commission_minor"`
+	DeliveryMinor   int64     `json:"delivery_minor"`
+	RefundedMinor   int64     `json:"refunded_minor"`
+	EarnedMinor     int64     `json:"earned_minor"`
+	ReleasedMinor   int64     `json:"released_minor"`
+	OnItsWayMinor   int64     `json:"on_its_way_minor"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+// Bank is one entry of the live payout bank directory.
+type Bank struct {
+	Name string `json:"name"`
+	Code string `json:"code"`
+	Slug string `json:"slug,omitempty"`
+	Type string `json:"type,omitempty"`
 }
 
 type VendorTransaction struct {
@@ -290,12 +317,15 @@ type VendorWithdrawalRequest struct {
 }
 
 type VendorWithdrawal struct {
-	ID            string `json:"id"`
-	Reference     string `json:"reference"`
-	BankAccountID string `json:"bank_account_id"`
-	AmountKobo    int64  `json:"amount_kobo"`
-	Currency      string `json:"currency"`
-	Status        string `json:"status"`
+	ID            string    `json:"id"`
+	Reference     string    `json:"reference"`
+	BankAccountID string    `json:"bank_account_id"`
+	AmountKobo    int64     `json:"amount_kobo"`
+	Currency      string    `json:"currency"`
+	Status        string    `json:"status"`
+	FailureReason string    `json:"failure_reason,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 func (c Client) CreateCommerceIntent(ctx context.Context, request CommerceIntentRequest) (CommerceIntent, error) {
@@ -404,6 +434,26 @@ func (c Client) RequestVendorWithdrawal(ctx context.Context, businessID string, 
 func (c Client) VendorWithdrawals(ctx context.Context, businessID string) ([]VendorWithdrawal, error) {
 	var response []VendorWithdrawal
 	err := c.get(ctx, "/api/v1/payment-wallet/internal/vendor-finance/"+url.PathEscape(businessID)+"/withdrawals", &response)
+	return response, err
+}
+
+// VendorEarnings lists a vendor's orders between from and to.
+func (c Client) VendorEarnings(ctx context.Context, businessID string, from, to time.Time, limit int) ([]VendorEarning, error) {
+	var response []VendorEarning
+	query := url.Values{}
+	query.Set("from", from.UTC().Format(time.RFC3339))
+	query.Set("to", to.UTC().Format(time.RFC3339))
+	if limit > 0 {
+		query.Set("limit", fmt.Sprintf("%d", limit))
+	}
+	err := c.get(ctx, "/api/v1/payment-wallet/internal/vendor-finance/"+url.PathEscape(businessID)+"/earnings?"+query.Encode(), &response)
+	return response, err
+}
+
+// VendorBanks is the live bank directory for payout accounts.
+func (c Client) VendorBanks(ctx context.Context) ([]Bank, error) {
+	var response []Bank
+	err := c.get(ctx, "/api/v1/payment-wallet/internal/vendor-banks", &response)
 	return response, err
 }
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -333,7 +334,50 @@ func (h *Handler) VendorPayableSummary(c *gin.Context) {
 		httpx.Abort(c, err)
 		return
 	}
-	respondOK(c, value)
+	min, max := h.service.WithdrawalLimits()
+	respondOK(c, gin.H{
+		"owner_type":          value.OwnerType,
+		"owner_id":            value.OwnerID,
+		"currency":            value.Currency,
+		"available_kobo":      value.AvailableKobo,
+		"pending_kobo":        value.PendingKobo,
+		"withdrawal_min_kobo": min,
+		"withdrawal_max_kobo": max,
+	})
+}
+
+// VendorEarnings lists the vendor's orders between from and to (RFC 3339)
+// with what each one earned.
+func (h *Handler) VendorEarnings(c *gin.Context) {
+	if !requireVendorCaller(c) {
+		return
+	}
+	from, fromErr := time.Parse(time.RFC3339, c.Query("from"))
+	to, toErr := time.Parse(time.RFC3339, c.Query("to"))
+	if fromErr != nil || toErr != nil {
+		httpx.Abort(c, apperrors.BadRequest("from and to must be RFC 3339 times.", nil))
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	values, err := h.service.VendorEarnings(c, c.Param("businessId"), from, to, limit)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	respondOK(c, values)
+}
+
+// VendorBanks is the live bank directory for payout accounts.
+func (h *Handler) VendorBanks(c *gin.Context) {
+	if !requireVendorCaller(c) {
+		return
+	}
+	banks, err := h.service.SupportedBanks(c.Request.Context())
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	respondOK(c, banks)
 }
 func (h *Handler) VendorFinanceTransactions(c *gin.Context) {
 	if !requireVendorCaller(c) {

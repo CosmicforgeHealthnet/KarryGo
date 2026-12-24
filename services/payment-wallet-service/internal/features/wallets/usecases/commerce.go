@@ -3,6 +3,7 @@ package walletusecases
 import (
 	"context"
 	"strings"
+	"time"
 
 	walletclients "cosmicforge/logistics/services/payment-wallet-service/internal/features/wallets/clients"
 	walletmodels "cosmicforge/logistics/services/payment-wallet-service/internal/features/wallets/models"
@@ -130,7 +131,9 @@ func (s *WalletService) RequestVendorWithdrawal(ctx context.Context, input Vendo
 		return walletmodels.Withdrawal{}, apperrors.Conflict("The selected bank account is not active.", nil)
 	}
 	if !s.paystackBalanceCanCover(ctx, currency, input.AmountKobo) {
-		return walletmodels.Withdrawal{}, apperrors.Conflict("Paystack Balance is not enough to process this withdrawal yet.", nil)
+		// The platform's payout float is short: Karryam's problem to fix, not
+		// the vendor's. Say so plainly and keep the provider's name out of it.
+		return walletmodels.Withdrawal{}, apperrors.Conflict("Payouts are delayed for a short while. Your money is safe; please try again soon.", nil)
 	}
 	withdrawal, created, err := s.repository.RequestWithdrawal(ctx, walletrepositories.CreateWithdrawalInput{Reference: walletrepositories.Reference("wd"), ProviderType: vendorBusinessBankOwnerType, ProviderID: input.VendorID, BankAccountID: input.BankAccountID, AmountKobo: input.AmountKobo, Currency: currency, IdempotencyKey: input.IdempotencyKey})
 	if err != nil {
@@ -148,6 +151,24 @@ func (s *WalletService) RequestVendorWithdrawal(ctx context.Context, input Vendo
 	}
 	requiresOTP := transfer.Status == "otp" || transfer.Status == "pending_otp"
 	return s.repository.MarkWithdrawalTransferStarted(ctx, withdrawal.ID, transfer.TransferCode, stringID(transfer.ID), requiresOTP)
+}
+
+// WithdrawalLimits are the smallest and largest single withdrawal, so a
+// vendor can be told before they verify, not after.
+func (s *WalletService) WithdrawalLimits() (min, max int64) {
+	return s.withdrawalMinKobo, s.withdrawalMaxKobo
+}
+
+// VendorEarnings lists a vendor's orders in a window with what each earned.
+func (s *WalletService) VendorEarnings(ctx context.Context, vendorID string, from, to time.Time, limit int) ([]walletrepositories.VendorEarning, error) {
+	vendorID = strings.TrimSpace(vendorID)
+	if vendorID == "" {
+		return nil, apperrors.Validation("Vendor id is required.", nil)
+	}
+	if !to.After(from) || to.Sub(from) > 366*24*time.Hour {
+		return nil, apperrors.Validation("Choose a window of up to a year.", nil)
+	}
+	return s.repository.ListVendorEarnings(ctx, vendorID, s.defaultCurrency, from, to, limit)
 }
 
 func (s *WalletService) VendorWithdrawals(ctx context.Context, vendorID string, limit int) ([]walletmodels.Withdrawal, error) {

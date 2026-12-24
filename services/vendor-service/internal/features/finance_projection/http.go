@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -54,6 +55,50 @@ func (h *Handler) Transactions(c *gin.Context) {
 	}
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	value, err := h.service.Transactions(c, actor, limit)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	financeOK(c, value)
+}
+
+// Earnings: ?from=&to= in RFC 3339; defaults to the last 31 days.
+func (h *Handler) Earnings(c *gin.Context) {
+	actor, err := financeActor(c)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	to := time.Now().UTC()
+	from := to.Add(-31 * 24 * time.Hour)
+	if raw := c.Query("from"); raw != "" {
+		if from, err = time.Parse(time.RFC3339, raw); err != nil {
+			httpx.RespondError(c, apperrors.Validation("from must be an RFC 3339 time.", nil))
+			return
+		}
+	}
+	if raw := c.Query("to"); raw != "" {
+		if to, err = time.Parse(time.RFC3339, raw); err != nil {
+			httpx.RespondError(c, apperrors.Validation("to must be an RFC 3339 time.", nil))
+			return
+		}
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	value, err := h.service.Earnings(c, actor, from, to, limit)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	financeOK(c, value)
+}
+
+func (h *Handler) Banks(c *gin.Context) {
+	actor, err := financeActor(c)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	value, err := h.service.Banks(c, actor)
 	if err != nil {
 		httpx.RespondError(c, err)
 		return
@@ -147,6 +192,8 @@ func RegisterRoutes(root *gin.RouterGroup, handler *Handler, enabled bool, store
 	finance.GET("/overview", handler.Summary)
 	finance.GET("/transactions", handler.Transactions)
 	finance.GET("/bank-accounts", handler.BankAccounts)
+	finance.GET("/earnings", handler.Earnings)
+	finance.GET("/banks", handler.Banks)
 	finance.GET("/withdrawals", handler.Withdrawals)
 	finance.GET("/withdrawals/:reference", handler.Withdrawal)
 	finance.POST("/withdrawals", handler.RequestWithdrawal)

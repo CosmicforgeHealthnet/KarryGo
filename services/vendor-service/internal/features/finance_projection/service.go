@@ -3,6 +3,7 @@ package finance_projection
 import (
 	"context"
 	"strings"
+	"time"
 
 	"cosmicforge/logistics/shared/go/apperrors"
 )
@@ -73,6 +74,28 @@ func (s *Service) Withdrawal(ctx context.Context, actor Actor, reference string)
 		return Withdrawal{}, apperrors.Validation("Withdrawal reference is required.", nil)
 	}
 	return s.authority.Withdrawal(ctx, actor.VendorID, reference)
+}
+
+// Earnings lists the vendor's orders in a window, at most a year long.
+func (s *Service) Earnings(ctx context.Context, actor Actor, from, to time.Time, limit int) ([]Earning, error) {
+	if err := s.require(ctx, actor, PermissionRead); err != nil {
+		return nil, err
+	}
+	if !to.After(from) || to.Sub(from) > 366*24*time.Hour {
+		return nil, apperrors.Validation("Choose a window of up to a year.", nil)
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	return s.authority.Earnings(ctx, actor.VendorID, from, to, limit)
+}
+
+// Banks is the live directory a payout account is chosen from.
+func (s *Service) Banks(ctx context.Context, actor Actor) ([]Bank, error) {
+	if err := s.require(ctx, actor, PermissionRead); err != nil {
+		return nil, err
+	}
+	return s.authority.Banks(ctx)
 }
 
 func (s *Service) RequestWithdrawal(ctx context.Context, actor Actor, command WithdrawalCommand) (Withdrawal, error) {

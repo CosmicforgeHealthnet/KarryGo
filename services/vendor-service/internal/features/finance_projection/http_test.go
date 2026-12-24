@@ -18,6 +18,8 @@ func TestFinanceRoutesAreCapabilityNamedAndBounded(t *testing.T) {
 		"GET /api/v1/vendor/finance/transactions":           true,
 		"GET /api/v1/vendor/finance/bank-accounts":          true,
 		"GET /api/v1/vendor/finance/withdrawals":            true,
+		"GET /api/v1/vendor/finance/earnings":               true,
+		"GET /api/v1/vendor/finance/banks":                  true,
 		"GET /api/v1/vendor/finance/withdrawals/:reference": true,
 		"POST /api/v1/vendor/finance/withdrawals":           true,
 	}
@@ -41,7 +43,7 @@ func TestVendorFinanceOpenAPIIsValid(t *testing.T) {
 	if err = json.Unmarshal(raw, &document); err != nil {
 		t.Fatal(err)
 	}
-	if document.OpenAPI == "" || len(document.Paths) != 5 {
+	if document.OpenAPI == "" || len(document.Paths) != 7 {
 		t.Fatalf("unexpected Vendor Finance contract: %+v", document)
 	}
 }

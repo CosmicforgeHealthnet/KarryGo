@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 type financeAuth struct{ allowed bool }
@@ -44,6 +45,13 @@ func (f *financeAuthorityFake) RequestWithdrawal(_ context.Context, id string, c
 	f.vendorID = id
 	f.withdrawals++
 	return Withdrawal{Reference: "wd_1", AmountKobo: c.AmountKobo}, nil
+}
+func (f *financeAuthorityFake) Earnings(_ context.Context, id string, _, _ time.Time, _ int) ([]Earning, error) {
+	f.vendorID = id
+	return []Earning{{VendorOrderID: "vo_1", SalesMinor: 500000, CommissionMinor: 50000, EarnedMinor: 450000}}, nil
+}
+func (f *financeAuthorityFake) Banks(context.Context) ([]Bank, error) {
+	return []Bank{{Name: "Access Bank", Code: "044"}}, nil
 }
 func (f *financeAuthorityFake) Withdrawals(context.Context, string) ([]Withdrawal, error) {
 	return nil, nil

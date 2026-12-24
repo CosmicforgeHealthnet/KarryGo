@@ -105,6 +105,8 @@ func RegisterRoutes(group *gin.RouterGroup, service *walletusecases.WalletServic
 	internal.POST("/vendor-finance/:businessId/withdrawals", handler.RequestVendorWithdrawal)
 	internal.GET("/vendor-finance/:businessId/withdrawals", handler.VendorWithdrawals)
 	internal.GET("/vendor-finance/:businessId/withdrawals/:reference", handler.VendorWithdrawal)
+	internal.GET("/vendor-finance/:businessId/earnings", handler.VendorEarnings)
+	internal.GET("/vendor-banks", handler.VendorBanks)
 
 	group.POST("/webhooks/paystack", handler.PaystackWebhook)
 }
