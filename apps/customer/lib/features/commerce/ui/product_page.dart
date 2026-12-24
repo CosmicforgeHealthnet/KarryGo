@@ -594,70 +594,117 @@ class ProductOptionCard extends StatelessWidget {
   }
 }
 
-/// Small facts as icon tiles, two to a row.
+/// The product's facts as one card: a row each, icon and label on the left,
+/// value on the right. A value too long for its side moves under the label,
+/// so only that row grows.
 class ProductFacts extends StatelessWidget {
   const ProductFacts(this.facts, {super.key});
   final List<(IconData, String, String)> facts;
   @override
   Widget build(BuildContext context) {
     final p = _P(context);
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = MediaQuery.textScalerOf(context).scale(1) < 1.3;
-        final width = wide ? (box.maxWidth - 10) / 2 : box.maxWidth;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final (icon, label, value) in facts)
-              Container(
-                width: width,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: p.soft,
-                  borderRadius: BorderRadius.circular(16),
+    final labelStyle = TextStyle(fontSize: 14, color: p.muted, height: 1.3);
+    final valueStyle = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: p.ink,
+      height: 1.35,
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: p.panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.line),
+        boxShadow: p.dark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x08000000),
+                  blurRadius: 14,
+                  offset: Offset(0, 3),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: p.panel,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(icon, size: 18, color: p.teal),
+              ],
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < facts.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 62, color: p.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final (icon, label, value) = facts[i];
+                  final scaler = MediaQuery.textScalerOf(context);
+                  double width(String s, TextStyle style) {
+                    final painter = TextPainter(
+                      text: TextSpan(text: s, style: style),
+                      maxLines: 1,
+                      textDirection: Directionality.of(context),
+                      textScaler: scaler,
+                    )..layout();
+                    final w = painter.width;
+                    painter.dispose();
+                    return w;
+                  }
+
+                  // Room left beside the icon (36) and its gap (12).
+                  final room = box.maxWidth - 48;
+                  final side =
+                      width(label, labelStyle) +
+                          16 +
+                          width(value, valueStyle) <=
+                      room;
+                  final badge = Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: p.tint,
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            style: TextStyle(fontSize: 12, color: p.muted),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            value,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: p.ink,
-                            ),
-                          ),
-                        ],
+                    child: Icon(icon, size: 18, color: p.teal),
+                  );
+                  return Row(
+                    crossAxisAlignment: side
+                        ? CrossAxisAlignment.center
+                        : CrossAxisAlignment.start,
+                    children: [
+                      badge,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: side
+                            ? Row(
+                                children: [
+                                  Text(label, style: labelStyle),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Text(
+                                      value,
+                                      textAlign: TextAlign.end,
+                                      style: valueStyle,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(label, style: labelStyle),
+                                    const SizedBox(height: 3),
+                                    Text(value, style: valueStyle),
+                                  ],
+                                ),
+                              ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
+            ),
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 }

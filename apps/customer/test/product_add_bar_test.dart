@@ -41,4 +41,33 @@ void main() {
       expect(find.bySemanticsLabel('More'), findsOneWidget);
     });
   }
+
+  testWidgets('details card handles short and very long values', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(960, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(20),
+            child: ProductFacts([
+              (Icons.straighten_rounded, 'Size', 'Regular'),
+              (
+                Icons.ac_unit_rounded,
+                'Storage',
+                'Keep frozen below minus eighteen degrees and never refreeze once thawed',
+              ),
+              (Icons.shopping_basket_outlined, 'Limit', 'Up to 5 per order'),
+            ]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Regular'), findsOneWidget);
+  });
 }
