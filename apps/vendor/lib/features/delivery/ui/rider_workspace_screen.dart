@@ -337,8 +337,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
     builder: (context, _) => PopScope(
       canPop: !c.busy,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.id == null ? 'My delivery jobs' : 'Delivery job'),
+        appBar: settingsTitledBar(
+          context,
+          widget.id == null ? 'My delivery jobs' : 'Delivery job',
           actions: [
             if (widget.id == null && widget.runtime.riderChat != null)
               ListenableBuilder(
@@ -347,11 +348,6 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                     ? const SizedBox.shrink()
                     : ChatHeaderButton(hub: widget.runtime.riderChat!),
               ),
-            IconButton(
-              tooltip: 'Refresh',
-              onPressed: c.busy || c.loading ? null : c.load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
           ],
         ),
         body: RefreshIndicator(

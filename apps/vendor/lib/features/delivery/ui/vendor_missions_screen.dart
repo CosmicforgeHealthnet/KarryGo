@@ -140,30 +140,16 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
           if (value['stops'] is List &&
               (value['stops'] as List).isNotEmpty) ...[
             const SizedBox(height: 24),
-            const SettingsHeading('Route'),
-            const SizedBox(height: 12),
-            for (final stop in (value['stops'] as List).map(jsonObject))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      stop['stop_type'] == 'PICKUP'
-                          ? Icons.storefront_outlined
-                          : Icons.location_on_outlined,
-                      color: KarryamColors.tealInk.forInk(context),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SettingsHeading(
-                        dashboardLabel(stop['stop_type']),
-                        subtitle: stop['address']?.toString(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            SettingsGroup(
+              title: 'Route',
+              children: [
+                for (final stop in (value['stops'] as List).map(jsonObject))
+                  SettingsRow(
+                    dashboardLabel(stop['stop_type']),
+                    subtitle: stop['address']?.toString(),
+                  ),
+              ],
+            ),
           ],
           if (value['parcel_ids'] is List) ...[
             const SizedBox(height: 16),
@@ -204,17 +190,9 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
     builder: (context, _) => PopScope(
       canPop: !c.busy,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.id == null ? 'Deliveries by your team' : 'Delivery',
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh deliveries',
-              onPressed: c.loading || c.busy ? null : c.load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
+        appBar: settingsTitledBar(
+          context,
+          widget.id == null ? 'Deliveries by your team' : 'Delivery',
         ),
         body: RefreshIndicator(
           onRefresh: c.load,
