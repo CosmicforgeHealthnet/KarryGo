@@ -37,12 +37,176 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
   JsonObject? _row;
   String? _error;
   bool _loading = false;
+
+  /// Order settings, delivery area and opening hours, shown on the rows.
+  JsonObject? _ops, _area;
+  List<JsonObject> _windows = [];
+  bool _toggling = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_load());
     });
+  }
+
+  Future<JsonObject?> _optional(String path, JsonObject row) async {
+    try {
+      final response = await c.read(path, parameters: c.params(row));
+      return response.data == null ? {} : response.object;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return {};
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _details(JsonObject row) async {
+    final results = await Future.wait([
+      _optional('$branchSettingsBase/operations-settings', row),
+      _optional('$branchSettingsBase/service-area', row),
+      () async {
+        try {
+          return (await c.read(
+            '$branchSettingsBase/hours',
+            parameters: c.params(row),
+          )).data;
+        } catch (_) {
+          return null;
+        }
+      }(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _ops = results[0] as JsonObject?;
+      _area = results[1] as JsonObject?;
+      final hours = results[2];
+      if (hours != null) _windows = SettingsController.objects(hours);
+    });
+  }
+
+  /// Turns new orders or pickup on and off at once; undone if refused.
+  Future<void> _toggle(String key, bool value) async {
+    final row = _row, ops = _ops;
+    if (row == null || ops == null || _toggling) return;
+    final before = Map<String, dynamic>.from(ops);
+    setState(() {
+      _toggling = true;
+      _ops = {...ops, key: value};
+    });
+    final saved = await c
+        .mutate('PUT', '$branchSettingsBase/operations-settings', {
+          'schema_version': 1,
+          'accepting_new_orders': key == 'accepting_new_orders'
+              ? value
+              : ops['accepting_new_orders'] == true,
+          'pickup_enabled': key == 'pickup_enabled'
+              ? value
+              : ops['pickup_enabled'] == true,
+          'expected_version': ops['version'] ?? 0,
+        }, parameters: c.params(row));
+    if (!mounted) return;
+    setState(() => _toggling = false);
+    if (!saved) {
+      setState(() => _ops = before);
+      await settingsFeedback(
+        context,
+        title: 'Not changed',
+        message: c.feedback ?? c.error ?? 'Try again.',
+      );
+      return;
+    }
+    await _details(row);
+    if (!mounted) return;
+    await settingsFeedback(
+      context,
+      title: key == 'accepting_new_orders'
+          ? (value ? 'Taking orders again' : 'New orders are off')
+          : (value ? 'Pickup is on' : 'Pickup is off'),
+      message: '',
+      success: true,
+    );
+  }
+
+  static const _dayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  static String _clock(Object? value) {
+    final parts = value?.toString().split(':') ?? const [];
+    final h = int.tryParse(parts.isNotEmpty ? parts[0] : '');
+    if (h == null) return value?.toString() ?? '';
+    final m = parts.length > 1 ? parts[1] : '00';
+    final hour = h % 12 == 0 ? 12 : h % 12;
+    return '$hour${m == '00' ? '' : ':$m'} ${h < 12 ? 'AM' : 'PM'}';
+  }
+
+  static int _minutes(Object? value) {
+    final parts = value?.toString().split(':') ?? const [];
+    return (int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 0) * 60 +
+        (int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0);
+  }
+
+  List<JsonObject> _on(int weekday) =>
+      _windows.where((w) => w['weekday'] == weekday).toList();
+
+  /// "9 AM – 9 PM", "Closed" or "Not set" for today.
+  String get _today {
+    final day = _on(DateTime.now().weekday);
+    if (day.isEmpty) return 'Not set';
+    if (day.any((w) => w['is_closed'] == true)) return 'Closed today';
+    return day
+        .map((w) => '${_clock(w['opens_at'])} – ${_clock(w['closes_at'])}')
+        .join(', ');
+  }
+
+  /// "Open now · until 9 PM" or "Closed · opens 9 AM tomorrow".
+  (String, bool)? get _openNow {
+    if (_windows.isEmpty) return null;
+    final now = DateTime.now();
+    final minute = now.hour * 60 + now.minute;
+    for (final w in _on(now.weekday)) {
+      if (w['is_closed'] == true) continue;
+      final open = _minutes(w['opens_at']), close = _minutes(w['closes_at']);
+      if (minute >= open && minute < close) {
+        return ('Open now · until ${_clock(w['closes_at'])}', true);
+      }
+    }
+    for (var ahead = 0; ahead < 7; ahead++) {
+      final day = (now.weekday - 1 + ahead) % 7 + 1;
+      final next =
+          _on(day)
+              .where((w) => w['is_closed'] != true)
+              .where((w) => ahead > 0 || _minutes(w['opens_at']) > minute)
+              .toList()
+            ..sort(
+              (a, b) =>
+                  _minutes(a['opens_at']).compareTo(_minutes(b['opens_at'])),
+            );
+      if (next.isNotEmpty) {
+        final when = ahead == 0
+            ? ''
+            : ahead == 1
+            ? ' tomorrow'
+            : ' ${_dayNames[day - 1]}';
+        return ('Closed · opens ${_clock(next.first['opens_at'])}$when', false);
+      }
+    }
+    return ('Closed', false);
+  }
+
+  String? get _radius {
+    final metres = (_area?['radius_meters'] as num?)?.toDouble();
+    if (metres == null) return null;
+    final km = metres / 1000;
+    return '${km == km.roundToDouble() ? km.toStringAsFixed(0) : km.toStringAsFixed(1)} km';
   }
 
   @override
@@ -60,6 +224,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
     try {
       final row = await c.readRecord(widget.record);
       if (mounted) setState(() => _row = row);
+      unawaited(_details(row));
     } catch (e) {
       if (mounted) setState(() => _error = SettingsController.message(e));
     } finally {
@@ -304,74 +469,90 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
     final row = _row;
     final ready = !_loading && _error == null;
     final address = row == null
         ? ''
         : [
-            for (final k in ['line1', 'line2', 'city', 'region'])
+            for (final k in ['line1', 'city'])
               if (jsonObject(row['address'] ?? {})[k]?.toString().isNotEmpty ==
                   true)
                 jsonObject(row['address'] ?? {})[k].toString(),
           ].join(', ');
+    final status = row?['status']?.toString();
+    final live = status == 'ACTIVE';
+    final accepting = _ops?['accepting_new_orders'] == true;
+    final open = _openNow;
     return Scaffold(
-      backgroundColor: KarryamColors.canvas.forSurface(context),
+      backgroundColor: st.canvas,
       appBar: settingsBar(context),
       body: AnimatedBuilder(
         animation: c,
         builder: (context, _) => RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              if (_loading && row == null) const PremiumSkeleton(rows: 2),
+              if (_loading && row == null) const PremiumSkeleton(rows: 3),
               if (_error != null) ...[
                 SettingsNote(_error!),
                 SettingsAction('Try again', secondary: true, onPressed: _load),
               ],
               if (row != null) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                Text(
+                  row['display_name'].toString(),
+                  style: st
+                      .t(28, w: FontWeight.w700)
+                      .copyWith(letterSpacing: -.5),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!live && status != null) SettingsStatus(status),
+                    if (live && open != null)
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Expanded(
-                            child: Text(
-                              row['display_name'].toString(),
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -.5,
-                              ),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: open.$2 && accepting ? st.teal : st.muted,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                          SettingsStatus(row['status']),
+                          const SizedBox(width: 7),
+                          Text(
+                            open.$2 && !accepting
+                                ? 'Open · not taking orders'
+                                : open.$1,
+                            style: st.t(
+                              14,
+                              w: FontWeight.w500,
+                              c: open.$2 && accepting ? st.teal : st.muted,
+                            ),
+                          ),
                         ],
                       ),
-                      if (address.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          address,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.4,
-                            color: settingsMuted(context),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  ],
                 ),
-                if (row['status'] == 'DRAFT') ...[
-                  SettingsNote(
-                    'This branch is not live yet. Finish the setup steps to start taking orders.',
+                if (address.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(address, style: st.t(14, c: st.muted)),
+                ],
+                const SizedBox(height: 22),
+                if (status == 'DRAFT') ...[
+                  const SettingsNote(
+                    'This branch is not live yet. Finish setting it up to start taking orders.',
                     warning: true,
                   ),
                   SettingsAction(
-                    'Check what is left to do',
+                    'See what is left to do',
                     onPressed:
                         ready &&
                             c.allowed(
@@ -381,23 +562,90 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                         ? _activation
                         : null,
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 24),
+                ],
+                if (live && _ops != null) ...[
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+                    decoration: st.box().copyWith(
+                      color: accepting ? st.tint : st.card,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Taking orders',
+                                style: st.t(16, w: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                accepting
+                                    ? 'Customers can order from this branch'
+                                    : 'New orders are off. Turn on when ready.',
+                                style: st.t(13, c: st.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: accepting,
+                          activeThumbColor: Colors.white,
+                          activeTrackColor: const Color(0xFF00A3A3),
+                          onChanged:
+                              _toggling ||
+                                  !c.allowed(
+                                    'PUT',
+                                    '$branchSettingsBase/operations-settings',
+                                  )
+                              ? null
+                              : (v) => _toggle('accepting_new_orders', v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                 ],
                 SettingsGroup(
-                  title: 'Taking orders',
+                  title: 'Orders',
                   children: [
                     SettingsRow(
                       'Opening hours',
-                      subtitle: 'The days and times this branch takes orders',
+                      icon: Icons.schedule_rounded,
+                      trailing: _windows.isEmpty && _ops == null
+                          ? null
+                          : _today,
                       onTap: ready ? _hours : null,
                     ),
-                    SettingsRow(
-                      'Order settings',
-                      subtitle: 'Turn new orders on or off and allow pickup',
-                      onTap: ready
-                          ? () => _configuration('operations-settings')
-                          : null,
-                    ),
+                    if (_ops != null)
+                      SettingsRow(
+                        'Pickup',
+                        icon: Icons.shopping_bag_outlined,
+                        subtitle: 'Customers collect orders themselves',
+                        trailingWidget: Switch(
+                          value: _ops?['pickup_enabled'] == true,
+                          activeThumbColor: Colors.white,
+                          activeTrackColor: const Color(0xFF00A3A3),
+                          onChanged:
+                              _toggling ||
+                                  !c.allowed(
+                                    'PUT',
+                                    '$branchSettingsBase/operations-settings',
+                                  )
+                              ? null
+                              : (v) => _toggle('pickup_enabled', v),
+                        ),
+                      )
+                    else
+                      SettingsRow(
+                        'Order settings',
+                        icon: Icons.tune_rounded,
+                        onTap: ready
+                            ? () => _configuration('operations-settings')
+                            : null,
+                      ),
                   ],
                 ),
                 SettingsGroup(
@@ -405,14 +653,15 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                   children: [
                     SettingsRow(
                       'Delivery area',
-                      subtitle: 'How far from this branch you deliver',
+                      icon: Icons.radar_rounded,
+                      trailing: _radius == null ? 'Not set' : 'Within $_radius',
                       onTap: ready
                           ? () => _configuration('service-area')
                           : null,
                     ),
                     SettingsRow(
                       'Who delivers',
-                      subtitle: 'Karryam riders, your own team, or both',
+                      icon: Icons.delivery_dining_outlined,
                       onTap: ready
                           ? () => Navigator.push(
                               context,
@@ -432,35 +681,36 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                   children: [
                     SettingsRow(
                       'Name & address',
-                      subtitle: 'How this branch appears to customers',
+                      icon: Icons.place_outlined,
                       onTap: ready && c.allowed('PATCH', c.detail)
                           ? _edit
                           : null,
                     ),
                     SettingsRow(
                       'What this branch sells',
-                      subtitle: 'Food, groceries or both at this address',
+                      icon: Icons.category_outlined,
                       onTap: ready ? _types : null,
                     ),
                   ],
                 ),
-                if ({'ACTIVE', 'PAUSED'}.contains(row['status']))
+                if ({'ACTIVE', 'PAUSED'}.contains(status))
                   SettingsGroup(
                     children: [
                       SettingsRow(
-                        row['status'] == 'ACTIVE'
-                            ? 'Pause this branch'
-                            : 'Resume this branch',
-                        subtitle: row['status'] == 'ACTIVE'
-                            ? 'Stop taking orders here until you resume'
-                            : 'Start taking orders here again',
-                        danger: row['status'] == 'ACTIVE',
+                        live ? 'Pause this branch' : 'Resume this branch',
+                        icon: live
+                            ? Icons.pause_circle_outline_rounded
+                            : Icons.play_circle_outline_rounded,
+                        subtitle: live
+                            ? 'Hides it from customers until you resume. For a short break, turn off Taking orders.'
+                            : 'Show this branch to customers again',
+                        danger: live,
                         onTap:
                             ready &&
                                 !c.busy &&
                                 c.allowed(
                                   'POST',
-                                  '$branchSettingsBase/${row['status'] == 'ACTIVE' ? 'pause' : 'resume'}',
+                                  '$branchSettingsBase/${live ? 'pause' : 'resume'}',
                                 )
                             ? _status
                             : null,
@@ -600,30 +850,6 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
     if (result) Navigator.pop(context, true);
   }
 
-  Widget _number(
-    String label,
-    TextEditingController controller,
-    int min,
-    int max, {
-    bool integer = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: TextFormField(
-      controller: controller,
-      enabled: !_saving,
-      keyboardType: TextInputType.numberWithOptions(
-        decimal: !integer,
-        signed: !integer,
-      ),
-      decoration: InputDecoration(labelText: label),
-      validator: (s) {
-        final n = integer ? int.tryParse(s ?? '') : double.tryParse(s ?? '');
-        return n == null || !n.isFinite || n < min || n > max
-            ? 'Use a value from $min to $max.'
-            : null;
-      },
-    ),
-  );
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
@@ -646,12 +872,10 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
                 label: 'Delivery area centre',
                 enabled: !_saving,
               ),
-              _number(
-                'How far you deliver (metres)',
-                _radius,
-                1,
-                200000,
-                integer: true,
+              _RadiusSlider(
+                controller: _radius,
+                enabled: !_saving,
+                onChanged: () => setState(() {}),
               ),
             ] else ...[
               SwitchListTile.adaptive(
@@ -949,4 +1173,68 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
       ),
     ),
   );
+}
+
+/// How far a branch delivers, in kilometres, on a slider. The value is kept
+/// in metres for the server.
+class _RadiusSlider extends StatelessWidget {
+  const _RadiusSlider({
+    required this.controller,
+    required this.enabled,
+    required this.onChanged,
+  });
+  final TextEditingController controller;
+  final bool enabled;
+  final VoidCallback onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final metres = (int.tryParse(controller.text) ?? 5000).clamp(500, 50000);
+    final km = metres / 1000;
+    final label = km == km.roundToDouble()
+        ? '${km.toStringAsFixed(0)} km'
+        : '${km.toStringAsFixed(1)} km';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'How far you deliver',
+                  style: st.t(15, w: FontWeight.w500),
+                ),
+              ),
+              Text(
+                label,
+                style: st.t(17, w: FontWeight.w700, c: st.teal),
+              ),
+            ],
+          ),
+          Slider(
+            value: metres.toDouble(),
+            min: 500,
+            max: 50000,
+            divisions: 99,
+            activeColor: const Color(0xFF00A3A3),
+            onChanged: enabled
+                ? (v) {
+                    controller.text = ((v / 500).round() * 500).toString();
+                    onChanged();
+                  }
+                : null,
+          ),
+          Row(
+            children: [
+              Text('0.5 km', style: st.t(12, c: st.muted)),
+              const Spacer(),
+              Text('50 km', style: st.t(12, c: st.muted)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
