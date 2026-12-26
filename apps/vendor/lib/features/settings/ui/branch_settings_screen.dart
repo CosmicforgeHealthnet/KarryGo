@@ -392,37 +392,34 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
   }
 
   Future<void> _status() async {
-    final pause = _row!['status'] == 'ACTIVE',
-        action = pause ? 'pause' : 'resume',
-        path = '$branchSettingsBase/$action';
-    if (!await confirmSettings(
-          context,
-          pause ? 'Pause branch' : 'Resume branch',
-          pause
-              ? 'This pauses availability for ${_row!['display_name']}.'
-              : 'Resume ${_row!['display_name']}?',
-          danger: pause,
-        ) ||
-        !mounted) {
-      return;
-    }
-    final result = await c.mutate('POST', path, {
-      'expected_version': _row!['version'],
-    }, parameters: c.params(_row));
+    await _flip(_row!['status'] == 'ACTIVE');
+  }
+
+  /// Pauses or resumes at once; Undo reverses it.
+  Future<void> _flip(bool pause, {bool undoable = true}) async {
+    final row = _row;
+    if (row == null) return;
+    final result = await c.mutate(
+      'POST',
+      '$branchSettingsBase/${pause ? 'pause' : 'resume'}',
+      {'expected_version': row['version']},
+      parameters: c.params(row),
+    );
     if (result) await _load();
-    if (mounted) {
+    if (!mounted) return;
+    if (!result) {
       await settingsFeedback(
         context,
-        title: result
-            ? pause
-                  ? 'Branch paused'
-                  : 'Branch resumed'
-            : 'Status not changed',
-        message: result
-            ? 'The branch status is updated.'
-            : c.feedback ?? c.error ?? 'Try again.',
-        success: result && !pause,
-        warning: result && pause,
+        title: 'Not changed',
+        message: c.feedback ?? c.error ?? 'Try again.',
+      );
+      return;
+    }
+    if (undoable) {
+      settingsUndo(
+        context,
+        pause ? 'Branch paused' : 'Branch is live again',
+        () => _flip(!pause, undoable: false),
       );
     }
   }

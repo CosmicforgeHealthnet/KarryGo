@@ -1153,11 +1153,18 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
   }
 
   Future<void> _status() async {
-    final row = _record!,
-        pause = row['status'] == 'ACTIVE',
-        action = pause ? 'pause' : 'resume',
-        path = '${c.detail}/$action';
-    if (!await confirmSettings(
+    await _flip(_record!['status'] == 'ACTIVE');
+  }
+
+  /// Pauses or resumes at once; Undo reverses it. Pausing the whole
+  /// business still asks first: it hides every branch.
+  Future<void> _flip(bool pause, {bool undoable = true}) async {
+    final row = _record!, path = '${c.detail}/${pause ? 'pause' : 'resume'}';
+    final business = widget.kind == SettingsKind.profile;
+    if (undoable &&
+        pause &&
+        business &&
+        !await confirmSettings(
           context,
           pause
               ? 'Pause ${widget.kind == SettingsKind.profile ? 'your business' : 'this type'}?'
@@ -1168,25 +1175,30 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                     : 'Customers will not see this part of your catalogue until you resume.')
               : 'Customers will see it again straight away.',
           danger: pause,
-        ) ||
-        !mounted) {
+        )) {
       return;
     }
+    if (!mounted) return;
     final saved = await c.mutate('POST', path, {
       'expected_version': row['version'],
     }, parameters: c.params(row));
     if (saved) await _load();
-    if (mounted) {
+    if (!mounted) return;
+    if (!saved) {
       await settingsFeedback(
         context,
-        title: saved
-            ? '${pause ? 'Paused' : 'Resumed'} successfully'
-            : 'Change not accepted',
-        message: saved
-            ? 'The status has been updated.'
-            : c.feedback ?? c.error ?? 'Try again.',
-        success: saved,
-        warning: pause && saved,
+        title: 'Not changed',
+        message: c.feedback ?? c.error ?? 'Try again.',
+      );
+      return;
+    }
+    if (undoable) {
+      settingsUndo(
+        context,
+        pause
+            ? (business ? 'Business paused' : 'Type paused')
+            : (business ? 'Business is live again' : 'Type is live again'),
+        () => _flip(!pause, undoable: false),
       );
     }
   }

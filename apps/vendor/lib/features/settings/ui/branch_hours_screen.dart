@@ -110,6 +110,8 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
           record?['closes_at'],
           const TimeOfDay(hour: 18, minute: 0),
         );
+    var allDay =
+        record?['opens_at'] == '00:00' && record?['closes_at'] == '23:59';
     String? error;
     final result = await settingsSheet<JsonObject>(
       context,
@@ -125,7 +127,24 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               activeTrackColor: KarryamColors.teal.forInk(context),
               onChanged: (v) => setSheet(() => closed = v),
             ),
-            if (!closed) ...[
+            if (!closed)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Open 24 hours'),
+                value: allDay,
+                activeTrackColor: const Color(0xFF00A3A3),
+                onChanged: (v) => setSheet(() {
+                  allDay = v;
+                  if (v) {
+                    opens = const TimeOfDay(hour: 0, minute: 0);
+                    closes = const TimeOfDay(hour: 23, minute: 59);
+                  } else {
+                    opens = const TimeOfDay(hour: 9, minute: 0);
+                    closes = const TimeOfDay(hour: 18, minute: 0);
+                  }
+                }),
+              ),
+            if (!closed && !allDay) ...[
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -359,6 +378,11 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
     final windows = _windows.where((w) => w['weekday'] == day).toList();
     if (windows.isEmpty) return 'Not set';
     if (windows.any((w) => w['is_closed'] == true)) return 'Closed';
+    if (windows.any(
+      (w) => w['opens_at'] == '00:00' && w['closes_at'] == '23:59',
+    )) {
+      return 'Open 24 hours';
+    }
     return windows
         .map((w) => '${_pretty(w['opens_at'])} – ${_pretty(w['closes_at'])}')
         .join(', ');
@@ -408,6 +432,12 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               if (windows.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SettingsAction(
+                  'Copy to other days',
+                  secondary: true,
+                  onPressed: () => Navigator.pop(context, ('copy', null)),
+                ),
+                const SizedBox(height: 10),
+                SettingsAction(
                   'Clear this day',
                   danger: true,
                   onPressed: () => Navigator.pop(context, ('clear', null)),
@@ -429,7 +459,66 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
           _windows.removeWhere((w) => w['weekday'] == day);
           _dirty = true;
         });
+      case 'copy':
+        await _copy(day);
     }
+  }
+
+  /// Copies one day's times to the days chosen.
+  Future<void> _copy(int from) async {
+    final chosen = <int>{};
+    final targets = await settingsSheet<Set<int>>(
+      context,
+      StatefulBuilder(
+        builder: (context, setSheet) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SettingsHeading('Copy ${days[from - 1]} to'),
+            SettingsGroup(
+              children: [
+                for (var d = 1; d <= 7; d++)
+                  if (d != from)
+                    SettingsRow(
+                      days[d - 1],
+                      trailingWidget: Checkbox(
+                        value: chosen.contains(d),
+                        activeColor: const Color(0xFF00A3A3),
+                        onChanged: (v) => setSheet(
+                          () => v == true ? chosen.add(d) : chosen.remove(d),
+                        ),
+                      ),
+                      onTap: () => setSheet(
+                        () => chosen.contains(d)
+                            ? chosen.remove(d)
+                            : chosen.add(d),
+                      ),
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      footer: Builder(
+        builder: (context) => SettingsAction(
+          'Copy',
+          onPressed: () => Navigator.pop(context, chosen),
+        ),
+      ),
+    );
+    if (targets == null || targets.isEmpty || !mounted) return;
+    final source = _windows.where((w) => w['weekday'] == from).toList();
+    setState(() {
+      _windows.removeWhere((w) => targets.contains(w['weekday']));
+      for (final d in targets) {
+        for (final w in source) {
+          _windows.add({...w, 'weekday': d});
+        }
+      }
+      _windows.sort(
+        (a, b) => (a['weekday'] as int).compareTo(b['weekday'] as int),
+      );
+      _dirty = true;
+    });
   }
 }
 

@@ -655,3 +655,21 @@ IconData businessTypeIcon(Object? type) {
   }
   return Icons.storefront_outlined;
 }
+
+/// A change that happened at once, with Undo for a few seconds.
+void settingsUndo(
+  BuildContext context,
+  String message,
+  Future<void> Function() undo,
+) {
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(label: 'Undo', onPressed: () => undo()),
+      ),
+    );
+}
