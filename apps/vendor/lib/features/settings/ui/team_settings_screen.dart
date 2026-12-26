@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
 import 'settings_verification_screen.dart';
@@ -95,7 +94,7 @@ class _StaffSettingsScreenState extends State<StaffSettingsScreen> {
   Future<void> feedback(bool ok, String title) async {
     if (ok) await load();
     if (mounted) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: ok ? title : 'Change not accepted',
         message: ok
@@ -297,7 +296,7 @@ class _StaffSettingsScreenState extends State<StaffSettingsScreen> {
       await feedback(ok, 'Role assigned');
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Could not assign this role',
           message: SettingsController.message(e),

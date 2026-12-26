@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../auth/models/vendor_session.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
@@ -123,10 +122,7 @@ class _SettingsVerificationScreenState
   Widget build(BuildContext context) => PopScope(
     canPop: !_sending && !_verifying,
     child: Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        backgroundColor: KarryamColors.canvas.forSurface(context),
-      ),
+      appBar: settingsBar(context),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),

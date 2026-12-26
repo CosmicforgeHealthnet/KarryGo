@@ -417,10 +417,7 @@ class _SettingsEditorState extends State<SettingsEditor> {
       }
     },
     child: Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        backgroundColor: KarryamColors.canvas.forSurface(context),
-      ),
+      appBar: settingsBar(context),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),

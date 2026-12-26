@@ -466,7 +466,8 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 60));
       });
       await flush(tester);
-      expect(find.text('Opening hours saved'), findsOneWidget);
+      // Saved: the hours screen closes (a short toast confirms it).
+      expect(find.text('Save hours'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(tester.takeException(), isNull);
       final hours = await tester.runAsync(

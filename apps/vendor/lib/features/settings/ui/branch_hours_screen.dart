@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
 import 'branch_settings_screen.dart';
@@ -246,7 +245,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
       _saved = saved;
       _error = saved ? null : c.feedback ?? c.error;
     });
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
       title: saved ? 'Opening hours saved' : 'Hours not saved',
       message: saved
@@ -276,10 +275,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Opening hours'),
-          backgroundColor: KarryamColors.canvas.forSurface(context),
-        ),
+        appBar: settingsBar(context),
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),

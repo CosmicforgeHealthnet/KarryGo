@@ -9,7 +9,6 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
 import 'settings_editor.dart';
@@ -97,7 +96,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
       if (result == true) {
         await _load();
         if (mounted) {
-          await showOrderFeedback(
+          await settingsFeedback(
             context,
             title: 'Branch updated',
             message: 'Your branch details are saved.',
@@ -107,7 +106,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Could not open branch details',
           message: SettingsController.message(e),
@@ -204,7 +203,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
       await _load();
       if (!mounted) return;
       final activated = accepted && _row?['status'] == 'ACTIVE';
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: activated ? 'Branch activated' : 'Activation pending',
         message: activated
@@ -216,7 +215,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
       );
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Could not check activation',
           message: SettingsController.message(e),
@@ -247,7 +246,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
     }, parameters: c.params(_row));
     if (result) await _load();
     if (mounted) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: result
             ? pause
@@ -281,7 +280,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
     if (saved == true) {
       await _load();
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Settings saved',
           message: suffix == 'service-area'
@@ -317,10 +316,7 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
           ].join(', ');
     return Scaffold(
       backgroundColor: KarryamColors.canvas.forSurface(context),
-      appBar: AppBar(
-        title: const Text('Branch'),
-        backgroundColor: KarryamColors.canvas.forSurface(context),
-      ),
+      appBar: settingsBar(context),
       body: AnimatedBuilder(
         animation: c,
         builder: (context, _) => RefreshIndicator(
@@ -798,7 +794,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
     );
     if (saved) await _load();
     if (mounted) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: saved ? 'Business type linked' : 'Type not linked',
         message: saved
@@ -833,7 +829,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
     );
     if (saved) await _load();
     if (mounted) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: saved ? 'Branch type updated' : 'Change not accepted',
         message: saved
@@ -847,10 +843,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('What this branch sells'),
-      backgroundColor: KarryamColors.canvas.forSurface(context),
-    ),
+    appBar: settingsBar(context),
     bottomNavigationBar: AnimatedBuilder(
       animation: c,
       builder: (context, _) => SafeArea(

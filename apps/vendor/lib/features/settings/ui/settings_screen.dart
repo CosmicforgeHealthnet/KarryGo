@@ -25,7 +25,6 @@ import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
 import 'settings_editor.dart';
@@ -773,7 +772,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
         ),
       );
       if (saved == true && mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: widget.kind == SettingsKind.staff
               ? 'Staff member added'
@@ -790,7 +789,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
       }
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Could not open this form',
           message: SettingsController.message(e),
@@ -810,7 +809,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
           .toList();
       if (!mounted) return;
       if (options.isEmpty) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'All business types are added',
           message: 'No additional type is available.',
@@ -839,7 +838,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
         'capability_type': type,
       }, parameters: c.params());
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: saved ? 'Business type added' : 'Could not add this type',
           message: saved
@@ -850,7 +849,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
       }
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Business types could not load',
           message: SettingsController.message(e),
@@ -906,10 +905,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   };
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(c.title),
-      backgroundColor: KarryamColors.canvas.forSurface(context),
-    ),
+    appBar: settingsBar(context),
     bottomNavigationBar: widget.kind == SettingsKind.profile
         ? null
         : AnimatedBuilder(
@@ -1085,7 +1081,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
     if (saved == true) {
       await _load();
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Details saved',
           message: widget.kind == SettingsKind.profile
@@ -1132,7 +1128,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
       if (result != null && mounted) await _load();
     } catch (e) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
           title: 'Images unavailable',
           message: SettingsController.message(e),
@@ -1164,7 +1160,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
     }, parameters: c.params(row));
     if (saved) await _load();
     if (mounted) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: saved
             ? '${pause ? 'Paused' : 'Resumed'} successfully'
@@ -1185,10 +1181,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
     final store = widget.kind == SettingsKind.brands;
     return Scaffold(
       backgroundColor: store ? KarryamColors.canvas.forSurface(context) : null,
-      appBar: AppBar(
-        title: Text(store ? 'Store profile' : c.title),
-        backgroundColor: KarryamColors.canvas.forSurface(context),
-      ),
+      appBar: settingsBar(context),
       body: AnimatedBuilder(
         animation: c,
         builder: (context, _) => RefreshIndicator(
