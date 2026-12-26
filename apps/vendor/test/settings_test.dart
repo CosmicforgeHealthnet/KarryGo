@@ -451,9 +451,8 @@ void main() {
       );
       await flush(tester);
       // Tap a day, set its times in the sheet, then save the week.
+      // An empty day opens its times straight away.
       await tester.tap(find.text('Monday'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Set opening times'));
       await tester.pumpAndSettle();
       expect(find.text('Closed all day'), findsOneWidget);
       await tester.ensureVisible(find.text('Save'));

@@ -117,7 +117,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
         builder: (context, setSheet) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SettingsHeading(days[day - 1]),
+            SettingsHeading(day == 0 ? 'Every day' : days[day - 1]),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: const Text('Closed all day'),
@@ -126,30 +126,33 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               onChanged: (v) => setSheet(() => closed = v),
             ),
             if (!closed) ...[
-              const SizedBox(height: 12),
-              SettingsLink(
-                'Opens at',
-                Icons.wb_sunny_outlined,
-                subtitle: _pretty(_clock(opens)),
-                onTap: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: opens,
-                  );
-                  if (time != null) setSheet(() => opens = time);
-                },
-              ),
-              SettingsLink(
-                'Closes at',
-                Icons.nightlight_outlined,
-                subtitle: _pretty(_clock(closes)),
-                onTap: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: closes,
-                  );
-                  if (time != null) setSheet(() => closes = time);
-                },
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final opening in [true, false]) ...[
+                    if (!opening) const SizedBox(width: 12),
+                    Expanded(
+                      child: _TimeTile(
+                        label: opening ? 'Opens' : 'Closes',
+                        value: _pretty(_clock(opening ? opens : closes)),
+                        onTap: () async {
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: opening ? opens : closes,
+                          );
+                          if (time == null) return;
+                          setSheet(() {
+                            if (opening) {
+                              opens = time;
+                            } else {
+                              closes = time;
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
             if (error != null) SettingsNote(error!),
@@ -166,6 +169,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
                   return;
                 }
                 if (!closed &&
+                    day != 0 &&
                     _windows.any(
                       (w) =>
                           !identical(w, record) &&
@@ -192,6 +196,17 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
         ),
       ),
     );
+    if (result != null && mounted && day == 0) {
+      setState(() {
+        _windows
+          ..clear()
+          ..addAll([
+            for (var d = 1; d <= 7; d++) {...result, 'weekday': d},
+          ]);
+        _dirty = true;
+      });
+      return;
+    }
     if (result != null && mounted) {
       setState(() {
         if (result['is_closed'] == true) {
@@ -299,7 +314,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
             SettingsHeading(
               'Opening hours',
               subtitle:
-                  '${widget.branch['display_name']} takes orders only during these times. Tap a day to change it.',
+                  '${widget.branch['display_name']} takes orders during these times.',
             ),
             if (_loading) const PremiumSkeleton(rows: 2),
             if (_error != null) ...[
@@ -307,19 +322,32 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               SettingsAction('Try again', secondary: true, onPressed: _load),
               const SizedBox(height: 18),
             ],
-            if (!_loading)
+            if (!_loading) ...[
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    'Same hours every day',
+                    icon: Icons.event_repeat_rounded,
+                    subtitle: 'Set once for all seven days',
+                    onTap: !_ready || c.busy || c.stale
+                        ? null
+                        : () => _window(0),
+                  ),
+                ],
+              ),
               SettingsGroup(
                 children: [
                   for (var day = 1; day <= 7; day++)
                     SettingsRow(
                       days[day - 1],
-                      trailing: _summary(day),
+                      trailingWidget: _DaySummary(_summary(day)),
                       onTap: !_ready || c.busy || c.stale
                           ? null
                           : () => _day(day),
                     ),
                 ],
               ),
+            ],
           ],
         ),
       ),
@@ -347,6 +375,10 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
 
   /// One day's times: change or remove each, or add another.
   Future<void> _day(int day) async {
+    if (!_windows.any((w) => w['weekday'] == day)) {
+      await _window(day);
+      return;
+    }
     final action = await settingsSheet<(String, JsonObject?)>(
       context,
       StatefulBuilder(
@@ -398,5 +430,78 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
           _dirty = true;
         });
     }
+  }
+}
+
+/// A day's hours: times in bold, "Closed" quiet, "Not set" in amber.
+class _DaySummary extends StatelessWidget {
+  const _DaySummary(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final (color, weight) = switch (text) {
+      'Closed' => (st.muted, FontWeight.w400),
+      'Not set' => (st.amber, FontWeight.w600),
+      _ => (st.ink, FontWeight.w600),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * .5,
+          ),
+          child: Text(
+            text,
+            textAlign: TextAlign.end,
+            style: st.t(14, w: weight, c: color),
+          ),
+        ),
+        const SizedBox(width: 2),
+        Icon(Icons.chevron_right_rounded, color: st.muted, size: 22),
+      ],
+    );
+  }
+}
+
+/// One time to pick: "Opens 9:00 AM".
+class _TimeTile extends StatelessWidget {
+  const _TimeTile({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+  final String label, value;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return Material(
+      color: st.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: st.line),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: st.t(13, c: st.muted)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(value, style: st.t(20, w: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
