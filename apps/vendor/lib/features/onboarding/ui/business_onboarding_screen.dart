@@ -250,16 +250,16 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
             ] else ...[
               Text(
                 controller.activated
-                    ? "Your business is ready"
+                    ? 'Your business is ready'
                     : controller.blocked
-                    ? 'Your business needs attention.'
+                    ? 'Your business needs attention'
                     : controller.submitted
-                    ? 'Your business is under review.'
+                    ? 'Your business is in review'
                     : 'Set up your business',
                 style: const TextStyle(
-                  fontSize: 38,
-                  letterSpacing: -1.8,
-                  height: 1.08,
+                  fontSize: 28,
+                  letterSpacing: -.5,
+                  height: 1.15,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -281,20 +281,18 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                 InlineNotice(message: controller.error!, error: true),
                 const SizedBox(height: 16),
               ],
-              if (controller.activated)
-                const InlineNotice(
-                  message: 'Your business is activated. Your setup is saved.',
-                ),
               if (controller.blocked)
                 const InlineNotice(
                   message:
-                      'This business cannot be activated in its current status. Contact your business administrator.',
+                      'Your business can’t go live right now. Contact Karryam support.',
                   error: true,
                 ),
               const SizedBox(height: 12),
-              const SetupSectionLabel(
-                label: 'BUSINESS',
-                caption: 'Complete these steps',
+              SetupSectionLabel(
+                label: 'STEPS',
+                caption: controller.activated
+                    ? 'Everything is approved'
+                    : 'Finish each one to go live',
               ),
               _step(
                 'Business details',
@@ -353,8 +351,8 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                 const SizedBox(height: 10),
                 Text(
                   controller.submitted
-                      ? 'Your submission is received. Track your checks above. Activation becomes available when the required checks are approved.'
-                      : 'Complete each step and submit the required documents before continuing. Activation becomes available when your checks are approved.',
+                      ? 'We’ll let you know as soon as your checks are approved.'
+                      : 'Finish each step, then submit for review.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -364,11 +362,15 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                 ),
               ],
             ],
-            const SizedBox(height: 18),
-            TextButton(
-              onPressed: controller.busy ? null : widget.runtime.signOut,
-              child: const Text('Sign out'),
-            ),
+            // Sign out only where it is the only way out: the first screen
+            // after sign-up. Opened from Account, Account has it.
+            if (!Navigator.canPop(context)) ...[
+              const SizedBox(height: 18),
+              TextButton(
+                onPressed: controller.busy ? null : widget.runtime.signOut,
+                child: const Text('Sign out'),
+              ),
+            ],
           ],
         ),
       ),
@@ -414,7 +416,7 @@ class _ProgressCard extends StatelessWidget {
         ? 'Everything is in place.'
         : controller.readiness['ready'] == true
         ? 'Your checks are complete. Request activation when you are ready.'
-        : 'A little groundwork. A whole new beginning.',
+        : 'Finish the steps below to go live.',
   );
 }
 

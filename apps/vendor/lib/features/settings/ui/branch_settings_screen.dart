@@ -14,6 +14,8 @@ import 'settings_design.dart';
 import 'settings_editor.dart';
 import '../../onboarding/ui/location_pick_field.dart';
 import 'branch_hours_screen.dart';
+import 'dart:math' as math;
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 
 const branchSettingsBase = '${SettingsController.business}/branches/{branchId}';
 
@@ -869,6 +871,11 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
                 label: 'Delivery area centre',
                 enabled: !_saving,
               ),
+              _AreaPreview(
+                lat: _lat.text,
+                lng: _lng.text,
+                radius: _radius.text,
+              ),
               _RadiusSlider(
                 controller: _radius,
                 enabled: !_saving,
@@ -1231,6 +1238,70 @@ class _RadiusSlider extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The delivery area on a small map: the branch pin and a circle that
+/// grows with the slider. The map zooms so the whole circle fits.
+class _AreaPreview extends StatelessWidget {
+  const _AreaPreview({
+    required this.lat,
+    required this.lng,
+    required this.radius,
+  });
+  final String lat, lng, radius;
+  @override
+  Widget build(BuildContext context) {
+    final la = double.tryParse(lat), lo = double.tryParse(lng);
+    if (la == null || lo == null) return const SizedBox.shrink();
+    final metres = (int.tryParse(radius) ?? 5000).clamp(500, 50000).toDouble();
+    final centre = gm.LatLng(la, lo);
+    // Fit the circle's width (with a margin) into about 340 points.
+    final zoom =
+        (math.log(
+                  156543.03 *
+                      math.cos(la * math.pi / 180) *
+                      340 /
+                      (metres * 2 * 1.35),
+                ) /
+                math.ln2)
+            .clamp(3.0, 17.0);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: SizedBox(
+          height: 190,
+          child: gm.GoogleMap(
+            key: ValueKey('$la,$lo,$metres'),
+            initialCameraPosition: gm.CameraPosition(
+              target: centre,
+              zoom: zoom,
+            ),
+            liteModeEnabled: true,
+            zoomControlsEnabled: false,
+            myLocationButtonEnabled: false,
+            mapToolbarEnabled: false,
+            markers: {
+              gm.Marker(
+                markerId: const gm.MarkerId('branch'),
+                position: centre,
+              ),
+            },
+            circles: {
+              gm.Circle(
+                circleId: const gm.CircleId('area'),
+                center: centre,
+                radius: metres,
+                strokeWidth: 2,
+                strokeColor: const Color(0xFF00A3A3),
+                fillColor: const Color(0x3300A3A3),
+              ),
+            },
+          ),
+        ),
       ),
     );
   }

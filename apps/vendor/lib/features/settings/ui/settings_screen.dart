@@ -1265,6 +1265,19 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                   style: st.t(14, c: st.muted).copyWith(height: 1.45),
                 ),
                 const SizedBox(height: 24),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 10),
+                  child: Text(
+                    'How customers see you',
+                    style: st.t(17, w: FontWeight.w700),
+                  ),
+                ),
+                _StorePreview(
+                  runtime: widget.runtime,
+                  row: row,
+                  verified: verified,
+                ),
+                const SizedBox(height: 24),
                 SettingsGroup(
                   children: [
                     SettingsRow(
@@ -1537,6 +1550,126 @@ class _StoreHeader extends StatelessWidget {
                         ref: logo,
                       ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The store as it appears in the customer app's list: cover, logo, name
+/// and one line about it.
+class _StorePreview extends StatelessWidget {
+  const _StorePreview({
+    required this.runtime,
+    required this.row,
+    required this.verified,
+  });
+  final VendorRuntime runtime;
+  final JsonObject row;
+  final bool verified;
+
+  String? _ref(String kind) =>
+      (row['media_refs'] as List? ?? [])
+              .map(jsonObject)
+              .where((e) => e['kind'] == kind)
+              .firstOrNull?['media_ref']
+          as String?;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final cover = _ref('COVER') ?? _ref('GALLERY');
+    final logo = _ref('LOGO');
+    final id = row['id'].toString();
+    final about = row['description']?.toString().trim() ?? '';
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: st.box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 130,
+            width: double.infinity,
+            child: cover == null
+                ? ColoredBox(
+                    color: st.tint,
+                    child: Center(
+                      child: Icon(
+                        Icons.image_outlined,
+                        color: st.teal,
+                        size: 30,
+                      ),
+                    ),
+                  )
+                : MediaPreview(
+                    runtime: runtime,
+                    targetType: 'BRAND',
+                    targetRef: id,
+                    ref: cover,
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: st.tint,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: logo == null
+                      ? Icon(Icons.storefront_outlined, color: st.teal)
+                      : MediaPreview(
+                          runtime: runtime,
+                          targetType: 'BRAND',
+                          targetRef: id,
+                          ref: logo,
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              row['display_name'].toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: st.t(16, w: FontWeight.w700),
+                            ),
+                          ),
+                          if (verified) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 16,
+                              color: st.teal,
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (about.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          about,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: st.t(13, c: st.muted),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
