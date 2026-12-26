@@ -3,14 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_format.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../settings/state/settings_controller.dart';
 import '../state/promotion_rules.dart';
 import '../state/promotions_workspace_controller.dart';
 import 'promotion_reference_picker.dart';
 import 'promotions_design.dart';
+import '../../settings/ui/settings_design.dart';
 
 class PromotionEditor extends StatefulWidget {
   const PromotionEditor({
@@ -206,37 +205,6 @@ class _PromotionEditorState extends State<PromotionEditor> {
       },
     ),
   );
-  Widget section(String title, IconData icon, List<Widget> children) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: PromotionSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                icon,
-                color: KarryamColors.tealInk.forInk(context),
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ...children,
-        ],
-      ),
-    ),
-  );
   Future<void> date(bool first) async {
     final current = first ? start : end;
     final selected = await showDatePicker(
@@ -408,7 +376,7 @@ class _PromotionEditorState extends State<PromotionEditor> {
     final body = payload();
     final error = validatePromotion(body);
     if (error != null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: 'Check your offer',
         message: error,
@@ -416,75 +384,68 @@ class _PromotionEditorState extends State<PromotionEditor> {
       );
       return;
     }
-    final confirm = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Review your offer',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              promotionBenefit(body),
-              style: const TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(body['name']),
-            const SizedBox(height: 18),
-            PromotionFact(
-              'Audience',
-              scopes.isEmpty
-                  ? 'Business-wide'
-                  : scopes.map(scopeLabel).join('\n'),
-            ),
-            PromotionFact(
-              'Starts',
-              promotionDate(body['starts_at'], time: true),
-            ),
-            PromotionFact('Ends', promotionDate(body['ends_at'], time: true)),
-            PromotionFact(
-              'Minimum spend',
-              dashboardMoney(body['minimum_order_minor'], body['currency']),
-            ),
-            PromotionFact(
-              'Discount cap',
-              body['max_discount_minor'] == null
-                  ? 'Not set'
-                  : dashboardMoney(
+    final st = SettingsStyle(context);
+    final confirm = await settingsSheet<bool>(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsHeading(
+            promotionBenefit(body),
+            subtitle: body['name']?.toString(),
+          ),
+          SettingsCard(
+            child: Column(
+              children: [
+                SettingsFact(
+                  'Where',
+                  scopes.isEmpty
+                      ? 'All branches'
+                      : scopes.map(scopeLabel).join(', '),
+                ),
+                Divider(height: 1, color: st.line),
+                SettingsFact(
+                  'Starts',
+                  promotionDate(body['starts_at'], time: true),
+                ),
+                Divider(height: 1, color: st.line),
+                SettingsFact(
+                  'Ends',
+                  promotionDate(body['ends_at'], time: true),
+                ),
+                Divider(height: 1, color: st.line),
+                SettingsFact(
+                  'Minimum order',
+                  dashboardMoney(body['minimum_order_minor'], body['currency']),
+                ),
+                if (body['max_discount_minor'] != null) ...[
+                  Divider(height: 1, color: st.line),
+                  SettingsFact(
+                    'Most it takes off',
+                    dashboardMoney(
                       body['max_discount_minor'],
                       body['currency'],
                     ),
+                  ),
+                ],
+                Divider(height: 1, color: st.line),
+                const SettingsFact('Who pays', 'Your business'),
+              ],
             ),
-            PromotionFact('Funding', '100% your business'),
-            const SizedBox(height: 12),
-            Text(
-              widget.record == null
-                  ? 'This creates a draft. Activate or schedule it from Offer details.'
-                  : 'This replaces the saved offer rules. Its current status stays unchanged.',
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(
-                  widget.record == null ? 'Save draft' : 'Save changes',
-                ),
-              ),
-            ),
-          ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            widget.record == null
+                ? 'It’s saved as a draft. Turn it on from the offer when you’re ready.'
+                : 'Its on or off state stays as it is.',
+            style: st.t(13, c: st.muted),
+          ),
+        ],
+      ),
+      footer: Builder(
+        builder: (context) => SettingsAction(
+          widget.record == null ? 'Save draft' : 'Save changes',
+          onPressed: () => Navigator.pop(context, true),
         ),
       ),
     );
@@ -499,9 +460,9 @@ class _PromotionEditorState extends State<PromotionEditor> {
       version: widget.record?['version'],
     );
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: saved != null ? 'Offer saved' : 'Offer not confirmed',
+      title: saved != null ? 'Offer saved' : 'Offer not saved',
       message: saved != null
           ? c.error ??
                 (widget.record == null
@@ -516,8 +477,122 @@ class _PromotionEditorState extends State<PromotionEditor> {
     }
   }
 
+  /// Short, plain names for the offer type cards.
+  static const _typeCards = [
+    ('PERCENTAGE_DISCOUNT', '% off', 'Percent off the order'),
+    ('FIXED_DISCOUNT', '₦ off', 'An amount off the order'),
+    ('FREE_DELIVERY', 'Free delivery', 'You cover delivery'),
+    ('COUPON', 'Promo code', 'Customers type a code'),
+    ('QUANTITY_BREAK', 'Buy more, save', 'Cheaper in bigger amounts'),
+    ('BUNDLE', 'Bundle deal', 'Buy items together'),
+    ('DELIVERY_PERCENTAGE_DISCOUNT', '% off delivery', 'Part of delivery'),
+    ('DELIVERY_FLAT_DISCOUNT', '₦ off delivery', 'An amount off delivery'),
+  ];
+
+  Widget _title(SettingsStyle st, String text, {String? note}) => Padding(
+    padding: const EdgeInsets.only(left: 4, top: 6, bottom: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text, style: st.t(17, w: FontWeight.w700)),
+        if (note != null) ...[
+          const SizedBox(height: 2),
+          Text(note, style: st.t(13, c: st.muted)),
+        ],
+      ],
+    ),
+  );
+
+  Widget _card(SettingsStyle st, List<Widget> children) => Container(
+    margin: const EdgeInsets.only(bottom: 24),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    decoration: st.box(),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
+
+  Widget _typePicker(SettingsStyle st) => LayoutBuilder(
+    builder: (context, box) {
+      final width = (box.maxWidth - 10) / 2;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final (code, name, note) in _typeCards)
+            SizedBox(
+              width: width,
+              child: Material(
+                color: type == code ? st.tint : st.card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
+                    color: type == code ? const Color(0xFF00A3A3) : st.line,
+                    width: type == code ? 1.6 : 1,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => setState(() => type = code),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(promotionIcon(code), size: 22, color: st.teal),
+                        const SizedBox(height: 10),
+                        Text(name, style: st.t(15, w: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(note, maxLines: 2, style: st.t(12, c: st.muted)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _dateTile(SettingsStyle st, bool first) => Expanded(
+    child: Material(
+      color: st.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: st.line),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => date(first),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(first ? 'Starts' : 'Ends', style: st.t(13, c: st.muted)),
+              const SizedBox(height: 4),
+              Text(
+                promotionDate(
+                  (first ? start : end).toIso8601String(),
+                  time: true,
+                ),
+                style: st.t(15, w: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
     final flexible = ['COUPON', 'BUNDLE'].contains(type);
     final percentType =
         [
@@ -528,261 +603,287 @@ class _PromotionEditorState extends State<PromotionEditor> {
     final fixedType =
         ['FIXED_DISCOUNT', 'DELIVERY_FLAT_DISCOUNT'].contains(type) ||
         flexible && !percentage;
+    final allBranches = !scopes.any((s) => s['type'] == 'BRANCH');
     return AnimatedBuilder(
       animation: c,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Text(
-            widget.record == null ? 'Create promotion' : 'Edit offer',
-          ),
-        ),
+        backgroundColor: st.canvas,
+        appBar: settingsBar(context),
         body: Form(
           key: form,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [
-              section('The offer', Icons.sell_outlined, [
-                field('name', 'Promotion name', text: true),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: type,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Offer type'),
-                  items: [
-                    for (final entry in promotionTypes.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(
-                          entry.value,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => type = value!),
-                ),
-                field('currency', 'Currency', text: true),
+              SettingsHeading(
+                widget.record == null ? 'New offer' : 'Edit offer',
+                subtitle: widget.record == null
+                    ? 'Pick a type, set the discount and choose when it runs.'
+                    : null,
+              ),
+              _title(st, 'Type'),
+              _typePicker(st),
+              const SizedBox(height: 24),
+              _title(st, 'Discount'),
+              _card(st, [
+                field('name', 'Offer name', text: true),
+                // Prices are always naira; the field stays for the request.
+                Offstage(child: field('currency', 'Currency', text: true)),
                 if (flexible) ...[
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
-                      ChoiceChip(
-                        label: const Text('Percentage'),
+                      SettingsChip(
+                        'Percent off',
                         selected: percentage,
-                        onSelected: (_) => setState(() => percentage = true),
+                        onTap: () => setState(() => percentage = true),
                       ),
-                      ChoiceChip(
-                        label: const Text('Fixed amount'),
+                      SettingsChip(
+                        'Amount off',
                         selected: !percentage,
-                        onSelected: (_) => setState(() => percentage = false),
+                        onTap: () => setState(() => percentage = false),
                       ),
                     ],
                   ),
                 ],
                 if (percentType) field('percentage_bps', 'Discount (%)'),
-                if (fixedType) field('fixed_amount_minor', 'Discount amount'),
+                if (fixedType)
+                  field('fixed_amount_minor', 'Discount amount (₦)'),
                 if (type == 'FREE_DELIVERY')
-                  const Padding(
-                    padding: EdgeInsets.only(top: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
                     child: Text(
-                      'Your business funds the eligible delivery discount.',
+                      'Customers pay no delivery fee; your business covers it.',
+                      style: st.t(14, c: st.muted),
                     ),
                   ),
-                field('minimum_order_minor', 'Minimum order amount'),
+                field('minimum_order_minor', 'Minimum order (₦)'),
                 field(
                   'max_discount_minor',
-                  'Maximum discount amount',
+                  'Most it can take off (₦)',
                   optional: true,
                 ),
                 if (type != 'COUPON')
-                  SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Require a coupon'),
-                    value: couponRequired,
-                    onChanged: (value) =>
-                        setState(() => couponRequired = value),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Needs a promo code',
+                                style: st.t(15, w: FontWeight.w500),
+                              ),
+                              Text(
+                                'Only customers with the code get it',
+                                style: st.t(13, c: st.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: couponRequired,
+                          activeThumbColor: Colors.white,
+                          activeTrackColor: const Color(0xFF00A3A3),
+                          onChanged: (value) =>
+                              setState(() => couponRequired = value),
+                        ),
+                      ],
+                    ),
                   ),
+                const SizedBox(height: 8),
               ]),
-              if (type == 'BUNDLE')
-                section('Bundle items', Icons.widgets_outlined, [
-                  const Text(
-                    'Each selected item must meet its required quantity.',
-                  ),
-                  for (var i = 0; i < bundles.length; i++)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
+              if (type == 'BUNDLE') ...[
+                _title(
+                  st,
+                  'Items in the bundle',
+                  note: 'Customers must buy each one.',
+                ),
+                SettingsGroup(
+                  children: [
+                    for (var i = 0; i < bundles.length; i++)
+                      SettingsRow(
                         (bundles[i]['label'] ?? bundles[i]['item_ref'])
                             .toString(),
+                        subtitle: '${bundles[i]['minimum_quantity']} needed',
+                        onTap: () => bundle(i),
+                        trailingWidget: IconButton(
+                          tooltip: 'Remove item',
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: st.muted,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(() => bundles.removeAt(i)),
+                        ),
                       ),
-                      subtitle: Text(
-                        '${bundles[i]['minimum_quantity']} required${bundles[i]['variant_ref'] == '' ? '' : ' · ${bundles[i]['variant_ref']}'}',
-                      ),
-                      onTap: () => bundle(i),
-                      trailing: IconButton(
-                        tooltip: 'Remove item',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(() => bundles.removeAt(i)),
-                      ),
+                    SettingsRow(
+                      'Add an item',
+                      icon: Icons.add_rounded,
+                      onTap: bundle,
                     ),
-                  TextButton.icon(
-                    onPressed: bundle,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add required item'),
-                  ),
-                ]),
-              if (type == 'QUANTITY_BREAK')
-                section('Quantity tiers', Icons.stacked_bar_chart_rounded, [
-                  const Text(
-                    'Ranges must be consecutive. Leave the final maximum empty for no upper limit.',
-                  ),
-                  for (var i = 0; i < tiers.length; i++)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${tiers[i]['minimum_quantity']}–${tiers[i]['maximum_quantity'] ?? 'up'} units',
-                      ),
-                      subtitle: Text(
-                        promotionBenefit({
+                  ],
+                ),
+              ],
+              if (type == 'QUANTITY_BREAK') ...[
+                _title(
+                  st,
+                  'Price breaks',
+                  note: 'Leave the last “up to” empty for no limit.',
+                ),
+                SettingsGroup(
+                  children: [
+                    for (var i = 0; i < tiers.length; i++)
+                      SettingsRow(
+                        'Buy ${tiers[i]['minimum_quantity']}${tiers[i]['maximum_quantity'] == null ? '+' : '–${tiers[i]['maximum_quantity']}'}',
+                        subtitle: promotionBenefit({
                           ...tiers[i],
                           'promotion_type': 'COUPON',
                           'currency': fields['currency']!.text,
                         }),
+                        onTap: () => tier(i),
+                        trailingWidget: IconButton(
+                          tooltip: 'Remove break',
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: st.muted,
+                            size: 20,
+                          ),
+                          onPressed: () => setState(() => tiers.removeAt(i)),
+                        ),
                       ),
-                      onTap: () => tier(i),
-                      trailing: IconButton(
-                        tooltip: 'Remove tier',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(() => tiers.removeAt(i)),
-                      ),
+                    SettingsRow(
+                      'Add a price break',
+                      icon: Icons.add_rounded,
+                      onTap: tier,
                     ),
-                  TextButton.icon(
-                    onPressed: tier,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add quantity tier'),
+                  ],
+                ),
+              ],
+              _title(st, 'Where it applies'),
+              if (loadingBranches)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                ]),
-              section('Audience', Icons.storefront_outlined, [
-                if (loadingBranches)
-                  const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else if (branchError != null) ...[
+                SettingsNote(branchError!, warning: true),
+                SettingsAction(
+                  'Try again',
+                  secondary: true,
+                  onPressed: loadBranches,
+                ),
+                const SizedBox(height: 16),
+              ],
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    'All branches',
+                    trailingWidget: SettingsTick(allBranches),
+                    onTap: () => setState(
+                      () => scopes.removeWhere((s) => s['type'] == 'BRANCH'),
                     ),
-                  )
-                else if (branchError != null) ...[
-                  Text(branchError!),
-                  TextButton(
-                    onPressed: loadBranches,
-                    child: const Text('Retry branches'),
+                  ),
+                  for (final branch in branches)
+                    SettingsRow(
+                      (branch['display_name'] ?? 'Branch').toString(),
+                      trailingWidget: SettingsTick(
+                        scopes.any(
+                          (s) =>
+                              s['type'] == 'BRANCH' && s['ref'] == branch['id'],
+                        ),
+                      ),
+                      onTap: () => setState(() {
+                        final on = scopes.any(
+                          (s) =>
+                              s['type'] == 'BRANCH' && s['ref'] == branch['id'],
+                        );
+                        scopes.removeWhere(
+                          (s) =>
+                              s['type'] == 'BRANCH' && s['ref'] == branch['id'],
+                        );
+                        if (!on)
+                          scopes.add({'type': 'BRANCH', 'ref': branch['id']});
+                      }),
+                    ),
+                  for (final target in scopes.where(
+                    (s) => s['type'] != 'BRANCH',
+                  ))
+                    SettingsRow(
+                      scopeLabel(target),
+                      trailingWidget: IconButton(
+                        tooltip: 'Remove',
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: st.muted,
+                          size: 20,
+                        ),
+                        onPressed: () => setState(() => scopes.remove(target)),
+                      ),
+                    ),
+                  SettingsRow(
+                    'Only for some customers or items',
+                    icon: Icons.add_rounded,
+                    onTap: scope,
                   ),
                 ],
-                for (final branch in branches)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(
-                      (branch['display_name'] ?? branch['id']).toString(),
-                    ),
-                    value: scopes.any(
-                      (s) => s['type'] == 'BRANCH' && s['ref'] == branch['id'],
-                    ),
-                    onChanged: (selected) => setState(() {
-                      scopes.removeWhere(
-                        (s) =>
-                            s['type'] == 'BRANCH' && s['ref'] == branch['id'],
-                      );
-                      if (selected == true) {
-                        scopes.add({'type': 'BRANCH', 'ref': branch['id']});
-                      }
-                    }),
-                  ),
-                for (final target in scopes.where(
-                  (s) =>
-                      s['type'] != 'BRANCH' ||
-                      !branches.any((b) => b['id'] == s['ref']),
-                ))
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(scopeLabel(target)),
-                    trailing: IconButton(
-                      tooltip: 'Remove audience rule',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => setState(() => scopes.remove(target)),
-                    ),
-                  ),
-                TextButton.icon(
-                  onPressed: scope,
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Add audience rule'),
-                ),
-                if (scopes.isEmpty)
-                  const Text(
-                    'No audience rules means business-wide. This requires business-wide promotion access.',
-                  ),
-              ]),
-              section('Schedule', Icons.event_outlined, [
-                for (final first in [true, false])
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(first ? 'Starts' : 'Ends'),
-                    subtitle: Text(
-                      promotionDate(
-                        (first ? start : end).toIso8601String(),
-                        time: true,
-                      ),
-                    ),
-                    trailing: const Icon(Icons.edit_calendar_outlined),
-                    onTap: () => date(first),
-                  ),
-                Text(
-                  'Times shown in your device timezone.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ]),
-              section('Limits & combination', Icons.tune_rounded, [
+              ),
+              _title(
+                st,
+                'When it runs',
+                note: 'Times are in your phone’s time zone.',
+              ),
+              Row(
+                children: [
+                  _dateTile(st, true),
+                  const SizedBox(width: 12),
+                  _dateTile(st, false),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _title(st, 'Limits'),
+              _card(st, [
                 field(
                   'global_usage_limit',
-                  'Total usage limit',
+                  'How many times in total',
                   integer: true,
                   optional: true,
                 ),
                 field(
                   'per_customer_usage_limit',
-                  'Per-customer usage limit',
+                  'How many times per customer',
                   integer: true,
                   optional: true,
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: combination,
-                  decoration: const InputDecoration(
-                    labelText: 'Offer combination',
+                const SizedBox(height: 8),
+              ]),
+              _title(st, 'With other offers'),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    'Use on its own',
+                    subtitle: 'Not combined with other offers',
+                    trailingWidget: SettingsTick(combination == 'EXCLUSIVE'),
+                    onTap: () => setState(() => combination = 'EXCLUSIVE'),
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'EXCLUSIVE',
-                      child: Text('Exclusive'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'STACKABLE',
-                      child: Text('Stackable'),
-                    ),
-                  ],
-                  onChanged: (value) => setState(() => combination = value!),
+                  SettingsRow(
+                    'Can combine',
+                    subtitle: 'Works alongside other combinable offers',
+                    trailingWidget: SettingsTick(combination == 'STACKABLE'),
+                    onTap: () => setState(() => combination = 'STACKABLE'),
+                  ),
+                ],
+              ),
+              _card(st, [
+                field(
+                  'priority',
+                  'Order to apply in (1 goes first)',
+                  integer: true,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  combination == 'EXCLUSIVE'
-                      ? 'The selected offer is applied on its own.'
-                      : 'This offer can be combined with other eligible stackable offers.',
-                ),
-                field('priority', 'Priority', integer: true),
-                const SizedBox(height: 10),
-                const Text('Lower priority numbers are evaluated first.'),
+                const SizedBox(height: 8),
               ]),
             ],
           ),
@@ -790,14 +891,15 @@ class _PromotionEditorState extends State<PromotionEditor> {
         bottomNavigationBar: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-          child: FilledButton(
+          child: SettingsAction(
+            'Review offer',
+            busy: c.busy,
             onPressed:
                 c.writable &&
                     (widget.record == null ||
                         widget.record!['funding_sponsor'] == 'VENDOR')
                 ? review
                 : null,
-            child: PromotionBusyLabel('Review offer', c.busy),
           ),
         ),
       ),
@@ -1298,14 +1400,7 @@ class _EditSheet extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 20),
-        ...children,
-      ],
+      children: [SettingsHeading(title), ...children],
     ),
   );
 }

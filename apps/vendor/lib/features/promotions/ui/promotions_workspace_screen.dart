@@ -116,26 +116,24 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Change status',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            const SettingsHeading('Change status'),
+            SettingsGroup(
+              children: [
+                for (final value
+                    in promotionTransitions[row['status']] ?? <String>[])
+                  SettingsRow(
+                    switch (value) {
+                      'ACTIVE' => 'Turn on now',
+                      'SCHEDULED' => 'Schedule for its start date',
+                      'PAUSED' => 'Pause',
+                      'ENDED' => 'End it',
+                      _ => 'Archive',
+                    },
+                    danger: value == 'ENDED' || value == 'ARCHIVED',
+                    onTap: () => Navigator.pop(context, value),
+                  ),
+              ],
             ),
-            const SizedBox(height: 14),
-            for (final value
-                in promotionTransitions[row['status']] ?? <String>[])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(switch (value) {
-                  'ACTIVE' => Icons.play_circle_outline_rounded,
-                  'SCHEDULED' => Icons.event_available_outlined,
-                  'PAUSED' => Icons.pause_circle_outline_rounded,
-                  'ENDED' => Icons.stop_circle_outlined,
-                  _ => Icons.archive_outlined,
-                }, color: promotionStatusColor(value).forInk(context)),
-                title: Text(dashboardLabel(value)),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.pop(context, value),
-              ),
           ],
         ),
       ),

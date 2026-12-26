@@ -51,23 +51,23 @@ class PromotionSurface extends StatelessWidget {
   const PromotionSurface({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(18),
   });
   final Widget child;
   final EdgeInsets padding;
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: Material(
-      color: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return Container(
+      width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      child: Padding(padding: padding, child: child),
-    ),
-  );
+      decoration: st.box(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
 }
 
 class PromotionTicket extends StatelessWidget {
@@ -199,39 +199,7 @@ class PromotionFact extends StatelessWidget {
   const PromotionFact(this.label, this.value, {super.key});
   final String label, value;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final children = [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ];
-        return constraints.maxWidth < 270
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [children[0], const SizedBox(height: 6), children[1]],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 4, child: children[0]),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 6, child: children[1]),
-                ],
-              );
-      },
-    ),
-  );
+  Widget build(BuildContext context) => SettingsFact(label, value);
 }
 
 class PromotionBusyLabel extends StatelessWidget {
