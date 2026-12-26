@@ -420,3 +420,24 @@ func derefOr(v *string, fallback string) string {
 	}
 	return *v
 }
+
+// RequestAccountDeletion records the signed-in staff member's own request to
+// delete their account. Only the actor's own record is ever touched: the
+// staff id comes from the authenticated session, never from the request.
+func (s *StaffService) RequestAccountDeletion(ctx context.Context, actorStaffID, vendorID, reason string) error {
+	reason = strings.TrimSpace(reason)
+	if len([]rune(reason)) > 500 {
+		return apperrors.Validation("Keep the reason under 500 characters.", nil)
+	}
+	if _, err := s.staff.GetByIDForVendor(ctx, vendorID, actorStaffID); err != nil {
+		return apperrors.NotFound("Staff member not found.", err)
+	}
+	if err := s.staff.RequestDeletion(ctx, "vadr_"+uuid.NewString(), vendorID, actorStaffID, reason); err != nil {
+		return err
+	}
+	s.recordAudit(ctx, AuditEntry{
+		ActorType: "staff", ActorID: actorStaffID, Action: "staff.account_deletion_requested",
+		AggregateType: "staff", AggregateID: actorStaffID, VendorID: vendorID, Reason: reason,
+	})
+	return nil
+}

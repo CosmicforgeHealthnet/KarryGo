@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS vendor_account_deletion_requests_open_unique;
+DROP TABLE IF EXISTS vendor_account_deletion_requests;

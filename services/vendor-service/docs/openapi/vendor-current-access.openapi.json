@@ -21,6 +21,39 @@
           }
         }
       }
+    },
+    "/api/v1/vendor/staff/me/deletion-request": {
+      "post": {
+        "operationId": "requestVendorStaffAccountDeletion",
+        "summary": "The signed-in staff member asks for their own account to be deleted; all their sessions end",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Request recorded (a repeat while one is open changes nothing)"
+          }
+        }
+      }
     }
   }
 }

@@ -68577,6 +68577,45 @@
       "dart_method": "deleteAssignmentsId"
     },
     {
+      "id": "post_staff_me_deletion",
+      "method": "POST",
+      "path": "/api/v1/vendor/staff/me/deletion-request",
+      "source": "vendor-current-access.openapi.json",
+      "sources": [
+        "vendor-current-access.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": false,
+      "permission": null,
+      "module": "access",
+      "handler": {
+        "package": "services/vendor-service/internal/features/staff/http",
+        "file": "services/vendor-service/internal/features/staff/http/routes.go",
+        "function": "RegisterRoutes",
+        "method": "POST",
+        "path": "/staff/me/deletion-request",
+        "handler": "handler.RequestDeletion)"
+      },
+      "response_contract": {
+        "202": {
+          "description": "Request recorded"
+        }
+      },
+      "dart_method": "postStaffMeDeletionRequest"
+    },
+    {
       "id": "get_122bd000d382",
       "method": "GET",
       "path": "/api/v1/vendor/staff/me/access",

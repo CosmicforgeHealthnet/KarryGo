@@ -2041,6 +2041,7 @@ parity guard. Existing staff/resource permissions and privacy checks still apply
 | GET | /api/v1/vendor/delivery/rider/branches | Verified rider's permitted branches |
 | GET | /api/v1/vendor/media/objects/{mediaRef}/content | Owner-bound SAFE private Media content |
 | GET | /api/v1/vendor/staff/me/access | Verified staff member's own current access |
+| POST | /api/v1/vendor/staff/me/deletion-request | Vendor bearer (own account only) |
 
 `POST /api/v1/vendor/auth/register/verify` accepts one contact identifier, challenge_id, otp and optional device_id. The ordinary auth start/resend routes issue the challenge. Only successful OTP validation reaches owner registration. Owner, role assignment, audit and staff-created outbox event commit atomically; business details are supplied later through the existing authenticated `POST /api/v1/vendor/businesses` route. Optional legal_name, currency and timezone remain accepted for older staging APKs; when supplied, the compatibility path also creates a DRAFT business and its creation event atomically. Concurrent retries reuse existing affiliations. A caller cannot select or take over an existing business, and suspended access remains suspended. See `openapi/vendor-registration.openapi.json`.
 

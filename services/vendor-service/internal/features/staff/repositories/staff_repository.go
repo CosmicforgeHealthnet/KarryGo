@@ -149,3 +149,14 @@ func scanStaff(row pgx.Row) (staffmodels.Staff, error) {
 	err := row.Scan(&s.ID, &s.VendorID, &s.UserID, &s.Status, &s.SuspendedAt, &s.SuspendedReason, &s.SuspensionSource, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.Phone, &s.Email)
 	return s, err
 }
+
+// RequestDeletion records that a staff member asked for their account to be
+// deleted. A second request while one is open is a no-op.
+func (r *StaffRepository) RequestDeletion(ctx context.Context, id, vendorID, staffID, reason string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO vendor_account_deletion_requests (id, vendor_id, staff_id, reason)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (staff_id) WHERE status = 'REQUESTED' DO NOTHING`,
+		id, vendorID, staffID, reason)
+	return err
+}

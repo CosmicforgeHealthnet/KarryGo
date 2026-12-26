@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -578,5 +579,37 @@ func TestIAM_ActiveRolesForVendor_ListsOnlyOwnStaff(t *testing.T) {
 	}
 	if _, err := roleSvc.ActiveRolesForVendor(ctx, cook.ID, "vendor-roles-a"); err == nil {
 		t.Fatal("staff without vendor.staff.read must be refused")
+	}
+}
+
+func TestIAM_AccountDeletionRequest_IsOwnAndIdempotent(t *testing.T) {
+	pool := iamTestPool(t)
+	users := newFakeUserResolver(pool)
+	staffSvc, _ := newTestServices(pool, users, &capturingAudit{}, &controllableStepUp{valid: true})
+	ctx := context.Background()
+
+	owner, err := staffSvc.ProvisionOwner(ctx, staffusecases.ProvisionOwnerInput{VendorID: "vendor-delete-a", Email: "delete-a@x.com"})
+	if err != nil {
+		t.Fatalf("provision owner: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := staffSvc.RequestAccountDeletion(ctx, owner.ID, "vendor-delete-a", "Closing the shop"); err != nil {
+			t.Fatalf("request %d: %v", i+1, err)
+		}
+	}
+	var open int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM vendor_account_deletion_requests WHERE staff_id = $1 AND status = 'REQUESTED'`, owner.ID).Scan(&open); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if open != 1 {
+		t.Fatalf("open requests = %d, want exactly one", open)
+	}
+
+	// A staff id from another vendor never resolves for this vendor.
+	if err := staffSvc.RequestAccountDeletion(ctx, owner.ID, "vendor-delete-b", ""); err == nil {
+		t.Fatal("a request scoped to another vendor must be refused")
+	}
+	if err := staffSvc.RequestAccountDeletion(ctx, owner.ID, "vendor-delete-a", strings.Repeat("x", 501)); err == nil {
+		t.Fatal("a reason over 500 characters must be refused")
 	}
 }

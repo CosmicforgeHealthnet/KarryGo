@@ -98,6 +98,67 @@ class SettingsHub extends StatelessWidget {
     await onChanged();
   }
 
+  /// Asks Karryam to delete this person's account, then signs them out.
+  Future<void> _deleteAccount(BuildContext context) async {
+    final reason = TextEditingController();
+    final confirmed = await settingsSheet<bool>(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SettingsHeading(
+            'Delete your account?',
+            subtitle:
+                'Your login and access to this business will be removed. Karryam’s team completes the deletion. Orders and payments stay in the business’s records, as the law requires.',
+          ),
+          TextField(
+            controller: reason,
+            maxLength: 500,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Why are you leaving? (optional)',
+            ),
+          ),
+        ],
+      ),
+      footer: Builder(
+        builder: (context) => SettingsAction(
+          'Delete account',
+          danger: true,
+          onPressed: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    final text = reason.text.trim();
+    reason.dispose();
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await runtime.backend.accessApi.request(
+        'POST',
+        '/api/v1/vendor/staff/me/deletion-request',
+        body: VendorPayload({if (text.isNotEmpty) 'reason': text}),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        await settingsFeedback(
+          context,
+          title: 'Couldn’t send your request',
+          message: 'Check your connection and try again.',
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    await settingsFeedback(
+      context,
+      title: 'Request received',
+      message:
+          'You’ve been signed out. Karryam’s team will complete the deletion.',
+      success: true,
+    );
+    await runtime.signOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = business['trading_name']?.toString().isNotEmpty == true
@@ -248,6 +309,13 @@ class SettingsHub extends StatelessWidget {
               danger: true,
               chevron: false,
               onTap: onSignOut,
+            ),
+            _AccountRow(
+              Icons.person_remove_outlined,
+              'Delete account',
+              danger: true,
+              chevron: false,
+              onTap: () => _deleteAccount(context),
             ),
           ],
         ),

@@ -144,7 +144,8 @@ import (
 // The customer storefront directory adds one food and one shop listing route.
 // Vendor app chat adds session, thread list, call and hang-up routes.
 // Vendor Insights adds one read.
-const ExpectedRouteCount = 925
+// Account deletion requests add one command.
+const ExpectedRouteCount = 926
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.

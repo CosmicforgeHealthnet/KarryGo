@@ -154,6 +154,34 @@ func toStaffView(s staffmodels.Staff) staffView {
 	}
 }
 
+type deletionRequest struct {
+	Reason string `json:"reason"`
+}
+
+// RequestDeletion: the signed-in person asks for their own account to be
+// deleted; they are then signed out on every device.
+func (h *Handler) RequestDeletion(c *gin.Context) {
+	actor, ok := actorContext(c)
+	if !ok {
+		return
+	}
+	var req deletionRequest
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			httpx.RespondError(c, apperrors.BadRequest("Check your details.", err))
+			return
+		}
+	}
+	if err := h.staff.RequestAccountDeletion(c.Request.Context(), actor.StaffID, actor.VendorID, req.Reason); err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	if h.revokeSessions != nil {
+		_ = h.revokeSessions(c.Request.Context(), actor.StaffID, "account deletion requested")
+	}
+	c.JSON(202, gin.H{"success": true, "data": gin.H{"status": "REQUESTED"}})
+}
+
 func (h *Handler) CurrentAccess(c *gin.Context) {
 	actor, ok := actorContext(c)
 	if !ok {
