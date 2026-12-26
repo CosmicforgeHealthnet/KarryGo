@@ -244,6 +244,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
 
   bool _adding = false;
 
+  /// The product being opened, for a spinner on its card.
+  String? _openingRef;
+
   Future<void> _quickAdd(
     Storefront store,
     CommerceDomain domain,
@@ -255,7 +258,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     final controller = widget.scope.controller;
     final token = controller.accessToken();
     if (token == null) return;
-    setState(() => _adding = true);
+    setState(() {
+      _adding = true;
+      _openingRef = ref;
+    });
     try {
       bool? added;
       if (domain == CommerceDomain.food) {
@@ -282,6 +288,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           return;
         }
         final selected = item;
+        if (mounted) setState(() => _openingRef = null);
         added = await openProductPage(
           context,
           FoodItemSheet(scope: widget.scope, storefront: store, item: selected),
@@ -300,6 +307,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           _openStore(store, domain, query: name);
           return;
         }
+        if (mounted) setState(() => _openingRef = null);
         added = await openProductPage(
           context,
           ShopProductSheet(
@@ -321,7 +329,12 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           ),
         );
     } finally {
-      if (mounted) setState(() => _adding = false);
+      if (mounted) {
+        setState(() {
+          _adding = false;
+          _openingRef = null;
+        });
+      }
     }
   }
 
@@ -553,104 +566,127 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                             hit.itemRef,
                             hit.name,
                           ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Stack(
                       children: [
-                        FutureBuilder<List<String>>(
-                          future: hit.imageUrls.isEmpty
-                              ? widget.scope.controller.catalogueMediaFor(
-                                  entry.domain,
-                                  hit.branchRef,
-                                  hit.itemRef,
-                                  hit.name,
-                                )
-                              : null,
-                          builder: (context, snapshot) => FoodPhoto(
-                            refs: snapshot.data ?? hit.imageUrls,
-                            label: hit.name,
-                            height: 140,
-                            radius: 0,
-                            fallbackSymbol: entry.domain == CommerceDomain.food
-                                ? CustomerSymbol.food
-                                : CustomerSymbol.shop,
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  hit.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  hit.brand.isEmpty
-                                      ? (store?.displayName ?? '')
-                                      : hit.brand,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                                if (store != null)
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: StoreRatingBadge(
-                                      branchId: store.branchId,
-                                    ),
-                                  ),
-                                const Spacer(),
-                                Row(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FutureBuilder<List<String>>(
+                              future: hit.imageUrls.isEmpty
+                                  ? widget.scope.controller.catalogueMediaFor(
+                                      entry.domain,
+                                      hit.branchRef,
+                                      hit.itemRef,
+                                      hit.name,
+                                    )
+                                  : null,
+                              builder: (context, snapshot) => FoodPhoto(
+                                refs: snapshot.data ?? hit.imageUrls,
+                                label: hit.name,
+                                height: 140,
+                                radius: 0,
+                                fallbackSymbol:
+                                    entry.domain == CommerceDomain.food
+                                    ? CustomerSymbol.food
+                                    : CustomerSymbol.shop,
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        hit.priceMinor == null
-                                            ? 'View price'
-                                            : homePrice(hit.priceMinor!),
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                    Text(
+                                      hit.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
                                       ),
+                                    ),
+                                    Text(
+                                      hit.brand.isEmpty
+                                          ? (store?.displayName ?? '')
+                                          : hit.brand,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12),
                                     ),
                                     if (store != null)
-                                      IconButton.filled(
-                                        tooltip: 'Add to cart',
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: Theme.of(
-                                            context,
-                                          ).colorScheme.primary,
-                                          foregroundColor: Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimary,
-                                        ),
-                                        onPressed: store.canOrder && !_adding
-                                            ? () => _quickAdd(
-                                                store,
-                                                entry.domain,
-                                                hit.itemRef,
-                                                hit.name,
-                                              )
-                                            : null,
-                                        icon: const Icon(Icons.add),
-                                        constraints: const BoxConstraints(
-                                          minWidth: 48,
-                                          minHeight: 48,
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: StoreRatingBadge(
+                                          branchId: store.branchId,
                                         ),
                                       ),
+                                    const Spacer(),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            hit.priceMinor == null
+                                                ? 'View price'
+                                                : homePrice(hit.priceMinor!),
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        if (store != null)
+                                          IconButton.filled(
+                                            tooltip: 'Add to cart',
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                              foregroundColor: Theme.of(
+                                                context,
+                                              ).colorScheme.onPrimary,
+                                            ),
+                                            onPressed:
+                                                store.canOrder && !_adding
+                                                ? () => _quickAdd(
+                                                    store,
+                                                    entry.domain,
+                                                    hit.itemRef,
+                                                    hit.name,
+                                                  )
+                                                : null,
+                                            icon: const Icon(Icons.add),
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ],
                                 ),
-                              ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_openingRef == hit.itemRef)
+                          Positioned.fill(
+                            child: ColoredBox(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surface.withValues(alpha: .6),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 26,
+                                  height: 26,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.6,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),
