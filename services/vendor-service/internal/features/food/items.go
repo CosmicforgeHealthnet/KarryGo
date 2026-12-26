@@ -506,6 +506,66 @@ func (s *Service) ArchiveItem(ctx context.Context, actor Actor, scope Scope, ite
 	return archived, err
 }
 
+// RestoreItem brings a removed dish back, paused so the vendor chooses when
+// customers see it again. Sizes removed with it come back too; its section
+// must still exist.
+func (s *Service) RestoreItem(ctx context.Context, actor Actor, scope Scope, itemID string, expectedVersion int64) (Item, error) {
+	if err := s.requireWrites(); err != nil {
+		return Item{}, err
+	}
+	var restored Item
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		item, err := s.lockedItem(ctx, tx, actor, scope, itemID)
+		if err != nil {
+			return err
+		}
+		if item.Status != StatusArchived || item.ArchivedAt == nil {
+			return coded(apperrors.Conflict("This dish is not removed.", nil), CodeStaleVersion)
+		}
+		if item.Version != expectedVersion {
+			return errStaleVersion()
+		}
+		var sectionStatus string
+		if err = tx.QueryRow(ctx, `SELECT status FROM food_menu_sections WHERE id=$1`, item.SectionID).Scan(&sectionStatus); err != nil {
+			return mapDB(err, "Menu section", CodeItemNotFound)
+		}
+		if sectionStatus == StatusArchived {
+			return coded(apperrors.Conflict("Its menu section was removed. Add the dish to another section instead.", nil), CodeArchived)
+		}
+		removedAt := *item.ArchivedAt
+		restored, err = scanItem(tx.QueryRow(ctx, `
+			UPDATE food_items SET status='PAUSED', archived_at=NULL, updated_at=now(), version=version+1
+			WHERE business_id=$1 AND id=$2 RETURNING `+itemCols,
+			actor.VendorID, item.ID))
+		if err != nil {
+			return mapDB(err, "Food item", CodeItemNotFound)
+		}
+		if _, err = tx.Exec(ctx, `
+			UPDATE food_item_variants SET status='ACTIVE', archived_at=NULL, updated_at=now(), version=version+1
+			WHERE business_id=$1 AND item_id=$2 AND status='ARCHIVED' AND archived_at=$3`,
+			actor.VendorID, item.ID, removedAt); err != nil {
+			return err
+		}
+		if err = resequence(ctx, tx, variantsOrdering, item.ID); err != nil {
+			return err
+		}
+		if err = resequence(ctx, tx, itemsOrdering, item.SectionID); err != nil {
+			return err
+		}
+		revision, err := s.bumpForItem(ctx, tx, restored)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, actor, evidence{
+			action: "food.item.restored", eventType: "food.item.updated",
+			aggregateType: "food_item", aggregateID: restored.ID, branchID: restored.BranchID,
+			version: restored.Version, before: ItemViewOf(item, "", nil), after: ItemViewOf(restored, "", nil),
+			payload: map[string]any{"item": ItemViewOf(restored, "", nil), "catalogue_revision": revision},
+		})
+	})
+	return restored, err
+}
+
 // ReorderItems applies a complete new ordering within one section.
 func (s *Service) ReorderItems(ctx context.Context, actor Actor, scope Scope, menuID, sectionID string, orderedIDs []string) ([]Item, error) {
 	if err := s.requireWrites(); err != nil {

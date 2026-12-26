@@ -541,6 +541,24 @@ func (h *Handler) ArchiveItem(c *gin.Context) {
 	})
 }
 
+func (h *Handler) RestoreItem(c *gin.Context) {
+	h.command(c, http.StatusOK, func(actor Actor, raw []byte) (any, error) {
+		scope, err := h.service.Authorize(c, actor, PermCatalogueManage)
+		if err != nil {
+			return nil, err
+		}
+		var req versionedRequest
+		if err = decodeBody(raw, &req); err != nil {
+			return nil, err
+		}
+		item, err := h.service.RestoreItem(c, actor, scope, c.Param("itemId"), req.ExpectedVersion)
+		if err != nil {
+			return nil, err
+		}
+		return ItemViewOf(item, "", nil), nil
+	})
+}
+
 func (h *Handler) ReorderItems(c *gin.Context) {
 	h.command(c, http.StatusOK, func(actor Actor, raw []byte) (any, error) {
 		scope, err := h.service.Authorize(c, actor, PermCatalogueManage)
@@ -1054,6 +1072,7 @@ func RegisterRoutes(group *gin.RouterGroup, handler *Handler, flags Flags) {
 	items.GET("/:itemId", handler.GetItem)
 	items.PATCH("/:itemId", handler.UpdateItem)
 	items.POST("/:itemId/archive", handler.ArchiveItem)
+	items.POST("/:itemId/restore", handler.RestoreItem)
 	items.GET("/:itemId/media", handler.ListItemMedia)
 	items.PUT("/:itemId/media", handler.ReplaceItemMedia)
 

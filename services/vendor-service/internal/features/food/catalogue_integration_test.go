@@ -774,3 +774,36 @@ func TestItemMedia_WithoutMediaAuthorityTheWriteIsRefused(t *testing.T) {
 		t.Fatalf("clearing media must remain possible: %v", err)
 	}
 }
+
+func TestItem_RestoreBringsBackPausedAndScoped(t *testing.T) {
+	env := newTestEnv(t, allFlagsOn(), nil, nil)
+	ctx := context.Background()
+	actor := actorFor(businessA, staffA)
+	menu := env.seedMenu(t, businessA, staffA, branchA1, "RESTAURANT")
+	section := env.seedSection(t, businessA, staffA, menu, "Mains")
+	item := env.seedItem(t, businessA, staffA, menu, section, "Fried Rice", 200000)
+
+	archived, err := env.service.ArchiveItem(ctx, actor, globalScope(), item.ID, item.Version)
+	if err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	// Another business can never restore it.
+	if _, err = env.service.RestoreItem(ctx, actorFor(businessB, staffB), globalScope(), item.ID, archived.Version); errorCode(t, err) != CodeItemNotFound {
+		t.Fatalf("business B must not restore business A's item: %v", err)
+	}
+	// A stale version is refused.
+	if _, err = env.service.RestoreItem(ctx, actor, globalScope(), item.ID, archived.Version-1); errorCode(t, err) != CodeStaleVersion {
+		t.Fatalf("expected a stale version to be refused, got %v", err)
+	}
+	restored, err := env.service.RestoreItem(ctx, actor, globalScope(), item.ID, archived.Version)
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if restored.Status != StatusPaused || restored.ArchivedAt != nil {
+		t.Fatalf("expected a paused, un-archived item, got status=%s archived_at=%v", restored.Status, restored.ArchivedAt)
+	}
+	// Restoring a live item is refused.
+	if _, err = env.service.RestoreItem(ctx, actor, globalScope(), item.ID, restored.Version); err == nil {
+		t.Fatal("expected restoring a live item to be refused")
+	}
+}

@@ -48079,6 +48079,144 @@
       "dart_method": "patchFoodItemsItemId"
     },
     {
+      "id": "post_food_item_restore",
+      "method": "POST",
+      "path": "/api/v1/vendor/food/items/{itemId}/restore",
+      "source": "services/vendor-service/internal/features/food/http.go#RestoreItem",
+      "sources": [
+        "section9a-food-catalogue.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "itemId",
+          "in": "path",
+          "required": true,
+          "description": "Food item identifier.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "description": "Replays the stored response for the same key and request, and reports a conflict for the same key with a different request. The same store Sections 6, 7 and 8 use; this section introduces no second mechanism.",
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": "vendor.food.catalogue.manage",
+      "module": "food_catalogue",
+      "handler": {
+        "package": "services/vendor-service/internal/features/food",
+        "file": "services/vendor-service/internal/features/food/http.go",
+        "function": "RegisterRoutes",
+        "method": "POST",
+        "path": "/food/items/:itemId/restore",
+        "handler": "handler.RestoreItem)"
+      },
+      "response_contract": {
+        "200": {
+          "description": "Success.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "success",
+                  "data"
+                ],
+                "properties": {
+                  "success": {
+                    "type": "boolean"
+                  },
+                  "data": {
+                    "$ref": "#/components/schemas/Item"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication is required.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "The caller holds no covering grant, or the branch is outside their scope.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "The resource does not exist within this business, or is outside the caller's branch scope.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Lifecycle, archived-entity, duplicate-relationship or expected-version conflict.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Validation failed.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Food catalogue writes are disabled by feature flag or the commerce kill switch.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      "dart_method": "postFoodItemsItemIdRestore"
+    },
+    {
       "id": "post_1d89475e7b84",
       "method": "POST",
       "path": "/api/v1/vendor/food/items/{itemId}/archive",

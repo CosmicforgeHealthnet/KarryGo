@@ -121,7 +121,34 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     try {
       if (widget.food) {
         final rows = await kit.sections(widget.menuId!);
-        if (mounted) setState(() => _rows = rows);
+        // Removed dishes from every section, newest first, to bring back.
+        final removed = <JsonObject>[];
+        for (final section in rows) {
+          final items = MenuKit._list(
+            await kit._food(
+              'GET',
+              '/api/v1/vendor/food/menus/{menuId}/sections/{sectionId}/items',
+              params: {
+                'menuId': widget.menuId!,
+                'sectionId': '${section['id']}',
+              },
+              query: {'include_archived': 'true', 'limit': '100'},
+            ),
+            'items',
+          );
+          removed.addAll(items.where((i) => i['status'] == 'ARCHIVED'));
+        }
+        removed.sort(
+          (a, b) => '${b['archived_at'] ?? ''}'.compareTo(
+            '${a['archived_at'] ?? ''}',
+          ),
+        );
+        if (mounted) {
+          setState(() {
+            _rows = rows;
+            _removed = removed;
+          });
+        }
       } else {
         final all = await shop._rows(
           '/api/v1/vendor/shop/categories',
@@ -313,15 +340,32 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
   Future<void> _restore(JsonObject row) async {
     try {
-      await shop._shop(
-        'POST',
-        '/api/v1/vendor/shop/categories/{categoryId}/restore',
-        params: {'categoryId': '${row['id']}'},
-        body: {'expected_version': row['version']},
-      );
+      if (widget.food) {
+        // A restored dish comes back hidden; the vendor turns it on.
+        await kit._food(
+          'POST',
+          '/api/v1/vendor/food/items/{itemId}/restore',
+          params: {'itemId': '${row['id']}'},
+          body: {'expected_version': row['version']},
+        );
+      } else {
+        await shop._shop(
+          'POST',
+          '/api/v1/vendor/shop/categories/{categoryId}/restore',
+          params: {'categoryId': '${row['id']}'},
+          body: {'expected_version': row['version']},
+        );
+      }
       _changed = true;
       await _load();
-      if (mounted) showVendorToast(context, '${row['name']} is back');
+      if (mounted) {
+        showVendorToast(
+          context,
+          widget.food
+              ? '${row['name']} is back, hidden until you turn it on'
+              : '${row['name']} is back',
+        );
+      }
     } catch (e) {
       if (mounted) {
         showVendorToast(context, _errorText(e, 'Couldn’t bring it back.'));
@@ -490,7 +534,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'Removed',
+                              widget.food ? 'Removed dishes' : 'Removed',
                               style: m.t(15, w: FontWeight.w700, c: m.muted),
                             ),
                             const SizedBox(height: 8),

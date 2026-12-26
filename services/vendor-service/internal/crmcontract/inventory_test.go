@@ -145,7 +145,8 @@ import (
 // Vendor app chat adds session, thread list, call and hang-up routes.
 // Vendor Insights adds one read.
 // Account deletion requests add one command.
-const ExpectedRouteCount = 926
+// Restoring a removed food item adds one command.
+const ExpectedRouteCount = 927
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.

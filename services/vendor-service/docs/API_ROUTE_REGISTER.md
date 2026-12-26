@@ -500,6 +500,7 @@ routes that answer 503 and thereby confirm it exists.
 | vendor-service | GET | /api/v1/vendor/food/items/{itemId} | Public | bearer | vendor.food.catalogue.read | Read one item | read | food catalogue | VERIFIED |
 | vendor-service | PATCH | /api/v1/vendor/food/items/{itemId} | Public | bearer | vendor.food.catalogue.manage (+ publish for ACTIVE) | Edit item text, price, metadata and lifecycle | Idempotency-Key + expected_version | food catalogue writes | VERIFIED |
 | vendor-service | POST | /api/v1/vendor/food/items/{itemId}/archive | Public | bearer | vendor.food.catalogue.manage | Retire an item and its variants | Idempotency-Key + expected_version | food catalogue writes | VERIFIED |
+| vendor-service | POST | /api/v1/vendor/food/items/{itemId}/restore | Public | bearer | vendor.food.catalogue.manage | Bring a removed item back, paused | Idempotency-Key + expected_version | food catalogue writes | VERIFIED |
 | vendor-service | GET | /api/v1/vendor/food/items/{itemId}/media | Public | bearer | vendor.food.catalogue.read | List opaque Media refs | read | food catalogue | VERIFIED |
 | vendor-service | PUT | /api/v1/vendor/food/items/{itemId}/media | Public | bearer | vendor.food.catalogue.manage | Replace the ordered Media ref set after authority read-back | Idempotency-Key + expected_version | food catalogue writes | VERIFIED |
 | vendor-service | POST | /api/v1/vendor/food/items/{itemId}/variants | Public | bearer | vendor.food.catalogue.manage | Create a size/portion variant | Idempotency-Key | food catalogue writes | VERIFIED |
