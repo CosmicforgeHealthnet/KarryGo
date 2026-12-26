@@ -243,9 +243,9 @@ void main() {
     await tester.tap(find.byTooltip('Account'));
     await flush(tester);
     expect(find.text('Verification'), findsOneWidget);
-    await tester.ensureVisible(find.text('Switch'));
+    await tester.ensureVisible(find.text('Branch'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Switch'));
+    await tester.tap(find.text('Branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);

@@ -259,63 +259,104 @@ class SettingsHub extends StatelessWidget {
         .take(2)
         .map((w) => w[0].toUpperCase())
         .join();
+    final status = business['status']?.toString();
+    final active = status == null || status.toUpperCase() == 'ACTIVE';
     return Container(
       margin: const EdgeInsets.only(bottom: 26),
-      padding: const EdgeInsets.all(18),
+      clipBehavior: Clip.antiAlias,
       decoration: a.box(),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            width: 60,
-            height: 60,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: a.tint,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            alignment: Alignment.center,
-            child: logo != null
-                ? Image.memory(logo!, fit: BoxFit.cover, width: 60, height: 60)
-                : Text(
-                    initials.isEmpty ? 'K' : initials,
-                    style: a.t(20, w: FontWeight.w700, c: a.teal),
-                  ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+            child: Row(
               children: [
-                Text(
-                  name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: a.t(17, w: FontWeight.w700),
+                Container(
+                  width: 52,
+                  height: 52,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: a.tint,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: logo != null
+                      ? Image.memory(
+                          logo!,
+                          fit: BoxFit.cover,
+                          width: 52,
+                          height: 52,
+                        )
+                      : Text(
+                          initials.isEmpty ? 'K' : initials,
+                          style: a.t(18, w: FontWeight.w700, c: a.teal),
+                        ),
                 ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (branchName != null)
-                      Text(branchName!, style: a.t(13, c: a.muted)),
-                    if (business['status'] != null)
-                      SettingsStatus(business['status']),
-                  ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: a.t(17, w: FontWeight.w700),
+                      ),
+                      if (status != null) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? a.teal
+                                    : const Color(0xFFB7791F),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              dashboardLabel(status),
+                              style: a.t(13, c: a.muted),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: onBranches,
-            style: TextButton.styleFrom(
-              foregroundColor: a.teal,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+          if (branchName != null) ...[
+            Divider(height: 1, color: a.line),
+            InkWell(
+              onTap: onBranches,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+                child: Row(
+                  children: [
+                    Text('Branch', style: a.t(14, c: a.muted)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        branchName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: a.t(14, w: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.unfold_more_rounded, size: 20, color: a.muted),
+                  ],
+                ),
+              ),
             ),
-            child: const Text('Switch'),
-          ),
+          ],
         ],
       ),
     );
@@ -345,9 +386,9 @@ class _A {
         ? null
         : const [
             BoxShadow(
-              color: Color(0x12000000),
-              blurRadius: 18,
-              offset: Offset(0, 4),
+              color: Color(0x0A000000),
+              blurRadius: 12,
+              offset: Offset(0, 2),
             ),
           ],
   );
