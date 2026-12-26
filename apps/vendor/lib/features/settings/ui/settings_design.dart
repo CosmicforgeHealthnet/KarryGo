@@ -708,3 +708,55 @@ class SettingsTick extends StatelessWidget {
     );
   }
 }
+
+/// The quiet top bar with a small title, for screens without a page title.
+PreferredSizeWidget settingsTitledBar(
+  BuildContext context,
+  String title, {
+  List<Widget>? actions,
+}) => AppBar(
+  backgroundColor: SettingsStyle(context).canvas,
+  surfaceTintColor: Colors.transparent,
+  scrolledUnderElevation: 0,
+  toolbarHeight: 52,
+  titleSpacing: 4,
+  title: Text(title, style: SettingsStyle(context).t(17, w: FontWeight.w700)),
+  actions: actions,
+);
+
+/// A soft filter chip: tint and teal when selected, radius 10.
+class SettingsChip extends StatelessWidget {
+  const SettingsChip(
+    this.label, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? st.tint : st.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: selected ? st.teal.withValues(alpha: .4) : st.line,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Text(label, style: st.t(14, c: selected ? st.teal : st.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}

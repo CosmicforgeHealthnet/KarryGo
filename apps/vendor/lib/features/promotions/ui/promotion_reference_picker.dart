@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../settings/ui/settings_design.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
@@ -126,7 +127,7 @@ class _PromotionReferencePickerState extends State<PromotionReferencePicker> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.resource.title)),
+    appBar: settingsTitledBar(context, widget.resource.title),
     body: AnimatedBuilder(
       animation: c,
       builder: (context, _) => ListView(

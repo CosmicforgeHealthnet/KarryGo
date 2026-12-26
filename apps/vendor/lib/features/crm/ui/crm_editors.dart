@@ -51,7 +51,7 @@ class _CrmChoiceScreenState extends State<CrmChoiceScreen> {
   String search = '';
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+    appBar: settingsTitledBar(context, widget.title),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -243,7 +243,7 @@ class _CrmRuleScreenState extends State<CrmRuleScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Segment rules')),
+    appBar: settingsTitledBar(context, 'Segment rules'),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -375,7 +375,7 @@ class _CrmTiersScreenState extends State<CrmTiersScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Loyalty tier ladder')),
+    appBar: settingsTitledBar(context, 'Loyalty tier ladder'),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),

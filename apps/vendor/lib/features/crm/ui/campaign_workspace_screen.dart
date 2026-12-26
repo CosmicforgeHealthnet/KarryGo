@@ -925,7 +925,7 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: settingsTitledBar(context, title),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -1221,7 +1221,7 @@ class CampaignEvidenceScreen extends StatelessWidget {
   final JsonObject data;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
+    appBar: settingsTitledBar(context, title),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -1342,7 +1342,7 @@ class _CampaignVariantsScreenState extends State<CampaignVariantsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Audience split')),
+    appBar: settingsTitledBar(context, 'Audience split'),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),

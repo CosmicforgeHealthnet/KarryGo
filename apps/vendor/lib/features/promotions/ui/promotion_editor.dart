@@ -832,8 +832,9 @@ class _ScopeSheetState extends State<_ScopeSheet> {
     final app = widget.runtime.backend;
     try {
       final next = <String, String>{};
-      List rows(Object? data) =>
-          data is List ? data : (data is Map ? data['items'] as List? : null) ?? [];
+      List rows(Object? data) => data is List
+          ? data
+          : (data is Map ? data['items'] as List? : null) ?? [];
       switch (kind) {
         case 'CATEGORY':
           final r = await app.shopCatalogueApi.request(
@@ -883,6 +884,7 @@ class _ScopeSheetState extends State<_ScopeSheet> {
       }
     }
   }
+
   @override
   void dispose() {
     ref.dispose();
@@ -953,9 +955,11 @@ class _ScopeSheetState extends State<_ScopeSheet> {
                 ? result['variant_ref']
                 : result['item_ref'];
             if (picked is! String || picked.isEmpty) {
-              setState(() => error = type == 'VARIANT'
-                  ? 'Choose a specific option of this item.'
-                  : 'Choose an item.');
+              setState(
+                () => error = type == 'VARIANT'
+                    ? 'Choose a specific option of this item.'
+                    : 'Choose an item.',
+              );
               return;
             }
             setState(() {
@@ -967,7 +971,9 @@ class _ScopeSheetState extends State<_ScopeSheet> {
           icon: const Icon(Icons.search_rounded),
           label: Text(
             label == null
-                ? (type == 'VARIANT' ? 'Choose an item option' : 'Choose an item')
+                ? (type == 'VARIANT'
+                      ? 'Choose an item option'
+                      : 'Choose an item')
                 : 'Change selection',
           ),
         ),

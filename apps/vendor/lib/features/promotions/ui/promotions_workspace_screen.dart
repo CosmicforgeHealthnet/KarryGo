@@ -224,16 +224,9 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(widget.id == null ? 'Discounts & offers' : 'Offer'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: c.loading || c.busy ? null : c.load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: widget.id == null
+          ? settingsBar(context)
+          : settingsTitledBar(context, 'Offer'),
       body: RefreshIndicator(
         onRefresh: c.load,
         child: ListView(
@@ -279,8 +272,7 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
     return [
       const SettingsHeading(
         'Discounts & offers',
-        subtitle:
-            'Price cuts, promo codes and free delivery. Customers see them at checkout, and you cover the cost.',
+        subtitle: 'Price cuts, promo codes and free delivery.',
       ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -289,10 +281,10 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
             for (final value in <String?>[null, ...promotionTransitions.keys])
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(value == null ? 'All' : dashboardLabel(value)),
+                child: SettingsChip(
+                  value == null ? 'All' : settingsState(value).$1,
                   selected: filter == value,
-                  onSelected: (_) => setState(() => filter = value),
+                  onTap: () => setState(() => filter = value),
                 ),
               ),
           ],

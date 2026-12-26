@@ -17,6 +17,7 @@ import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/crm_workspace_controller.dart' hide crmBase;
 import 'crm_design.dart';
 import 'crm_editors.dart';
+import '../../settings/ui/team_settings_screen.dart' show StaffAvatar;
 
 class CrmHub extends StatelessWidget {
   const CrmHub({super.key, required this.runtime});
@@ -28,7 +29,7 @@ class CrmHub extends StatelessWidget {
     void area(CrmArea a) => open(CrmWorkspaceScreen(runtime: runtime, area: a));
     return Scaffold(
       backgroundColor: KarryamColors.canvas.forSurface(context),
-      appBar: AppBar(title: const Text('Customers')),
+      appBar: settingsBar(context),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -670,7 +671,7 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
             correct ? 'Save correction?' : 'Save these details?',
             correct
                 ? 'The original interaction remains in its revision history.'
-                : 'The server will validate your scope and references before saving.',
+                : 'You can change this later.',
           )) {
         return;
       }
@@ -817,7 +818,7 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
     if (await confirmSettings(
       context,
       'Replace loyalty tiers?',
-      'Customer standing will be derived from the saved ladder and loyalty ledger.',
+      'Customers move between levels based on their points.',
     )) {
       await change('PUT', collection, {
         'tiers': result,
@@ -913,7 +914,7 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
     if (await confirmSettings(
       context,
       'Confirm points adjustment?',
-      'The server validates available points, adjustment limits and programme status.',
+      'The customer’s balance updates straight away.',
     )) {
       await change('POST', '$collection/adjustments', result);
     }
@@ -978,7 +979,15 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
             ...facts(jsonObject(v), depth: depth + 1)
           else
             SettingsFact('', '${v ?? 'Unavailable'}'),
-      ] else if (e.value is! List && e.value is! Map)
+      ] else if (e.value is! List &&
+          e.value is! Map &&
+          e.value != null &&
+          !const {
+            'NOT_AVAILABLE',
+            'UNAVAILABLE',
+            'UNKNOWN',
+            '',
+          }.contains('${e.value}'))
         SettingsFact(
           crmLabel(e.key),
           e.value == null
@@ -1003,6 +1012,62 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
       ],
     ),
   );
+
+  /// Lists that read best as rows: people, groups, labels, tasks, notes.
+  bool get compactList => ![
+    CrmArea.entries,
+    CrmArea.members,
+    CrmArea.history,
+    CrmArea.revisions,
+  ].contains(area);
+
+  /// One list row: initials for people, a key fact underneath, a state tag
+  /// only when it needs attention.
+  Widget row_(JsonObject row) {
+    final customer = area == CrmArea.customers
+        ? jsonObject(row['profile'])
+        : row;
+    final label = crmRecordTitle(area, customer);
+    final blocked =
+        customer['privacy_state'] != null &&
+            customer['privacy_state'] != 'ACTIVE' ||
+        customer['privacy_suppressed'] == true;
+    final loyalty = jsonObject(row['loyalty'] ?? {});
+    final points = loyalty['available_points'];
+    final subtitle = area == CrmArea.customers
+        ? (blocked
+              ? 'Privacy protected'
+              : points is num && points > 0
+              ? '$points ${loyalty['points_name_plural'] ?? 'points'}'
+              : null)
+        : [
+            for (final key in [
+              'priority',
+              'due_at',
+              'outcome',
+              'relationship_role',
+              'membership_role',
+            ])
+              if (customer[key] != null)
+                key.endsWith('_at')
+                    ? supportDate(customer[key])
+                    : crmLabel(customer[key]),
+          ].join(' · ');
+    final status = customer['status'];
+    return SettingsRow(
+      label,
+      leading: area == CrmArea.customers || area == CrmArea.corporates
+          ? StaffAvatar(label)
+          : null,
+      subtitle: subtitle == null || subtitle.isEmpty ? null : subtitle,
+      oneLine: true,
+      trailingWidget: status != null && settingsState(status).$2 > 0
+          ? SettingsStatus(status)
+          : null,
+      onTap: () => open(area, id: '${customer[area.refKey]}'),
+    );
+  }
+
   Widget item(JsonObject row) {
     final customer = area == CrmArea.customers
         ? jsonObject(row['profile'])
@@ -1418,7 +1483,7 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(title: Text(area.title)),
+      appBar: settingsTitledBar(context, area.title),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -1534,11 +1599,16 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
                             ),
                           ),
                         ),
-                      for (final row in c.rows)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: item(row),
-                        ),
+                      if (c.rows.isNotEmpty && compactList)
+                        SettingsGroup(
+                          children: [for (final row in c.rows) row_(row)],
+                        )
+                      else
+                        for (final row in c.rows)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: item(row),
+                          ),
                       if (c.hasMore)
                         SettingsAction(
                           'Load more',
