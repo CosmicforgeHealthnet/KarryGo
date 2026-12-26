@@ -668,43 +668,40 @@ class KitchenToolsScreen extends StatelessWidget {
         Navigator.push(context, setupRoute<void>(screen));
     return Scaffold(
       backgroundColor: KarryamColors.canvas.forSurface(context),
-      appBar: AppBar(title: const Text('Kitchen tools')),
+      appBar: settingsBar(context),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 20, left: 4),
-            child: Text(
-              'For kitchens that cook from recipes, buy their own supplies or '
-              'prepare food in bulk. You can run a menu without any of these.',
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.4,
-                color: settingsMuted(context),
-              ),
-            ),
+          const SettingsHeading(
+            'Kitchen tools',
+            subtitle:
+                'For kitchens that cook from recipes or prepare in bulk. A menu works without them.',
           ),
           SettingsGroup(
             title: 'Recipes & ingredients',
             children: [
               SettingsRow(
                 'Recipes',
-                subtitle: 'What goes into each dish and how much',
+                icon: Icons.menu_book_outlined,
+                subtitle: 'What goes into each dish',
                 onTap: () => push(RecipesWorkspaceScreen(runtime: runtime)),
               ),
               SettingsRow(
                 'Ingredients & supplies',
-                subtitle: 'The raw items your recipes use',
+                icon: Icons.inventory_2_outlined,
+                subtitle: 'What your recipes use',
                 onTap: () => push(ProductionMaterialsHub(runtime: runtime)),
               ),
               SettingsRow(
                 'Buy supplies',
-                subtitle: 'Order ingredients from your suppliers',
+                icon: Icons.shopping_cart_outlined,
+                subtitle: 'Order from your suppliers',
                 onTap: () => push(PurchasingHub(runtime: runtime)),
               ),
               SettingsRow(
                 'Preparation costs',
-                subtitle: 'What each dish costs you to make',
+                icon: Icons.calculate_outlined,
+                subtitle: 'What each dish costs to make',
                 onTap: () => push(CostWorkspaceScreen(runtime: runtime)),
               ),
             ],
@@ -714,12 +711,14 @@ class KitchenToolsScreen extends StatelessWidget {
             children: [
               SettingsRow(
                 'Kitchen preparation',
-                subtitle: 'Plan and track what the kitchen is making',
+                icon: Icons.soup_kitchen_outlined,
+                subtitle: 'What the kitchen is making',
                 onTap: () => push(ProductionOperationsScreen(runtime: runtime)),
               ),
               SettingsRow(
                 'Bulk food preparation',
-                subtitle: 'Cook large batches ahead of orders',
+                icon: Icons.layers_outlined,
+                subtitle: 'Big batches ahead of orders',
                 onTap: () => push(ProductionBatchesScreen(runtime: runtime)),
               ),
             ],
@@ -729,12 +728,14 @@ class KitchenToolsScreen extends StatelessWidget {
             children: [
               SettingsRow(
                 'Pastry & bakery',
-                subtitle: 'Cakes and baked goods made to order',
+                icon: Icons.cake_outlined,
+                subtitle: 'Cakes and baked goods to order',
                 onTap: () => push(PastryHub(runtime: runtime)),
               ),
               SettingsRow(
                 'Cloud kitchen',
-                subtitle: 'Several delivery brands from one kitchen',
+                icon: Icons.storefront_outlined,
+                subtitle: 'Several delivery brands, one kitchen',
                 onTap: () => push(CloudKitchenHub(runtime: runtime)),
               ),
             ],

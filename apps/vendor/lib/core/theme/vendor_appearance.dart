@@ -124,101 +124,127 @@ class AppearancePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = AppearanceScope.maybeOf(context);
     if (controller == null) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+    final muted = dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+    final line = dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
+    final teal = dark ? const Color(0xFF00A3A3) : const Color(0xFF009595);
+    final tint = dark ? const Color(0xFF103A3A) : const Color(0xFFDDF5F5);
+    const aqua = Color(0xFF00A3A3);
+    const options = [
+      (
+        ThemeMode.system,
+        'System',
+        Icons.brightness_auto_outlined,
+        'Match your phone',
+      ),
+      (ThemeMode.light, 'Light', Icons.light_mode_outlined, 'Bright and clear'),
+      (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined, 'Easier in low light'),
+    ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             'Appearance',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text('Choose your preferred look.'),
-          const SizedBox(height: 22),
-          for (final option in [
-            (
-              ThemeMode.system,
-              'System',
-              Icons.brightness_auto_outlined,
-              'Follow your phone’s appearance.',
+          const SizedBox(height: 18),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: line),
             ),
-            (
-              ThemeMode.light,
-              'Light',
-              Icons.light_mode_outlined,
-              'A bright, clean workspace.',
-            ),
-            (
-              ThemeMode.dark,
-              'Dark',
-              Icons.dark_mode_outlined,
-              'A softer view in low light.',
-            ),
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: controller.mode == option.$1
-                    ? KarryamColors.mint.forSurface(context)
-                    : Theme.of(context).colorScheme.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                    color: controller.mode == option.$1
-                        ? KarryamColors.teal
-                        : Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: controller.saving
-                      ? null
-                      : () => controller.select(option.$1),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Row(
-                      children: [
-                        Icon(
-                          option.$3,
-                          color: KarryamColors.tealInk.forInk(context),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                option.$2,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: [
+                  for (var i = 0; i < options.length; i++) ...[
+                    if (i > 0) Divider(height: 1, indent: 68, color: line),
+                    InkWell(
+                      onTap: controller.saving
+                          ? null
+                          : () => controller.select(options[i].$1),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: tint,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(options[i].$3, size: 19, color: teal),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    options[i].$2,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    options[i].$4,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: controller.mode == options[i].$1
+                                    ? aqua
+                                    : Colors.transparent,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: controller.mode == options[i].$1
+                                      ? aqua
+                                      : line,
+                                  width: 2,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                option.$4,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
+                              child: controller.mode == options[i].$1
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ],
                         ),
-                        if (controller.mode == option.$1)
-                          Icon(
-                            Icons.check_circle_rounded,
-                            color: KarryamColors.tealInk.forInk(context),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
+                  ],
+                ],
               ),
             ),
+          ),
           if (controller.error != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 10),
               child: Text(
                 controller.error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
