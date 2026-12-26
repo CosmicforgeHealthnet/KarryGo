@@ -141,7 +141,7 @@ class _SettingsVerificationScreenState
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           const SettingsEmblem(SettingsKind.roles, size: 112),
           const SizedBox(height: 24),

@@ -79,7 +79,7 @@ class _RoleSettingsScreenState extends State<RoleSettingsScreen> {
       builder: (context, _) => RefreshIndicator(
         onRefresh: load,
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             if (loading) const PremiumSkeleton(rows: 2),
@@ -340,7 +340,7 @@ class _RolePermissionEditorState extends State<RolePermissionEditor> {
       body: Form(
         key: form,
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           children: [
             const SettingsEmblem(SettingsKind.roles),
             const SizedBox(height: 22),

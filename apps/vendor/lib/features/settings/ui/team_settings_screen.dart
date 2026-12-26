@@ -322,7 +322,7 @@ class _StaffSettingsScreenState extends State<StaffSettingsScreen> {
         builder: (context, _) => RefreshIndicator(
           onRefresh: load,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               if (loading && record == null) const PremiumSkeleton(rows: 2),

@@ -342,6 +342,7 @@ PreferredSizeWidget settingsBar(
   backgroundColor: SettingsStyle(context).canvas,
   surfaceTintColor: Colors.transparent,
   scrolledUnderElevation: 0,
+  toolbarHeight: 48,
   actions: actions,
 );
 

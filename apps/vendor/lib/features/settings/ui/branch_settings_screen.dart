@@ -1088,7 +1088,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
       builder: (context, _) => RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             SettingsHeading(widget.branch['display_name'].toString()),

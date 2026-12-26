@@ -44,6 +44,7 @@ class SettingsHub extends StatelessWidget {
     this.branchName,
     this.food = false,
     this.logo,
+    this.brandId,
   });
   final VendorRuntime runtime;
   final JsonObject business;
@@ -53,6 +54,9 @@ class SettingsHub extends StatelessWidget {
 
   /// The store's logo, already on the phone.
   final Uint8List? logo;
+
+  /// The brand of the branch being worked in.
+  final String? brandId;
 
   /// Food businesses also get the kitchen tools.
   final bool food;
@@ -74,7 +78,10 @@ class SettingsHub extends StatelessWidget {
     await brands.load();
     brands.dispose();
     if (!context.mounted) return;
-    if (brands.rows.length != 1) {
+    final current =
+        brands.rows.where((b) => b['id'] == brandId).firstOrNull ??
+        (brands.rows.length == 1 ? brands.rows.first : null);
+    if (current == null) {
       await _open(context, SettingsKind.brands);
       return;
     }
@@ -84,7 +91,7 @@ class SettingsHub extends StatelessWidget {
         SettingsRecordScreen(
           runtime: runtime,
           kind: SettingsKind.brands,
-          record: brands.rows.first,
+          record: current,
         ),
       ),
     );
@@ -102,7 +109,7 @@ class SettingsHub extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Account', style: a.t(28, w: FontWeight.w700)),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         _header(context, a, name),
         _AccountGroup(
           title: 'Business',
@@ -595,7 +602,7 @@ class KitchenToolsScreen extends StatelessWidget {
       backgroundColor: KarryamColors.canvas.forSurface(context),
       appBar: AppBar(title: const Text('Kitchen tools')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 20, left: 4),
@@ -685,12 +692,34 @@ class SettingsCollectionScreen extends StatefulWidget {
 
 class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   late final c = SettingsController(widget.runtime.backend, widget.kind);
+
+  /// Brand names by id, for branch rows when there are several brands.
+  Map<String, String> _brands = const {};
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(c.load());
+      if (mounted && widget.kind == SettingsKind.branches)
+        unawaited(_loadBrands());
     });
+  }
+
+  Future<void> _loadBrands() async {
+    try {
+      final rows = await c.all(
+        '${SettingsController.business}/brands',
+        c.scope,
+      );
+      if (!mounted || rows.length < 2) return;
+      setState(
+        () => _brands = {
+          for (final b in rows) '${b['id']}': '${b['display_name'] ?? ''}',
+        },
+      );
+    } catch (_) {
+      // Branch rows simply show their address.
+    }
   }
 
   @override
@@ -916,7 +945,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
     SettingsKind.branches => () {
       final a = jsonObject(row['address'] ?? {});
       final seen = <String>{};
-      return [a['line1'], a['city']]
+      return [_brands[row['brand_id']], a['line1'], a['city']]
           .map((v) => v?.toString().trim() ?? '')
           .where((v) => v.isNotEmpty && seen.add(v.toLowerCase()))
           .join(', ');
@@ -957,7 +986,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
         onRefresh: c.load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           children: [
             SettingsHeading(
               c.title,
@@ -1314,6 +1343,25 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                     ),
                   ],
                 ),
+                if (c.rows.length > 1)
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
+                        'Your other brands',
+                        icon: Icons.sell_outlined,
+                        trailing: '${c.rows.length - 1}',
+                        onTap: () => Navigator.push(
+                          context,
+                          setupRoute<void>(
+                            SettingsCollectionScreen(
+                              runtime: widget.runtime,
+                              kind: SettingsKind.brands,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
               if (row != null && widget.kind == SettingsKind.profile) ...[
                 if (status != null && settingsState(status).$2 > 0) ...[

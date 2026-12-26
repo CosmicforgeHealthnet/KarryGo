@@ -364,7 +364,7 @@ class _SettingsEditorState extends State<SettingsEditor> {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         child: Form(
           key: _form,
           child: Column(

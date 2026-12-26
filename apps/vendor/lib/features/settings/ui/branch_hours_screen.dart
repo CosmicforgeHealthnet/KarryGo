@@ -328,7 +328,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
           ),
         ),
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
             SettingsHeading(
               'Opening hours',

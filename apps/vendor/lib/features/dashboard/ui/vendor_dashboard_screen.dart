@@ -163,11 +163,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           scrolledUnderElevation: 0,
+          toolbarHeight: 48,
         ),
         body: AnimatedBuilder(
           animation: c,
           builder: (context, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [..._more(), if (!kReleaseMode) _sampleSwitch()],
           ),
         ),
@@ -2214,6 +2215,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       branchName: c.branch?['display_name']?.toString(),
       food: c.food,
       logo: _logo,
+      brandId: c.branch?['brand_id']?.toString(),
     ),
   ];
 }
