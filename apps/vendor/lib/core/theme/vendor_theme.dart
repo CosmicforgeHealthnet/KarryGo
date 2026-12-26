@@ -272,9 +272,13 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: surface,
-      selectedColor: dark ? KarryamColors.darkRaised : KarryamColors.mint,
+      selectedColor: dark ? const Color(0xFF103A3A) : const Color(0xFFDDF5F5),
       side: BorderSide(color: outline),
-      labelStyle: TextStyle(color: ink),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      showCheckmark: false,
+      labelStyle: TextStyle(color: ink, fontSize: 14),
+      secondaryLabelStyle: TextStyle(color: accentInk, fontSize: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       checkmarkColor: accentInk,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(

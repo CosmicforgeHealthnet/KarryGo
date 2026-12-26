@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
@@ -402,33 +401,6 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
     }
   }
 
-  Widget exportIcon(String state) {
-    final color =
-        (state == 'READY'
-                ? const Color(0xFF009595)
-                : ['FAILED', 'EXPIRED'].contains(state)
-                ? const Color(0xFFBA4B51)
-                : const Color(0xFF3478BA))
-            .forInk(context);
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Icon(
-        state == 'READY'
-            ? Icons.task_outlined
-            : state == 'FAILED'
-            ? Icons.error_outline_rounded
-            : Icons.description_outlined,
-        color: color,
-        size: 29,
-      ),
-    );
-  }
-
   @override
   void dispose() {
     c.dispose();
@@ -439,8 +411,9 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(widget.id == null ? 'Exports' : 'Export details'),
+      appBar: settingsTitledBar(
+        context,
+        widget.id == null ? 'Download customer list' : 'Download',
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -532,12 +505,10 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
                       SettingsCard(
                         child: Column(
                           children: [
-                            exportIcon('QUEUED'),
-                            const SizedBox(height: 16),
-                            const SettingsHeading('No exports yet'),
-                            const Text(
-                              'Create an export to download your selected CRM records.',
-                              textAlign: TextAlign.center,
+                            const SettingsHeading(
+                              'No downloads yet',
+                              subtitle:
+                                  'Create one to get your customers as a spreadsheet.',
                             ),
                           ],
                         ),
@@ -577,8 +548,6 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          exportIcon(c.record!['status']),
-                          const SizedBox(height: 16),
                           SettingsHeading(
                             exportTypes[c.record!['export_type']] ?? 'Export',
                           ),

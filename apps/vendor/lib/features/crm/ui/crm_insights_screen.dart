@@ -163,9 +163,9 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
     children: [
       Text(
         '$value',
-        style: Theme.of(
+        style: SettingsStyle(
           context,
-        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+        ).t(22, w: FontWeight.w700).copyWith(letterSpacing: -.3),
       ),
       const SizedBox(height: 4),
       Text(label, style: Theme.of(context).textTheme.bodySmall),
@@ -177,39 +177,9 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color:
-                      (row['model_key'] == 'RFM_V1'
-                              ? const Color(0xFF7660A6)
-                              : const Color(0xFF397FC1))
-                          .withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(
-                  row['model_key'] == 'RFM_V1'
-                      ? Icons.stacked_line_chart_rounded
-                      : Icons.monitor_heart_outlined,
-                  color:
-                      (row['model_key'] == 'RFM_V1'
-                              ? const Color(0xFF7660A6)
-                              : const Color(0xFF397FC1))
-                          .forInk(context),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  models[row['model_key']] ?? 'Insights',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
+          Text(
+            models[row['model_key']] ?? 'Insights',
+            style: SettingsStyle(context).t(16, w: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           statePill(row['status']),
@@ -299,12 +269,7 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-          ),
+          Text(title, style: SettingsStyle(context).t(16, w: FontWeight.w700)),
           const SizedBox(height: 18),
           if (raw == null || (raw is List && raw.isEmpty))
             Row(
@@ -380,17 +345,9 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.model == null ? 'Customer insights' : models[widget.model]!,
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: c.loading || c.busy || selecting ? null : load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
+      appBar: settingsTitledBar(
+        context,
+        widget.model == null ? 'Customer insights' : models[widget.model]!,
       ),
       body: SafeArea(
         child: Center(

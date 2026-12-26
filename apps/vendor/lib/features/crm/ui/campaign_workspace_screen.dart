@@ -834,15 +834,6 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
   }
 
   Widget item(JsonObject row) {
-    final icon = widget.section == 'runs'
-        ? Icons.send_outlined
-        : widget.section == 'snapshots'
-        ? Icons.layers_outlined
-        : widget.section == 'deliveries'
-        ? Icons.mark_email_read_outlined
-        : widget.section == 'targets'
-        ? Icons.person_outline_rounded
-        : Icons.campaign_outlined;
     final label =
         '${row['name'] ?? row['display_label'] ?? (widget.section == 'runs'
                 ? '${crmLabel('${row['mode'] ?? 'Campaign'}')} run'
@@ -859,23 +850,9 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
         children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: campaignColor(
-                  row['status'],
-                ).forInk(context).withValues(alpha: .10),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                icon,
-                color: campaignColor(row['status']).forInk(context),
-              ),
-            ),
             title: Text(
               label,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: SettingsStyle(context).t(15, w: FontWeight.w600),
             ),
             subtitle: row['status'] == null
                 ? null
@@ -940,7 +917,7 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
                     const Text(
                       'Reach the right customers',
                       style: TextStyle(
-                        fontSize: 25,
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1033,28 +1010,20 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 28),
                         child: Column(
                           children: [
-                            Icon(
-                              widget.section == 'deliveries'
-                                  ? Icons.outgoing_mail
-                                  : Icons.campaign_outlined,
-                              size: 60,
-                              color: const Color(0xFF7660A6).forInk(context),
-                            ),
-                            const SizedBox(height: 16),
                             Text(
                               widget.campaignId == null
                                   ? 'Your next campaign starts here'
                                   : 'Nothing here yet',
                               style: const TextStyle(
-                                fontSize: 20,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               widget.campaignId == null
-                                  ? 'Create a draft from one of your active customer segments.'
-                                  : 'Refresh to see the latest server progress.',
+                                  ? 'Start one for a group of your customers.'
+                                  : 'Pull down to check for updates.',
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -1079,24 +1048,11 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            widget.runId != null
-                                ? Icons.send_outlined
-                                : widget.snapshotId != null
-                                ? Icons.layers_outlined
-                                : Icons.campaign_outlined,
-                            size: 38,
-                            color: campaignColor(
-                              (campaign ?? c.record)?['status'],
-                            ).forInk(context),
-                          ),
-                          const SizedBox(height: 14),
                           Text(
                             '${campaign?['name'] ?? title}',
-                            style: const TextStyle(
-                              fontSize: 25,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: SettingsStyle(
+                              context,
+                            ).t(22, w: FontWeight.w700),
                           ),
                           const SizedBox(height: 8),
                           Text(
