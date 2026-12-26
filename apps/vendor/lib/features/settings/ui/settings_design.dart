@@ -466,7 +466,11 @@ class SettingsRow extends StatelessWidget {
                 trailingWidget!,
               ] else if (trailing != null) ...[
                 const SizedBox(width: 10),
-                Flexible(
+                ConstrainedBox(
+                  // Short values stay beside the title; long ones are cut.
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .42,
+                  ),
                   child: Text(
                     trailing!,
                     maxLines: 1,
