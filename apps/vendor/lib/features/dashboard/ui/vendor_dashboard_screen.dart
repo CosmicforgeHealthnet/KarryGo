@@ -28,6 +28,7 @@ import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
 import 'dashboard_format.dart';
+import '../../settings/ui/business_verified_screen.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
 import '../state/catalogue_entries.dart';
@@ -323,6 +324,31 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   Future<void> _setup() async {
+    // A live business sees a calm "Verified" summary, not setup steps.
+    if ('${c.business['status']}'.toUpperCase() == 'ACTIVE') {
+      final name = c.business['trading_name']?.toString().isNotEmpty == true
+          ? c.business['trading_name'].toString()
+          : c.business['legal_name']?.toString() ?? 'your store';
+      await Navigator.push(
+        context,
+        setupRoute<void>(
+          BusinessVerifiedScreen(
+            businessName: name,
+            onDetails: () => Navigator.push(
+              context,
+              setupRoute<void>(
+                BusinessOnboardingScreen(
+                  runtime: widget.runtime,
+                  onSettings: widget.onSettings,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      if (mounted) await _refresh();
+      return;
+    }
     await Navigator.push(
       context,
       setupRoute<void>(
