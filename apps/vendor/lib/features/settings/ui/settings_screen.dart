@@ -297,34 +297,64 @@ class SettingsHub extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: a.t(17, w: FontWeight.w700),
-                      ),
-                      if (status != null) ...[
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? a.teal
-                                    : const Color(0xFFB7791F),
-                                shape: BoxShape.circle,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: a.t(17, w: FontWeight.w700),
+                            ),
+                          ),
+                          if (active) ...[
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: 'Verified by Karryam',
+                              child: Icon(
+                                Icons.verified_rounded,
+                                size: 19,
+                                color: a.teal,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              dashboardLabel(status),
-                              style: a.t(13, c: a.muted),
-                            ),
                           ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      if (active)
+                        Text(
+                          food ? 'Restaurant' : 'Shop',
+                          style: a.t(13, c: a.muted),
+                        )
+                      else
+                        // Only a state that needs action gets a label.
+                        GestureDetector(
+                          onTap: onSetup,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFFB7791F,
+                              ).withValues(alpha: .12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              switch (status.toUpperCase()) {
+                                'SUSPENDED' => 'Suspended · Get help ›',
+                                'PAUSED' => 'Paused ›',
+                                _ => 'Verification pending ›',
+                              },
+                              style: a.t(
+                                12,
+                                w: FontWeight.w600,
+                                c: const Color(0xFF9A6312),
+                              ),
+                            ),
+                          ),
                         ),
-                      ],
                     ],
                   ),
                 ),
