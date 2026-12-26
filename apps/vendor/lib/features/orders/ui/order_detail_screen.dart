@@ -8,6 +8,7 @@ import '../../readiness/ui/order_readiness_screen.dart';
 import '../../../core/ui/vendor_toast.dart';
 import '../../../core/ui/premium_loading.dart';
 import 'package:flutter/material.dart';
+import '../../settings/ui/settings_design.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -217,7 +218,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     _presenting = true;
     try {
       JsonObject body = {};
-      if (action.destructive ||
+      if (['cancel', 'reject'].contains(action.route)) {
+        // One tap for the usual reasons; the code feeds Insights.
+        final reason = await _reason(action.route == 'reject');
+        if (reason == null || !mounted) return;
+        body = {'reason_code': reason};
+      } else if (action.destructive ||
           [
             'pickup',
             'handover',
@@ -273,6 +279,54 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     } finally {
       _presenting = false;
     }
+  }
+
+  /// Why the order is being cancelled or declined.
+  Future<String?> _reason(bool decline) {
+    const options = [
+      ('OUT_OF_STOCK', 'Out of stock'),
+      ('TOO_BUSY', 'Too busy right now'),
+      ('STORE_CLOSED', 'Store is closed'),
+      ('CUSTOMER_REQUEST', 'Customer asked to cancel'),
+      ('OTHER', 'Something else'),
+    ];
+    String? picked;
+    return settingsSheet<String>(
+      context,
+      StatefulBuilder(
+        builder: (context, setLocal) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SettingsHeading(
+              decline ? 'Decline this order?' : 'Cancel this order?',
+              subtitle:
+                  'The customer is told straight away. Other shops in the same purchase aren’t affected.',
+            ),
+            SettingsGroup(
+              title: 'Why?',
+              children: [
+                for (final (code, label) in options)
+                  if (!decline || code != 'CUSTOMER_REQUEST')
+                    SettingsRow(
+                      label,
+                      trailingWidget: SettingsTick(picked == code),
+                      onTap: () => setLocal(() => picked = code),
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      footer: Builder(
+        builder: (context) => SettingsAction(
+          decline ? 'Decline order' : 'Cancel order',
+          danger: true,
+          onPressed: () {
+            if (picked != null) Navigator.pop(context, picked);
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _line(JsonObject row, String action) async {
