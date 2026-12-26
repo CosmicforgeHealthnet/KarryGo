@@ -242,10 +242,10 @@ void main() {
     await tab('Home');
     await tester.tap(find.byTooltip('Account'));
     await flush(tester);
-    expect(find.text('Verification & payouts'), findsOneWidget);
-    await tester.ensureVisible(find.text('Switch branch'));
+    expect(find.text('Verification'), findsOneWidget);
+    await tester.ensureVisible(find.text('Switch'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Switch branch'));
+    await tester.tap(find.text('Switch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);

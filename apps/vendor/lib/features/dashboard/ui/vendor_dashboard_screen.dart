@@ -155,7 +155,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     context,
     setupRoute<void>(
       Scaffold(
-        appBar: AppBar(title: const Text('Account')),
+        backgroundColor: Theme.of(context).brightness == Brightness.dark
+            ? const Color(0xFF141517)
+            : const Color(0xFFF8FAF8),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
         body: AnimatedBuilder(
           animation: c,
           builder: (context, _) => ListView(
@@ -2180,6 +2187,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       onChanged: c.load,
       branchName: c.branch?['display_name']?.toString(),
       food: c.food,
+      logo: _logo,
     ),
   ];
 }

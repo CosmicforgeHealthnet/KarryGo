@@ -15,6 +15,9 @@ import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../../core/theme/vendor_appearance.dart';
 import '../../../core/ui/premium_loading.dart';
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -42,12 +45,16 @@ class SettingsHub extends StatelessWidget {
     required this.onChanged,
     this.branchName,
     this.food = false,
+    this.logo,
   });
   final VendorRuntime runtime;
   final JsonObject business;
   final VoidCallback onSetup, onBranches, onSettings, onSignOut;
   final Future<void> Function() onChanged;
   final String? branchName;
+
+  /// The store's logo, already on the phone.
+  final Uint8List? logo;
 
   /// Food businesses also get the kitchen tools.
   final bool food;
@@ -63,13 +70,13 @@ class SettingsHub extends StatelessWidget {
       Navigator.push(context, setupRoute<void>(screen));
 
   /// Opens the store's main brand; a business without one starts by
-  /// creating it.
+  /// creating it, and one with several sees them all.
   Future<void> _storeProfile(BuildContext context) async {
     final brands = SettingsController(runtime.backend, SettingsKind.brands);
     await brands.load();
     brands.dispose();
     if (!context.mounted) return;
-    if (brands.rows.isEmpty) {
+    if (brands.rows.length != 1) {
       await _open(context, SettingsKind.brands);
       return;
     }
@@ -92,150 +99,114 @@ class SettingsHub extends StatelessWidget {
         ? business['trading_name'].toString()
         : business['legal_name']?.toString() ?? 'Your business';
     final appearance = AppearanceScope.maybeOf(context);
+    final a = _A(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 22),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.5,
-                      ),
-                    ),
-                    if (branchName != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        branchName!,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: settingsMuted(context),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (business['status'] != null)
-                SettingsStatus(business['status']),
-            ],
-          ),
-        ),
-        SettingsGroup(
-          title: 'Your business',
-          children: [
-            SettingsRow(
+        Text('Account', style: a.t(28, w: FontWeight.w700)),
+        const SizedBox(height: 18),
+        _header(context, a, name),
+        _AccountGroup(
+          title: 'Business',
+          rows: [
+            _AccountRow(
+              Icons.storefront_outlined,
               'Store profile',
-              subtitle: 'Your name, logo and cover photo customers see',
               onTap: () => _storeProfile(context),
             ),
-            SettingsRow(
+            _AccountRow(
+              Icons.schedule_rounded,
               'Branches & opening hours',
-              subtitle: 'Your addresses and when each one takes orders',
               onTap: () => _open(context, SettingsKind.branches),
             ),
-            SettingsRow(
-              'Switch branch',
-              subtitle: 'See orders and stock for another branch',
-              onTap: onBranches,
+            _AccountRow(
+              Icons.badge_outlined,
+              'Business details',
+              onTap: () => _open(context, SettingsKind.profile),
             ),
-            SettingsRow(
-              'Verification & payouts',
-              subtitle: 'Documents and the bank account you get paid into',
+            _AccountRow(
+              Icons.category_outlined,
+              'What you sell',
+              trailing: food ? 'Food' : 'Shop',
+              onTap: () => _open(context, SettingsKind.capabilities),
+            ),
+            _AccountRow(
+              Icons.verified_outlined,
+              'Verification',
               onTap: onSetup,
             ),
           ],
         ),
-        SettingsGroup(
-          title: 'People',
-          children: [
-            SettingsRow(
+        _AccountGroup(
+          title: 'Team',
+          rows: [
+            _AccountRow(
+              Icons.group_outlined,
               'Staff',
-              subtitle: 'Invite your team and choose what each person can do',
               onTap: () => _open(context, SettingsKind.staff),
             ),
-            SettingsRow(
-              'Customers',
-              subtitle: 'People who have ordered from you',
-              onTap: () => _push(context, CrmHub(runtime: runtime)),
+            _AccountRow(
+              Icons.admin_panel_settings_outlined,
+              'Roles & permissions',
+              onTap: () => _open(context, SettingsKind.roles),
+            ),
+            _AccountRow(
+              Icons.key_outlined,
+              'My access',
+              onTap: () =>
+                  _push(context, CurrentAccessScreen(runtime: runtime)),
             ),
           ],
         ),
-        SettingsGroup(
-          title: 'Selling',
-          children: [
-            SettingsRow(
+        _AccountGroup(
+          title: 'Grow',
+          rows: [
+            _AccountRow(
+              Icons.people_alt_outlined,
+              'Customers',
+              onTap: () => _push(context, CrmHub(runtime: runtime)),
+            ),
+            _AccountRow(
+              Icons.local_offer_outlined,
               'Discounts & offers',
-              subtitle: 'Price cuts and promo codes customers use at checkout',
               onTap: () =>
                   _push(context, PromotionsWorkspaceScreen(runtime: runtime)),
             ),
             if (food)
-              SettingsRow(
+              _AccountRow(
+                Icons.soup_kitchen_outlined,
                 'Kitchen tools',
-                subtitle: 'Recipes, ingredients and preparation costs',
+                subtitle: 'Recipes, ingredients and costs',
                 onTap: () =>
                     _push(context, KitchenToolsScreen(runtime: runtime)),
               ),
           ],
         ),
-        SettingsGroup(
-          title: 'Your own delivery',
-          children: [
-            SettingsRow(
-              'Deliveries by your team',
-              subtitle: 'Orders your own riders take to customers',
+        _AccountGroup(
+          title: 'Own delivery',
+          rows: [
+            _AccountRow(
+              Icons.delivery_dining_outlined,
+              'Your riders’ deliveries',
+              subtitle: 'Only if your own team delivers',
               onTap: () =>
                   _push(context, VendorMissionsScreen(runtime: runtime)),
             ),
-            SettingsRow(
+            _AccountRow(
+              Icons.route_outlined,
               'My delivery jobs',
-              subtitle: 'Deliveries assigned to you as a rider',
+              subtitle: 'When you deliver orders yourself',
               onTap: () =>
                   _push(context, RiderWorkspaceScreen(runtime: runtime)),
             ),
           ],
         ),
-        SettingsGroup(
-          title: 'Account',
-          children: [
-            SettingsRow(
-              'What you sell',
-              subtitle: 'Food, groceries or both',
-              onTap: () => _open(context, SettingsKind.capabilities),
-            ),
-            SettingsRow(
-              'Business details',
-              subtitle: 'Legal name, support contact and currency',
-              onTap: () => _open(context, SettingsKind.profile),
-            ),
-            SettingsRow(
-              'Other brand names',
-              subtitle: 'Only if you sell under more than one name',
-              onTap: () => _open(context, SettingsKind.brands),
-            ),
-            SettingsRow(
-              'Staff roles',
-              subtitle: 'Ready-made sets of permissions for your team',
-              onTap: () => _open(context, SettingsKind.roles),
-            ),
-            SettingsRow(
-              'My access',
-              subtitle: 'What you are allowed to do in this business',
-              onTap: () =>
-                  _push(context, CurrentAccessScreen(runtime: runtime)),
-            ),
+        _AccountGroup(
+          title: 'App',
+          rows: [
             if (appearance != null)
-              SettingsRow(
+              _AccountRow(
+                Icons.contrast_rounded,
                 'Appearance',
                 trailing: switch (appearance.mode.name) {
                   'dark' => 'Dark',
@@ -244,13 +215,300 @@ class SettingsHub extends StatelessWidget {
                 },
                 onTap: () => showAppearance(context),
               ),
+            if (VendorLinks.support.isNotEmpty)
+              _AccountRow(
+                Icons.support_agent_rounded,
+                'Help & support',
+                onTap: () => VendorLinks.open(VendorLinks.support),
+              ),
+            if (VendorLinks.terms.isNotEmpty)
+              _AccountRow(
+                Icons.description_outlined,
+                'Terms of service',
+                onTap: () => VendorLinks.open(VendorLinks.terms),
+              ),
+            if (VendorLinks.privacy.isNotEmpty)
+              _AccountRow(
+                Icons.privacy_tip_outlined,
+                'Privacy policy',
+                onTap: () => VendorLinks.open(VendorLinks.privacy),
+              ),
           ],
         ),
-        SettingsGroup(
-          children: [SettingsRow('Sign out', danger: true, onTap: onSignOut)],
+        _AccountGroup(
+          rows: [
+            _AccountRow(
+              Icons.logout_rounded,
+              'Sign out',
+              danger: true,
+              chevron: false,
+              onTap: onSignOut,
+            ),
+          ],
         ),
+        const SizedBox(height: 4),
+        const _Version(),
       ],
     );
+  }
+
+  Widget _header(BuildContext context, _A a, String name) {
+    final initials = name
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(2)
+        .map((w) => w[0].toUpperCase())
+        .join();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 26),
+      padding: const EdgeInsets.all(18),
+      decoration: a.box(),
+      child: Row(
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: a.tint,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            alignment: Alignment.center,
+            child: logo != null
+                ? Image.memory(logo!, fit: BoxFit.cover, width: 60, height: 60)
+                : Text(
+                    initials.isEmpty ? 'K' : initials,
+                    style: a.t(20, w: FontWeight.w700, c: a.teal),
+                  ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: a.t(17, w: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (branchName != null)
+                      Text(branchName!, style: a.t(13, c: a.muted)),
+                    if (business['status'] != null)
+                      SettingsStatus(business['status']),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onBranches,
+            style: TextButton.styleFrom(
+              foregroundColor: a.teal,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text('Switch'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Account styles: the Home and Earnings scale.
+class _A {
+  _A(BuildContext context)
+    : dark = Theme.of(context).brightness == Brightness.dark;
+  final bool dark;
+  Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+  Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+  Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
+  Color get card => dark ? const Color(0xFF202124) : Colors.white;
+  Color get teal => dark ? const Color(0xFF00A3A3) : const Color(0xFF009595);
+  Color get tint => dark ? const Color(0xFF103A3A) : const Color(0xFFDDF5F5);
+  Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
+  Color get redTint => dark ? const Color(0xFF3A1D1D) : const Color(0xFFFDECEC);
+  TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
+      TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.3);
+  BoxDecoration box() => BoxDecoration(
+    color: card,
+    borderRadius: BorderRadius.circular(22),
+    border: dark ? Border.all(color: line) : null,
+    boxShadow: dark
+        ? null
+        : const [
+            BoxShadow(
+              color: Color(0x12000000),
+              blurRadius: 18,
+              offset: Offset(0, 4),
+            ),
+          ],
+  );
+}
+
+class _AccountGroup extends StatelessWidget {
+  const _AccountGroup({this.title, required this.rows});
+  final String? title;
+  final List<_AccountRow> rows;
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final a = _A(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 10),
+              child: Text(title!, style: a.t(17, w: FontWeight.w700)),
+            ),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: a.box(),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 66, color: a.line),
+                  rows[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountRow extends StatelessWidget {
+  const _AccountRow(
+    this.icon,
+    this.title, {
+    this.subtitle,
+    this.trailing,
+    this.danger = false,
+    this.chevron = true,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle, trailing;
+  final bool danger, chevron;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final a = _A(context);
+    final color = danger ? a.red : a.teal;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: danger ? a.redTint : a.tint,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 19, color: color),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: a.t(
+                        15,
+                        w: FontWeight.w500,
+                        c: danger ? a.red : a.ink,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: a.t(13, c: a.muted)),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                Text(trailing!, style: a.t(14, c: a.muted)),
+              ],
+              if (chevron) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 22, color: a.muted),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Karryam for business · version 1.0.0 (12)", for support.
+class _Version extends StatefulWidget {
+  const _Version();
+  @override
+  State<_Version> createState() => _VersionState();
+}
+
+class _VersionState extends State<_Version> {
+  String? _text;
+  @override
+  void initState() {
+    super.initState();
+    PackageInfo.fromPlatform()
+        .then((info) {
+          if (mounted) {
+            setState(
+              () => _text = 'Version ${info.version} (${info.buildNumber})',
+            );
+          }
+        })
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _A(context);
+    return Center(
+      child: Text(
+        _text == null
+            ? 'Karryam for business'
+            : 'Karryam for business · $_text',
+        style: a.t(12, c: a.muted),
+      ),
+    );
+  }
+}
+
+/// Karryam's own help and legal links, set when the app is built
+/// (--dart-define=VENDOR_SUPPORT_URL=… and so on). A link that is not set
+/// keeps its row hidden rather than pointing somewhere wrong.
+class VendorLinks {
+  static const support = String.fromEnvironment('VENDOR_SUPPORT_URL');
+  static const terms = String.fromEnvironment('VENDOR_TERMS_URL');
+  static const privacy = String.fromEnvironment('VENDOR_PRIVACY_URL');
+  static Future<void> open(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 }
 
