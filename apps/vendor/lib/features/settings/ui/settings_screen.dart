@@ -1341,11 +1341,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                       icon: Icons.photo_library_outlined,
                       onTap: canEdit ? _media : null,
                     ),
-                  ],
-                ),
-                if (c.rows.length > 1)
-                  SettingsGroup(
-                    children: [
+                    if (c.rows.length > 1)
                       SettingsRow(
                         'Your other brands',
                         icon: Icons.sell_outlined,
@@ -1360,8 +1356,8 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
+                ),
               ],
               if (row != null && widget.kind == SettingsKind.profile) ...[
                 if (status != null && settingsState(status).$2 > 0) ...[
