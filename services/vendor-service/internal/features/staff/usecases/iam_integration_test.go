@@ -529,3 +529,54 @@ func TestIAM_SuspendReactivate_VersionConflictAndAuditTrail(t *testing.T) {
 		t.Fatalf("expected at least 4 audit entries, got %d", audit.count())
 	}
 }
+
+func TestIAM_ActiveRolesForVendor_ListsOnlyOwnStaff(t *testing.T) {
+	pool := iamTestPool(t)
+	users := newFakeUserResolver(pool)
+	staffSvc, roleSvc := newTestServices(pool, users, &capturingAudit{}, &controllableStepUp{valid: true})
+	ctx := context.Background()
+
+	ownerA, err := staffSvc.ProvisionOwner(ctx, staffusecases.ProvisionOwnerInput{VendorID: "vendor-roles-a", Email: "roles-a@x.com"})
+	if err != nil {
+		t.Fatalf("provision owner A: %v", err)
+	}
+	ownerB, err := staffSvc.ProvisionOwner(ctx, staffusecases.ProvisionOwnerInput{VendorID: "vendor-roles-b", Email: "roles-b@x.com"})
+	if err != nil {
+		t.Fatalf("provision owner B: %v", err)
+	}
+	branch := "branch-roles-a"
+	manager, err := staffSvc.InviteStaff(ctx, staffusecases.InviteStaffInput{
+		ActorStaffID: ownerA.ID, VendorID: "vendor-roles-a", Email: "bm-roles@a.com", RoleID: "role_branch_manager", BranchID: &branch,
+	})
+	if err != nil {
+		t.Fatalf("invite: %v", err)
+	}
+
+	held, err := roleSvc.ActiveRolesForVendor(ctx, ownerA.ID, "vendor-roles-a")
+	if err != nil {
+		t.Fatalf("ActiveRolesForVendor: %v", err)
+	}
+	sawManager := false
+	for _, r := range held {
+		if r.StaffID == ownerB.ID {
+			t.Fatal("Vendor A must not see Vendor B's staff roles")
+		}
+		if r.StaffID == manager.ID && r.RoleID == "role_branch_manager" && r.RoleName != "" && r.BranchID != nil && *r.BranchID == branch {
+			sawManager = true
+		}
+	}
+	if !sawManager {
+		t.Fatalf("expected the invited branch manager with its role name and branch, got %+v", held)
+	}
+
+	// Someone who cannot read staff cannot list who holds which role.
+	cook, err := staffSvc.InviteStaff(ctx, staffusecases.InviteStaffInput{
+		ActorStaffID: ownerA.ID, VendorID: "vendor-roles-a", Email: "cook-roles@a.com", RoleID: "role_kitchen_pastry",
+	})
+	if err != nil {
+		t.Fatalf("invite cook: %v", err)
+	}
+	if _, err := roleSvc.ActiveRolesForVendor(ctx, cook.ID, "vendor-roles-a"); err == nil {
+		t.Fatal("staff without vendor.staff.read must be refused")
+	}
+}

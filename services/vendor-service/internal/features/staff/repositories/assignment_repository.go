@@ -118,3 +118,37 @@ func scanAssignment(row pgx.Row) (staffmodels.Assignment, error) {
 	err := row.Scan(&a.ID, &a.StaffID, &a.RoleID, &a.BranchID, &a.AssignedBy, &a.CreatedAt, &a.RevokedAt, &a.RevokedBy)
 	return a, err
 }
+
+// StaffRole is one active role a staff member holds, with the role's name.
+type StaffRole struct {
+	StaffID  string
+	RoleID   string
+	RoleName string
+	BranchID *string
+}
+
+// ActiveRolesForVendor returns every active assignment held by the vendor's
+// own staff in one query. The join on vendor_staff.vendor_id keeps another
+// vendor's staff out at the SQL layer.
+func (r *AssignmentRepository) ActiveRolesForVendor(ctx context.Context, vendorID string) ([]StaffRole, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT a.staff_id, a.role_id, ro.name, a.branch_id
+		FROM vendor_staff_role_assignments a
+		JOIN vendor_staff s ON s.id = a.staff_id
+		JOIN vendor_roles ro ON ro.id = a.role_id
+		WHERE s.vendor_id = $1 AND a.revoked_at IS NULL
+		ORDER BY a.created_at`, vendorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []StaffRole
+	for rows.Next() {
+		var sr StaffRole
+		if err := rows.Scan(&sr.StaffID, &sr.RoleID, &sr.RoleName, &sr.BranchID); err != nil {
+			return nil, err
+		}
+		out = append(out, sr)
+	}
+	return out, rows.Err()
+}

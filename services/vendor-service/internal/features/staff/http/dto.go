@@ -16,6 +16,14 @@ type staffView struct {
 	CreatedAt       string  `json:"created_at"`
 	Phone           string  `json:"phone,omitempty"`
 	Email           string  `json:"email,omitempty"`
+	// Roles is filled on the staff list: each role held and where.
+	Roles []staffRoleView `json:"roles,omitempty"`
+}
+
+type staffRoleView struct {
+	RoleID   string  `json:"role_id"`
+	RoleName string  `json:"role_name"`
+	BranchID *string `json:"branch_id,omitempty"`
 }
 
 type suspendStaffRequest struct {
@@ -52,6 +60,8 @@ type roleView struct {
 	IsSystem        bool     `json:"is_system"`
 	Version         int64    `json:"version"`
 	PermissionCodes []string `json:"permission_codes,omitempty"`
+	// MemberCount is filled on the role list when the caller may read staff.
+	MemberCount *int `json:"member_count,omitempty"`
 }
 
 type createRoleRequest struct {

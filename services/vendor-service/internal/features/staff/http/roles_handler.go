@@ -39,9 +39,29 @@ func (h *Handler) ListRoles(c *gin.Context) {
 		httpx.RespondError(c, err)
 		return
 	}
+	// How many people hold each role, only for callers who may read staff.
+	counts := map[string]int{}
+	countable := false
+	if held, err := h.roles.ActiveRolesForVendor(c.Request.Context(), actor.StaffID, actor.VendorID); err == nil {
+		countable = true
+		people := map[string]map[string]bool{}
+		for _, r := range held {
+			if people[r.RoleID] == nil {
+				people[r.RoleID] = map[string]bool{}
+			}
+			people[r.RoleID][r.StaffID] = true
+		}
+		for role, staff := range people {
+			counts[role] = len(staff)
+		}
+	}
 	views := make([]roleView, len(list))
 	for i, r := range list {
 		views[i] = toRoleView(r, nil)
+		if countable {
+			n := counts[r.ID]
+			views[i].MemberCount = &n
+		}
 	}
 	respondOK(c, gin.H{"roles": views})
 }

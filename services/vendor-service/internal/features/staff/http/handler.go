@@ -56,9 +56,17 @@ func (h *Handler) ListStaff(c *gin.Context) {
 		httpx.RespondError(c, err)
 		return
 	}
+	// One extra query for everyone's roles; the list still shows if it fails.
+	held := map[string][]staffRoleView{}
+	if roles, err := h.roles.ActiveRolesForVendor(c.Request.Context(), actor.StaffID, actor.VendorID); err == nil {
+		for _, r := range roles {
+			held[r.StaffID] = append(held[r.StaffID], staffRoleView{RoleID: r.RoleID, RoleName: r.RoleName, BranchID: r.BranchID})
+		}
+	}
 	views := make([]staffView, len(list))
 	for i, s := range list {
 		views[i] = toStaffView(s)
+		views[i].Roles = held[s.ID]
 	}
 	respondOK(c, gin.H{"staff": views})
 }

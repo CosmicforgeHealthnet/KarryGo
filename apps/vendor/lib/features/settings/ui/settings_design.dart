@@ -682,3 +682,29 @@ void settingsUndo(
       ),
     );
 }
+
+/// A round tick for "choose one" rows.
+class SettingsTick extends StatelessWidget {
+  const SettingsTick(this.on, {super.key});
+  final bool on;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: on ? const Color(0xFF00A3A3) : Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: on ? const Color(0xFF00A3A3) : st.line,
+          width: 2,
+        ),
+      ),
+      child: on
+          ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+          : null,
+    );
+  }
+}

@@ -275,6 +275,10 @@ class _SettingsEditorState extends State<SettingsEditor> {
   );
   Future<void> _save() async {
     if (_saving || !widget.canSave() || !_form.currentState!.validate()) return;
+    if (widget.kind == SettingsKind.staff && _role.isEmpty) {
+      setState(() => _error = 'Choose a role for them.');
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _saving = true;
@@ -502,17 +506,44 @@ class _SettingsEditorState extends State<SettingsEditor> {
                       : 'Phone they sign in with',
                   required: true,
                 ),
-                _select('Role', _role, widget.roles, 'name', (v) => _role = v),
-                _select(
-                  'Where they work',
-                  _branch,
-                  widget.branches,
-                  'display_name',
-                  (v) => _branch = v,
-                  empty: 'All branches',
+                const SizedBox(height: 8),
+                SettingsGroup(
+                  title: 'Role',
+                  children: [
+                    for (final r in widget.roles)
+                      SettingsRow(
+                        r['name'].toString(),
+                        subtitle: r['description']?.toString(),
+                        oneLine: true,
+                        trailingWidget: SettingsTick(_role == r['id']),
+                        onTap: _saving
+                            ? null
+                            : () => setState(() {
+                                _role = r['id'] as String;
+                                _dirty = true;
+                              }),
+                      ),
+                  ],
                 ),
-                const Text(
-                  'Staff can sign in with this contact once access is added.',
+                SettingsGroup(
+                  title: 'Where they work',
+                  children: [
+                    for (final (id, name) in [
+                      ('', 'All branches'),
+                      for (final b in widget.branches)
+                        (b['id'] as String, b['display_name'].toString()),
+                    ])
+                      SettingsRow(
+                        name,
+                        trailingWidget: SettingsTick(_branch == id),
+                        onTap: _saving
+                            ? null
+                            : () => setState(() {
+                                _branch = id;
+                                _dirty = true;
+                              }),
+                      ),
+                  ],
                 ),
               ],
               const SizedBox(height: 24),

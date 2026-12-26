@@ -702,7 +702,41 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
       if (mounted) unawaited(c.load());
       if (mounted && widget.kind == SettingsKind.branches)
         unawaited(_loadBrands());
+      if (mounted && widget.kind == SettingsKind.staff) {
+        unawaited(_loadBranches());
+      }
     });
+  }
+
+  /// Branch names by id, for "Manager · Lekki branch" on staff rows.
+  Map<String, String> _branchNames = const {};
+
+  Future<void> _loadBranches() async {
+    try {
+      final rows = await c.all(
+        '${SettingsController.business}/branches',
+        c.scope,
+      );
+      if (!mounted) return;
+      setState(
+        () => _branchNames = {
+          for (final b in rows) '${b['id']}': '${b['display_name'] ?? ''}',
+        },
+      );
+    } catch (_) {
+      // Rows say "One branch" instead of its name.
+    }
+  }
+
+  /// "Manager · Lekki branch", "Cashier · All branches", or null if none.
+  String? _staffRoles(JsonObject row) {
+    final held = (row['roles'] as List? ?? const []).map(jsonObject).toList();
+    if (held.isEmpty) return null;
+    String where(Object? id) =>
+        id == null ? 'All branches' : _branchNames['$id'] ?? 'One branch';
+    final first = held.first;
+    final line = '${first['role_name']} · ${where(first['branch_id'])}';
+    return held.length == 1 ? line : '$line +${held.length - 1}';
   }
 
   Future<void> _loadBrands() async {
@@ -941,7 +975,20 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   }
 
   String? _detail(JsonObject row) => switch (widget.kind) {
-    SettingsKind.staff => _staffContact(row),
+    SettingsKind.staff =>
+      _staffRoles(row) ??
+          (row['id'] == widget.runtime.auth.session?.staffId
+              ? _staffContact(row)
+              : 'No role yet'),
+    SettingsKind.roles => switch (row['member_count']) {
+      final int n =>
+        n == 0
+            ? 'No one yet'
+            : n == 1
+            ? '1 person'
+            : '$n people',
+      _ => row['description']?.toString(),
+    },
     SettingsKind.branches => () {
       final a = jsonObject(row['address'] ?? {});
       final seen = <String>{};

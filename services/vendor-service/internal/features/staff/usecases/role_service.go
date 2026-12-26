@@ -86,6 +86,15 @@ func (s *RoleService) GetRole(ctx context.Context, actorStaffID, vendorID, roleI
 	return role, codes, nil
 }
 
+// ActiveRolesForVendor lists who holds which role, for the staff and role
+// lists. Reading it needs the same permission as reading staff.
+func (s *RoleService) ActiveRolesForVendor(ctx context.Context, actorStaffID, vendorID string) ([]staffrepositories.StaffRole, error) {
+	if err := s.requirePermission(ctx, actorStaffID, "vendor.staff.read", Target{}); err != nil {
+		return nil, err
+	}
+	return s.assignments.ActiveRolesForVendor(ctx, vendorID)
+}
+
 func (s *RoleService) ListAssignmentsForStaff(ctx context.Context, actorStaffID, vendorID, targetStaffID string, staffLookup func(ctx context.Context, vendorID, id string) error) ([]staffmodels.Assignment, error) {
 	if err := s.requirePermission(ctx, actorStaffID, "vendor.staff.read", Target{}); err != nil {
 		return nil, err
