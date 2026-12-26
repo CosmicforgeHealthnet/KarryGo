@@ -622,3 +622,36 @@ Future<bool> confirmSettings(
       ),
     ) ==
     true;
+
+/// "Restaurant", "Supermarket": a business type in plain words.
+String businessTypeName(Object? type) => switch ('$type'.toUpperCase()) {
+  'RESTAURANT' || 'FOOD_RESTAURANT' => 'Restaurant',
+  'CLOUD_KITCHEN' => 'Cloud kitchen',
+  'PASTRY' || 'BAKERY' || 'PASTRY_SHOP' => 'Bakery & pastries',
+  'GROCERY' || 'SUPERMARKET' || 'GROCERY_STORE' => 'Groceries',
+  'PHARMACY' => 'Pharmacy',
+  'RETAIL' || 'SHOP' || 'GENERAL_RETAIL' => 'Shop',
+  'LOCAL_FOODSTUFF' || 'FOODSTUFF' || 'MARKET' => 'Foodstuff & market',
+  'DRINKS' || 'BEVERAGES' => 'Drinks',
+  'WHOLESALE' => 'Wholesale',
+  _ => dashboardLabel(type),
+};
+
+IconData businessTypeIcon(Object? type) {
+  final t = '$type'.toUpperCase();
+  if (t.contains('RESTAURANT') || t.contains('KITCHEN')) {
+    return Icons.restaurant_outlined;
+  }
+  if (t.contains('PASTRY') || t.contains('BAKERY'))
+    return Icons.bakery_dining_outlined;
+  if (t.contains('PHARMA')) return Icons.local_pharmacy_outlined;
+  if (t.contains('DRINK') || t.contains('BEVERAGE'))
+    return Icons.local_drink_outlined;
+  if (t.contains('GROCER') ||
+      t.contains('SUPERMARKET') ||
+      t.contains('FOODSTUFF') ||
+      t.contains('MARKET')) {
+    return Icons.local_grocery_store_outlined;
+  }
+  return Icons.storefront_outlined;
+}

@@ -23,7 +23,6 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/settings_controller.dart';
 import 'settings_design.dart';
@@ -782,7 +781,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
               (widget.kind == SettingsKind.staff
                   ? 'They can sign in with the contact you entered.'
                   : widget.kind == SettingsKind.branches
-                  ? 'Your branch starts as Draft.'
+                  ? 'Finish its setup to start taking orders.'
                   : 'Your brand details are saved.'),
           success: true,
         );
@@ -824,11 +823,14 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
           children: [
             const SettingsHeading('Add business type'),
             for (final value in options)
-              SettingsLink(
-                dashboardLabel(value['type']),
-                Icons.widgets_outlined,
-                subtitle: dashboardLabel(value['family']),
-                onTap: () => Navigator.pop(context, value['type']),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    businessTypeName(value['type']),
+                    icon: businessTypeIcon(value['type']),
+                    onTap: () => Navigator.pop(context, value['type']),
+                  ),
+                ],
               ),
           ],
         ),
@@ -842,7 +844,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
           context,
           title: saved ? 'Business type added' : 'Could not add this type',
           message: saved
-              ? 'The new type starts as Draft.'
+              ? 'Karryam reviews it before it goes live.'
               : c.feedback ?? c.error ?? 'Try again.',
           success: saved,
         );
@@ -878,7 +880,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
       row['trading_name']?.toString().isNotEmpty == true
           ? row['trading_name'].toString()
           : row['legal_name'].toString(),
-    SettingsKind.capabilities => dashboardLabel(row['capability_type']),
+    SettingsKind.capabilities => businessTypeName(row['capability_type']),
     SettingsKind.roles => row['name'].toString(),
     SettingsKind.staff =>
       row['id'] == widget.runtime.auth.session?.staffId
@@ -891,6 +893,21 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                 ),
     _ => row['display_name'].toString(),
   };
+  IconData? _icon(JsonObject row) => switch (widget.kind) {
+    SettingsKind.branches => Icons.storefront_outlined,
+    SettingsKind.brands => Icons.sell_outlined,
+    SettingsKind.capabilities => businessTypeIcon(row['capability_type']),
+    SettingsKind.staff => Icons.person_outline_rounded,
+    SettingsKind.roles => Icons.admin_panel_settings_outlined,
+    SettingsKind.profile => null,
+  };
+
+  bool _needsLabel(JsonObject row) {
+    if (widget.kind == SettingsKind.roles) return false;
+    final value = row['status'] ?? row['verification_state'];
+    return value != null && settingsState(value).$2 > 0;
+  }
+
   String? _detail(JsonObject row) => switch (widget.kind) {
     SettingsKind.staff => _staffContact(row),
     SettingsKind.branches => () {
@@ -923,6 +940,8 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                       : widget.kind == SettingsKind.brands
                       ? 'Add a brand'
                       : 'Add a branch',
+                  // Adding is occasional for most stores: a quiet button.
+                  secondary: widget.kind != SettingsKind.staff,
                   onPressed: c.allowed('POST', c.collection) ? _create : null,
                 ),
               ),
@@ -939,16 +958,11 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
             SettingsHeading(
               c.title,
               subtitle: switch (widget.kind) {
-                SettingsKind.branches =>
-                  'Each address you sell from. Tap one to set its hours and delivery area.',
-                SettingsKind.staff =>
-                  'People who can use this app for your business, and what each can do.',
-                SettingsKind.roles =>
-                  'Ready-made permission sets. Give one to a staff member instead of picking permissions one by one.',
-                SettingsKind.brands =>
-                  'Other names you trade under, each with its own menu and look.',
-                SettingsKind.capabilities =>
-                  'What your business sells. Each type unlocks its own catalogue.',
+                SettingsKind.branches => 'Where you sell from.',
+                SettingsKind.staff => 'Who can use this app for your business.',
+                SettingsKind.roles => 'What each kind of staff member can do.',
+                SettingsKind.brands => 'The names you trade under.',
+                SettingsKind.capabilities => 'What your business sells.',
                 SettingsKind.profile => null,
               },
             ),
@@ -983,14 +997,17 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                   for (final row in c.rows)
                     SettingsRow(
                       _name(row),
+                      icon: _icon(row),
                       subtitle: _detail(row),
                       trailing: widget.kind == SettingsKind.roles
                           ? (row['is_system'] == true ? 'Built-in' : 'Custom')
-                          : (row['status'] ?? row['verification_state']) == null
-                          ? null
-                          : dashboardLabel(
+                          : null,
+                      // Only a state that needs attention gets a label.
+                      trailingWidget: _needsLabel(row)
+                          ? SettingsStatus(
                               row['status'] ?? row['verification_state'],
-                            ),
+                            )
+                          : null,
                       onTap: c.loading ? null : () => _open(row),
                     ),
                 ],
@@ -1084,9 +1101,7 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
         await settingsFeedback(
           context,
           title: 'Details saved',
-          message: widget.kind == SettingsKind.profile
-              ? 'Review any updated verification requirements in Business setup.'
-              : 'Your brand details are updated.',
+          message: '',
           success: true,
         );
       }
@@ -1145,11 +1160,13 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
     if (!await confirmSettings(
           context,
           pause
-              ? 'Pause ${widget.kind == SettingsKind.profile ? 'business' : 'business type'}'
-              : 'Resume ${widget.kind == SettingsKind.profile ? 'business' : 'business type'}',
+              ? 'Pause ${widget.kind == SettingsKind.profile ? 'your business' : 'this type'}?'
+              : 'Resume ${widget.kind == SettingsKind.profile ? 'your business' : 'this type'}?',
           pause
-              ? 'This changes availability. Existing records remain available.'
-              : 'Resume this paused record?',
+              ? (widget.kind == SettingsKind.profile
+                    ? 'Customers will not see any of your branches until you resume. Orders in progress carry on.'
+                    : 'Customers will not see this part of your catalogue until you resume.')
+              : 'Customers will see it again straight away.',
           danger: pause,
         ) ||
         !mounted) {
@@ -1176,229 +1193,210 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
     final row = _record;
     final status = row?['status'];
     final store = widget.kind == SettingsKind.brands;
+    final canEdit = !_loading && _error == null && c.allowed('PATCH', c.detail);
+    final title = switch (widget.kind) {
+      SettingsKind.brands => 'Store profile',
+      SettingsKind.profile => 'Business details',
+      _ =>
+        row == null
+            ? 'Business type'
+            : businessTypeName(row['capability_type']),
+    };
+    final verified = row?['verification_state'] == 'VERIFIED';
     return Scaffold(
-      backgroundColor: store ? KarryamColors.canvas.forSurface(context) : null,
+      backgroundColor: st.canvas,
       appBar: settingsBar(context),
       body: AnimatedBuilder(
         animation: c,
         builder: (context, _) => RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              if (_loading) const PremiumSkeleton(rows: 2),
-              if (_error != null) SettingsNote(_error!),
+              SettingsHeading(title),
+              if (_loading && row == null) const PremiumSkeleton(rows: 3),
+              if (_error != null) ...[
+                SettingsNote(_error!),
+                SettingsAction('Try again', secondary: true, onPressed: _load),
+              ],
               if (row != null && store) ...[
-                _StoreHeader(runtime: widget.runtime, row: row),
+                _StoreHeader(
+                  runtime: widget.runtime,
+                  row: row,
+                  onPhotos: canEdit ? _media : null,
+                ),
                 const SizedBox(height: 18),
-                Text(
-                  row['display_name'].toString(),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.5,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        row['display_name'].toString(),
+                        style: st.t(22, w: FontWeight.w700),
+                      ),
+                    ),
+                    if (verified) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.verified_rounded, size: 20, color: st.teal),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
                   row['description']?.toString().trim().isNotEmpty == true
                       ? row['description'].toString()
-                      : 'Add a line about your food so customers know what to expect.',
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: settingsMuted(context),
-                  ),
+                      : 'Add a short line so customers know what you offer.',
+                  style: st.t(14, c: st.muted).copyWith(height: 1.45),
                 ),
-                if (row['verification_state'] == 'VERIFIED') ...[
-                  const SizedBox(height: 10),
-                  const SettingsStatus('VERIFIED'),
-                ],
-                const SizedBox(height: 22),
-                SettingsAction(
-                  'Change photos',
-                  secondary: true,
-                  onPressed:
-                      !_loading &&
-                          _error == null &&
-                          c.allowed('PATCH', c.detail)
-                      ? _media
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                SettingsAction(
-                  'Edit name & description',
-                  onPressed:
-                      !_loading &&
-                          _error == null &&
-                          c.allowed('PATCH', c.detail)
-                      ? _edit
-                      : null,
+                const SizedBox(height: 24),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      'Name & description',
+                      icon: Icons.edit_outlined,
+                      onTap: canEdit ? _edit : null,
+                    ),
+                    SettingsRow(
+                      'Logo & cover photo',
+                      icon: Icons.photo_library_outlined,
+                      onTap: canEdit ? _media : null,
+                    ),
+                  ],
                 ),
               ],
-              if (row != null && !store) ...[
+              if (row != null && widget.kind == SettingsKind.profile) ...[
+                if (status != null && settingsState(status).$2 > 0) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SettingsStatus(status),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 SettingsCard(
-                  color: (settingsAccent(
-                    widget.kind,
-                  ).withValues(alpha: .07)).forInk(context),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          if (widget.kind == SettingsKind.brands &&
-                              (row['media_refs'] as List? ?? []).isNotEmpty)
-                            SizedBox(
-                              width: 76,
-                              height: 76,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(22),
-                                child: MediaPreview(
-                                  runtime: widget.runtime,
-                                  targetType: 'BRAND',
-                                  targetRef: row['id'].toString(),
-                                  ref:
-                                      ((row['media_refs'] as List)
-                                                  .map(jsonObject)
-                                                  .where(
-                                                    (e) => e['kind'] == 'LOGO',
-                                                  )
-                                                  .firstOrNull ??
-                                              jsonObject(
-                                                (row['media_refs'] as List)
-                                                    .first,
-                                              ))['media_ref']
-                                          .toString(),
-                                ),
-                              ),
-                            )
-                          else
-                            SettingsEmblem(widget.kind, size: 76),
-                          const Spacer(),
-                          if (status != null ||
-                              row['verification_state'] != null)
-                            Flexible(
-                              child: SettingsStatus(
-                                status ?? row['verification_state'],
-                              ),
-                            ),
-                        ],
+                      SettingsFact(
+                        'Trading name',
+                        row['trading_name']?.toString().isNotEmpty == true
+                            ? row['trading_name']
+                            : row['legal_name'],
                       ),
-                      const SizedBox(height: 22),
-                      Text(
-                        widget.kind == SettingsKind.profile
-                            ? row['legal_name'].toString()
-                            : widget.kind == SettingsKind.brands
-                            ? row['display_name'].toString()
-                            : dashboardLabel(row['capability_type']),
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -1,
-                        ),
-                      ),
+                      Divider(height: 1, color: st.line),
+                      SettingsFact('Legal name', row['legal_name']),
+                      Divider(height: 1, color: st.line),
+                      SettingsFact('Support email', row['support_email']),
+                      Divider(height: 1, color: st.line),
+                      SettingsFact('Support phone', row['support_phone']),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: widget.kind == SettingsKind.profile
-                        ? [
-                            SettingsFact('Trading name', row['trading_name']),
-                            SettingsFact('Support email', row['support_email']),
-                            SettingsFact('Support phone', row['support_phone']),
-                            SettingsFact(
-                              'Currency',
-                              row['currency'] == 'NGN'
-                                  ? 'Nigerian Naira (₦)'
-                                  : row['currency'],
-                            ),
-                            SettingsFact(
-                              'Timezone',
-                              row['timezone'] == 'Africa/Lagos'
-                                  ? 'Lagos time (WAT)'
-                                  : row['timezone'],
-                            ),
-                          ]
-                        : widget.kind == SettingsKind.brands
-                        ? [
-                            SettingsFact('Description', row['description']),
-                            for (final media
-                                in (row['media_refs'] as List? ?? []).map(
-                                  jsonObject,
-                                ))
-                              SettingsFact(
-                                dashboardLabel(media['kind']),
-                                media['media_ref'],
-                              ),
-                          ]
-                        : [
-                            SettingsFact('Status', dashboardLabel(status)),
-                            if (row['status_reason']?.toString().isNotEmpty ==
-                                true)
-                              SettingsFact('Reason', row['status_reason']),
-                          ],
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    'Prices are in naira (₦) and times are Lagos time.',
+                    style: st.t(13, c: st.muted),
                   ),
                 ),
-                const SizedBox(height: 24),
-                if (widget.kind == SettingsKind.brands) ...[
-                  SettingsAction(
-                    'Manage brand images',
-                    secondary: true,
-                    onPressed:
-                        !_loading &&
-                            _error == null &&
-                            c.allowed('PATCH', c.detail)
-                        ? _media
-                        : null,
+                const SizedBox(height: 22),
+                SettingsAction(
+                  'Edit details',
+                  onPressed: canEdit ? _edit : null,
+                ),
+                if ({'ACTIVE', 'PAUSED'}.contains(status)) ...[
+                  const SizedBox(height: 28),
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
+                        status == 'ACTIVE'
+                            ? 'Pause business'
+                            : 'Resume business',
+                        icon: status == 'ACTIVE'
+                            ? Icons.pause_circle_outline_rounded
+                            : Icons.play_circle_outline_rounded,
+                        subtitle: status == 'ACTIVE'
+                            ? 'Hides every branch from customers until you resume.'
+                            : 'Show your branches to customers again.',
+                        danger: status == 'ACTIVE',
+                        onTap:
+                            !_loading &&
+                                _error == null &&
+                                !c.busy &&
+                                c.allowed(
+                                  'POST',
+                                  '${c.detail}/${status == 'ACTIVE' ? 'pause' : 'resume'}',
+                                )
+                            ? _status
+                            : null,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
                 ],
-                if (widget.kind != SettingsKind.capabilities)
-                  SettingsAction(
-                    'Edit details',
-                    onPressed:
-                        !_loading &&
-                            _error == null &&
-                            c.allowed('PATCH', c.detail)
-                        ? _edit
-                        : null,
-                  ),
-                const SizedBox(height: 12),
-                if ({'ACTIVE', 'PAUSED'}.contains(status))
-                  SettingsAction(
-                    status == 'ACTIVE' ? 'Pause' : 'Resume',
-                    secondary: status == 'PAUSED',
-                    danger: status == 'ACTIVE',
-                    icon: status == 'ACTIVE'
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    busy: c.busy,
-                    onPressed:
-                        !_loading &&
-                            _error == null &&
-                            c.allowed(
-                              'POST',
-                              '${c.detail}/${status == 'ACTIVE' ? 'pause' : 'resume'}',
-                            )
-                        ? _status
-                        : null,
-                  ),
-                if (widget.kind == SettingsKind.capabilities &&
-                    status == 'DRAFT')
+              ],
+              if (row != null && widget.kind == SettingsKind.capabilities) ...[
+                Row(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: st.tint,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Icon(
+                        businessTypeIcon(row['capability_type']),
+                        color: st.teal,
+                        size: 26,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: status == null
+                          ? const SizedBox.shrink()
+                          : Align(
+                              alignment: Alignment.centerLeft,
+                              child: SettingsStatus(status),
+                            ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                if (status == 'DRAFT')
                   const SettingsNote(
-                    'This business type is Draft. Public settings cannot activate it.',
+                    'Not live yet. Karryam turns this on after reviewing your business.',
                     warning: true,
                   ),
+                if (row['status_reason']?.toString().isNotEmpty == true)
+                  SettingsNote(row['status_reason'].toString(), warning: true),
+                if ({'ACTIVE', 'PAUSED'}.contains(status))
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
+                        status == 'ACTIVE'
+                            ? 'Pause this type'
+                            : 'Resume this type',
+                        icon: status == 'ACTIVE'
+                            ? Icons.pause_circle_outline_rounded
+                            : Icons.play_circle_outline_rounded,
+                        danger: status == 'ACTIVE',
+                        onTap:
+                            !_loading &&
+                                _error == null &&
+                                !c.busy &&
+                                c.allowed(
+                                  'POST',
+                                  '${c.detail}/${status == 'ACTIVE' ? 'pause' : 'resume'}',
+                                )
+                            ? _status
+                            : null,
+                      ),
+                    ],
+                  ),
               ],
-              if (_error != null)
-                SettingsAction('Refresh', secondary: true, onPressed: _load),
             ],
           ),
         ),
@@ -1410,9 +1408,10 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
 /// The store's cover photo with its logo over the corner, as customers see
 /// it. Empty slots say what to add.
 class _StoreHeader extends StatelessWidget {
-  const _StoreHeader({required this.runtime, required this.row});
+  const _StoreHeader({required this.runtime, required this.row, this.onPhotos});
   final VendorRuntime runtime;
   final JsonObject row;
+  final VoidCallback? onPhotos;
 
   String? _ref(String kind) =>
       (row['media_refs'] as List? ?? [])
@@ -1448,7 +1447,7 @@ class _StoreHeader extends StatelessWidget {
               child: cover == null
                   ? _empty(
                       context,
-                      'No cover photo yet.\nIt is the picture customers see first.',
+                      'Add a cover photo\nIt is the first thing customers see',
                     )
                   : MediaPreview(
                       runtime: runtime,
@@ -1458,6 +1457,52 @@ class _StoreHeader extends StatelessWidget {
                     ),
             ),
           ),
+          if (onPhotos != null)
+            Positioned.fill(
+              bottom: 36,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: onPhotos,
+                ),
+              ),
+            ),
+          if (onPhotos != null)
+            Positioned(
+              right: 12,
+              bottom: 48,
+              child: Material(
+                color: Colors.black.withValues(alpha: .55),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onPhotos,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.photo_camera_outlined,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Edit photos',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Positioned(
             left: 16,
             bottom: 0,

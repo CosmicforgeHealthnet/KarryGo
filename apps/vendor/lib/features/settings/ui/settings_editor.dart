@@ -273,77 +273,6 @@ class _SettingsEditorState extends State<SettingsEditor> {
           : null,
     ),
   );
-  Future<void> _mediaReference() async {
-    final field = TextEditingController();
-    var kind = 'LOGO';
-    final form = GlobalKey<FormState>();
-    final result = await settingsSheet<JsonObject>(
-      context,
-      StatefulBuilder(
-        builder: (context, setSheet) => Form(
-          key: form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SettingsHeading(
-                'Image reference',
-                subtitle: 'Use an existing media-service reference.',
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: kind,
-                decoration: const InputDecoration(labelText: 'Image type'),
-                items: [
-                  for (final v in ['LOGO', 'COVER', 'GALLERY'])
-                    DropdownMenuItem(value: v, child: Text(v)),
-                ],
-                onChanged: (v) => setSheet(() => kind = v!),
-              ),
-              const SizedBox(height: 18),
-              TextFormField(
-                controller: field,
-                decoration: const InputDecoration(labelText: 'Media reference'),
-                validator: (v) =>
-                    v == null ||
-                        !RegExp(
-                          r'^[A-Za-z0-9][A-Za-z0-9._:/-]{1,255}$',
-                        ).hasMatch(v.trim()) ||
-                        (v.startsWith('http://') || v.startsWith('https://'))
-                    ? 'Enter an opaque media reference, not a URL.'
-                    : null,
-              ),
-              const SizedBox(height: 22),
-              SettingsAction(
-                'Add reference',
-                icon: Icons.add_rounded,
-                onPressed: () {
-                  if (form.currentState!.validate()) {
-                    Navigator.pop(context, {
-                      'kind': kind,
-                      'media_ref': field.text.trim(),
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    field.dispose();
-    if (mounted && result != null) {
-      setState(() {
-        if (!_media.any(
-          (m) =>
-              m['kind'] == result['kind'] &&
-              m['media_ref'] == result['media_ref'],
-        )) {
-          _media.add(result);
-        }
-        _dirty = true;
-      });
-    }
-  }
-
   Future<void> _save() async {
     if (_saving || !widget.canSave() || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
@@ -492,12 +421,11 @@ class _SettingsEditorState extends State<SettingsEditor> {
                     ],
                   ),
                 ),
-                const Text(
-                  'Prices are in Nigerian Naira (₦) and times use Lagos time (WAT).',
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Profile changes may require updated business verification.',
+                Text(
+                  'Changing your legal name may need a fresh verification check.',
+                  style: SettingsStyle(
+                    context,
+                  ).t(13, c: SettingsStyle(context).muted),
                 ),
               ],
               if (kind == SettingsKind.brands) ...[
@@ -508,35 +436,6 @@ class _SettingsEditorState extends State<SettingsEditor> {
                   maxLength: 160,
                 ),
                 _field('description', 'Description', maxLength: 2000, lines: 3),
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('Image references'),
-                  children: [
-                    for (final media in _media)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(media['kind'].toString()),
-                        subtitle: Text(media['media_ref'].toString()),
-                        trailing: IconButton(
-                          tooltip: 'Remove reference',
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: _saving
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _media.remove(media);
-                                    _dirty = true;
-                                  });
-                                },
-                        ),
-                      ),
-                    TextButton.icon(
-                      onPressed: _saving ? null : _mediaReference,
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add existing reference'),
-                    ),
-                  ],
-                ),
               ],
               if (kind == SettingsKind.branches) ...[
                 _field(
