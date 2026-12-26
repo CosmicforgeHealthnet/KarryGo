@@ -122,8 +122,8 @@ func TestHTTP_EveryFoodRouteRequiresAuthentication(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 39 {
-		t.Fatalf("checked %d Section 9A routes, want 39", checked)
+	if checked != 40 {
+		t.Fatalf("checked %d Section 9A routes, want 40", checked)
 	}
 }
 

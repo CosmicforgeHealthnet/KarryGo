@@ -38,6 +38,7 @@ var routes = []struct{ method, path string }{
 	{"GET", "/food/items/{itemId}"},
 	{"PATCH", "/food/items/{itemId}"},
 	{"POST", "/food/items/{itemId}/archive"},
+	{"POST", "/food/items/{itemId}/restore"},
 	{"GET", "/food/items/{itemId}/media"},
 	{"PUT", "/food/items/{itemId}/media"},
 	{"POST", "/food/items/{itemId}/variants"},
@@ -61,7 +62,7 @@ var routes = []struct{ method, path string }{
 	{"POST", "/food/modifier-groups/{groupId}/modifiers/{modifierId}/archive"},
 }
 
-const routeCount = 39
+const routeCount = 40
 
 var permissions = []string{
 	"vendor.food.catalogue.read",

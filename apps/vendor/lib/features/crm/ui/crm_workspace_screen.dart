@@ -1181,57 +1181,117 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
     }
     if (area == CrmArea.customers) {
       final p = profile!;
-      return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                crmRecordTitle(area, p),
-                style: Theme.of(context).textTheme.headlineSmall,
+      final st = SettingsStyle(context);
+      final name = crmRecordTitle(area, p);
+      final loyalty = jsonObject(row['loyalty'] ?? {});
+      final points = loyalty['available_points'];
+      List<String> names(Object? list) => [
+        for (final t in (list as List? ?? const []).map(jsonObject))
+          '${t['name'] ?? t['display_name'] ?? t['label'] ?? ''}',
+      ].where((n) => n.isNotEmpty).toList();
+      final labels = names(row['tags']), groups = names(row['segments']);
+      final canArchive =
+          c.writable &&
+          p['privacy_state'] == 'ACTIVE' &&
+          p['merge_state'] != 'MERGED_SOURCE';
+      Widget tags(List<String> items) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final t in items)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: st.tint,
+                borderRadius: BorderRadius.circular(10),
               ),
-              const SizedBox(height: 14),
+              child: Text(
+                t,
+                style: st.t(13, w: FontWeight.w500, c: st.teal),
+              ),
+            ),
+        ],
+      );
+      return [
+        Row(
+          children: [
+            StaffAvatar(name, size: 60),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: st.t(24, w: FontWeight.w700)),
+                  if (points is num) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '$points ${loyalty['points_name_plural'] ?? 'points'}',
+                      style: st.t(14, c: st.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (p['status'] != null && settingsState(p['status']).$2 > 0)
               SettingsStatus(p['status']),
-              ...facts(p),
-            ],
-          ),
+          ],
         ),
-        if (row['commercial'] is Map) card(jsonObject(row['commercial'])),
-        for (final section in [
-          'tags',
-          'segments',
-          'modules',
-          'loyalty_tier',
-          'customer_value',
-          'relationship_signals',
-        ])
-          if (row[section] != null) card({section: row[section]}),
-        for (final next in [
-          CrmArea.interactions,
-          CrmArea.tasks,
-          CrmArea.loyalty,
-          CrmArea.consent,
-          CrmArea.privacy,
-          CrmArea.intelligence,
-        ])
-          SettingsLink(
-            next.title,
-            next.icon,
-            onTap: () => open(next, profileId: widget.id),
+        const SizedBox(height: 22),
+        if (p['privacy_state'] != null && p['privacy_state'] != 'ACTIVE')
+          const SettingsNote(
+            'This customer asked for privacy. Some details are hidden.',
+            warning: true,
           ),
-        SettingsAction(
-          p['status'] == 'ARCHIVED'
-              ? 'Restore relationship'
-              : 'Archive relationship',
-          danger: p['status'] != 'ARCHIVED',
-          onPressed:
-              c.writable &&
-                  p['privacy_state'] == 'ACTIVE' &&
-                  p['merge_state'] != 'MERGED_SOURCE'
-              ? () => transition(
-                  p['status'] == 'ARCHIVED' ? 'restore' : 'archive',
-                )
-              : null,
+        if (labels.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Text('Labels', style: st.t(17, w: FontWeight.w700)),
+          ),
+          tags(labels),
+          const SizedBox(height: 22),
+        ],
+        if (groups.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Text('Groups', style: st.t(17, w: FontWeight.w700)),
+          ),
+          tags(groups),
+          const SizedBox(height: 22),
+        ],
+        SettingsGroup(
+          children: [
+            for (final next in [
+              CrmArea.interactions,
+              CrmArea.tasks,
+              CrmArea.loyalty,
+              CrmArea.consent,
+              CrmArea.privacy,
+              CrmArea.intelligence,
+            ])
+              SettingsRow(
+                next.title,
+                icon: next.icon,
+                onTap: () => open(next, profileId: widget.id),
+              ),
+          ],
+        ),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              p['status'] == 'ARCHIVED'
+                  ? 'Restore customer'
+                  : 'Archive customer',
+              subtitle: p['status'] == 'ARCHIVED'
+                  ? 'Show them in your lists again'
+                  : 'Hide them from your lists; their orders stay',
+              danger: p['status'] != 'ARCHIVED',
+              onTap: canArchive
+                  ? () => transition(
+                      p['status'] == 'ARCHIVED' ? 'restore' : 'archive',
+                    )
+                  : null,
+            ),
+          ],
         ),
       ];
     }
