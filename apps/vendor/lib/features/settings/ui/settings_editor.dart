@@ -370,29 +370,15 @@ class _SettingsEditorState extends State<SettingsEditor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  SettingsEmblem(kind, size: 72),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      kind == SettingsKind.profile
-                          ? 'Business details'
-                          : kind == SettingsKind.brands
-                          ? 'Brand identity'
-                          : kind == SettingsKind.branches
-                          ? 'Branch details'
-                          : 'Staff access',
-                      style: const TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.8,
-                      ),
-                    ),
-                  ),
-                ],
+              SettingsHeading(
+                kind == SettingsKind.profile
+                    ? 'Business details'
+                    : kind == SettingsKind.brands
+                    ? 'Brand'
+                    : kind == SettingsKind.branches
+                    ? 'Branch details'
+                    : 'Add a staff member',
               ),
-              const SizedBox(height: 26),
               if (_error != null) ...[
                 SettingsNote(_error!),
                 if (widget.onReload != null)
@@ -511,17 +497,19 @@ class _SettingsEditorState extends State<SettingsEditor> {
                 const SizedBox(height: 22),
                 _field(
                   _email ? 'email' : 'phone',
-                  _email ? 'Email address' : 'Phone number',
+                  _email
+                      ? 'Email they sign in with'
+                      : 'Phone they sign in with',
                   required: true,
                 ),
                 _select('Role', _role, widget.roles, 'name', (v) => _role = v),
                 _select(
-                  'Access scope',
+                  'Where they work',
                   _branch,
                   widget.branches,
                   'display_name',
                   (v) => _branch = v,
-                  empty: 'Business-wide',
+                  empty: 'All branches',
                 ),
                 const Text(
                   'Staff can sign in with this contact once access is added.',

@@ -288,7 +288,7 @@ class SettingsStyle {
       'IN_REVIEW' => ('In review', 1),
       'PAUSED' => ('Paused', 1),
       'HELD' || 'ACKNOWLEDGED' => ('On hold', 1),
-      'SUSPENDED' || 'BLOCKED' => ('Suspended', 2),
+      'SUSPENDED' || 'BLOCKED' => ('Paused', 2),
       'REJECTED' => ('Needs changes', 2),
       'EXPIRED' => ('Expired', 2),
       'CLOSED' || 'BLACKOUT' => ('Closed', 2),
@@ -399,6 +399,7 @@ class SettingsRow extends StatelessWidget {
     this.icon,
     this.trailingWidget,
     this.oneLine = false,
+    this.leading,
   });
   final String title;
   final String? subtitle, trailing;
@@ -413,6 +414,9 @@ class SettingsRow extends StatelessWidget {
 
   /// Keeps the subtitle to one line (lists).
   final bool oneLine;
+
+  /// Shown before the title in place of an icon badge.
+  final Widget? leading;
   @override
   Widget build(BuildContext context) {
     final s = SettingsStyle(context);
@@ -424,7 +428,10 @@ class SettingsRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
           child: Row(
             children: [
-              if (icon != null) ...[
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 14),
+              ] else if (icon != null) ...[
                 Container(
                   width: 38,
                   height: 38,
@@ -500,7 +507,9 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = SettingsStyle(context);
-    final icons = children.any((c) => c is SettingsRow && c.icon != null);
+    final icons = children.any(
+      (c) => c is SettingsRow && (c.icon != null || c.leading != null),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(

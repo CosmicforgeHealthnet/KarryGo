@@ -808,7 +808,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
           message:
               c.feedback ??
               (widget.kind == SettingsKind.staff
-                  ? 'They can sign in with the contact you entered.'
+                  ? 'They sign in to the Karryam vendor app with the phone or email you added.'
                   : widget.kind == SettingsKind.branches
                   ? 'Finish its setup to start taking orders.'
                   : 'Your brand details are saved.'),
@@ -923,11 +923,11 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
     _ => row['display_name'].toString(),
   };
   IconData? _icon(JsonObject row) => switch (widget.kind) {
-    SettingsKind.branches => Icons.storefront_outlined,
-    SettingsKind.brands => Icons.sell_outlined,
+    SettingsKind.branches => null,
+    SettingsKind.brands => null,
     SettingsKind.capabilities => businessTypeIcon(row['capability_type']),
-    SettingsKind.staff => Icons.person_outline_rounded,
-    SettingsKind.roles => Icons.admin_panel_settings_outlined,
+    SettingsKind.staff => null,
+    SettingsKind.roles => null,
     SettingsKind.profile => null,
   };
 
@@ -956,30 +956,6 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: settingsBar(context),
-    bottomNavigationBar: widget.kind != SettingsKind.staff
-        ? null
-        : AnimatedBuilder(
-            animation: c,
-            builder: (context, _) => SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-                child: SettingsAction(
-                  widget.kind == SettingsKind.staff
-                      ? 'Add a staff member'
-                      : widget.kind == SettingsKind.capabilities
-                      ? 'Add business type'
-                      : widget.kind == SettingsKind.roles
-                      ? 'Create a role'
-                      : widget.kind == SettingsKind.brands
-                      ? 'Add a brand'
-                      : 'Add a branch',
-                  // Adding is occasional for most stores: a quiet button.
-                  secondary: widget.kind != SettingsKind.staff,
-                  onPressed: c.allowed('POST', c.collection) ? _create : null,
-                ),
-              ),
-            ),
-          ),
     body: AnimatedBuilder(
       animation: c,
       builder: (context, _) => RefreshIndicator(
@@ -1031,6 +1007,11 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                     SettingsRow(
                       _name(row),
                       icon: _icon(row),
+                      leading: widget.kind == SettingsKind.staff
+                          ? StaffAvatar(
+                              _name(row) == 'You' ? 'You' : _name(row),
+                            )
+                          : null,
                       subtitle: _detail(row),
                       oneLine: true,
                       trailing: widget.kind == SettingsKind.roles
@@ -1047,7 +1028,6 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                 ],
               ),
             if (widget.kind != SettingsKind.profile &&
-                widget.kind != SettingsKind.staff &&
                 c.allowed('POST', c.collection))
               SettingsGroup(
                 children: [
@@ -1056,6 +1036,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                       SettingsKind.branches => 'Add a branch',
                       SettingsKind.brands => 'Add a brand',
                       SettingsKind.capabilities => 'Add a business type',
+                      SettingsKind.staff => 'Add a staff member',
                       _ => 'Create a role',
                     },
                     icon: Icons.add_rounded,
@@ -1398,9 +1379,6 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                         status == 'ACTIVE'
                             ? 'Pause business'
                             : 'Resume business',
-                        icon: status == 'ACTIVE'
-                            ? Icons.pause_circle_outline_rounded
-                            : Icons.play_circle_outline_rounded,
                         subtitle: status == 'ACTIVE'
                             ? 'Hides every branch from customers until you resume.'
                             : 'Show your branches to customers again.',
@@ -1421,33 +1399,13 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                 ],
               ],
               if (row != null && widget.kind == SettingsKind.capabilities) ...[
-                Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: st.tint,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(
-                        businessTypeIcon(row['capability_type']),
-                        color: st.teal,
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: status == null
-                          ? const SizedBox.shrink()
-                          : Align(
-                              alignment: Alignment.centerLeft,
-                              child: SettingsStatus(status),
-                            ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
+                if (status != null && settingsState(status).$2 > 0) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SettingsStatus(status),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 if (status == 'DRAFT')
                   const SettingsNote(
                     'Not live yet. Karryam turns this on after reviewing your business.',
@@ -1462,9 +1420,6 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                         status == 'ACTIVE'
                             ? 'Pause this type'
                             : 'Resume this type',
-                        icon: status == 'ACTIVE'
-                            ? Icons.pause_circle_outline_rounded
-                            : Icons.play_circle_outline_rounded,
                         danger: status == 'ACTIVE',
                         onTap:
                             !_loading &&

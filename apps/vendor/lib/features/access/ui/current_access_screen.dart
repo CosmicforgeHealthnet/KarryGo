@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/settings_design.dart';
+import '../../settings/ui/role_settings_screen.dart';
 
 class CurrentAccessScreen extends StatefulWidget {
   const CurrentAccessScreen({super.key, required this.runtime});
@@ -21,6 +21,7 @@ class _CurrentAccessScreenState extends State<CurrentAccessScreen> {
   void initState() {
     super.initState();
     load();
+    _names();
   }
 
   Future<void> load() async {
@@ -48,166 +49,114 @@ class _CurrentAccessScreenState extends State<CurrentAccessScreen> {
     }
   }
 
+  /// Permission meanings and branch names, read alongside the grants.
+  List<JsonObject> _catalogue = [];
+  Map<String, String> _branches = {};
+
+  Future<void> _names() async {
+    final c = SettingsController(widget.runtime.backend, SettingsKind.roles);
+    try {
+      final catalogue = SettingsController.objects(
+        (await c.read('/api/v1/vendor/permissions')).data,
+        'permissions',
+      );
+      Map<String, String> branches = {};
+      try {
+        final rows = await c.all(
+          '${SettingsController.business}/branches',
+          c.scope,
+        );
+        branches = {
+          for (final b in rows) '${b['id']}': '${b['display_name'] ?? ''}',
+        };
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _catalogue = catalogue;
+          _branches = branches;
+        });
+      }
+    } catch (_) {
+      // Grants still show, using their own wording.
+    } finally {
+      c.dispose();
+    }
+  }
+
+  JsonObject _meaning(JsonObject grant) =>
+      _catalogue
+          .where((p) => p['code'] == grant['permission_code'])
+          .firstOrNull ??
+      {'code': grant['permission_code'], 'description': grant['description']};
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final st = SettingsStyle(context);
+    // Group by where it applies: all branches first, then each branch.
+    final byPlace = <String, List<JsonObject>>{};
+    for (final g in grants) {
+      final place = g['branch_id'] == null
+          ? 'All branches'
+          : _branches['${g['branch_id']}'] ?? 'One branch';
+      byPlace.putIfAbsent(place, () => []).add(g);
+    }
+    final places = byPlace.keys.toList()
+      ..sort(
+        (a, b) => a == 'All branches'
+            ? -1
+            : b == 'All branches'
+            ? 1
+            : a.compareTo(b),
+      );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My access'),
-        actions: [
-          IconButton(
-            onPressed: loading ? null : load,
-            tooltip: 'Refresh access',
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      backgroundColor: st.canvas,
+      appBar: settingsBar(context),
       body: RefreshIndicator(
-        onRefresh: load,
+        onRefresh: () async {
+          await load();
+          await _names();
+        },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
           children: [
+            const SettingsHeading(
+              'My access',
+              subtitle: 'What you can do in this business.',
+            ),
             if (loading)
-              const PremiumSkeleton(detail: true)
+              const PremiumSkeleton(rows: 3)
             else if (error != null) ...[
-              Icon(
-                Icons.cloud_off_rounded,
-                size: 48,
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(height: 16),
-              Text(error!, textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              SettingsAction('Try again', onPressed: load),
-            ] else ...[
+              SettingsNote(error!),
+              SettingsAction('Try again', secondary: true, onPressed: load),
+            ] else if (grants.isEmpty)
               SettingsCard(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.verified_user_outlined,
-                      size: 42,
-                      color: KarryamColors.tealInk.forInk(context),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Your permissions',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Current role assignments and their branch scope.',
-                            style: TextStyle(color: colors.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
+                    Text('No access yet', style: st.t(16, w: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Ask the owner of this business to give you a role.',
+                      style: st.t(14, c: st.muted),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Individual actions may also require verification or access to the specific record.',
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-              const SizedBox(height: 24),
-              if (grants.isEmpty)
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.lock_person_outlined,
-                        size: 48,
-                        color: colors.onSurfaceVariant,
+              )
+            else
+              for (final place in places)
+                SettingsGroup(
+                  title: place,
+                  children: [
+                    for (final g in byPlace[place]!)
+                      SettingsRow(
+                        permissionLabel(_meaning(g)),
+                        trailingWidget: g['is_high_risk'] == true
+                            ? const SensitiveTag()
+                            : null,
                       ),
-                      const SizedBox(height: 14),
-                      const Text('No permissions assigned'),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Ask your business administrator to review your access.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-              for (final grant in grants)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              grant['branch_id'] == null
-                                  ? Icons.business_outlined
-                                  : Icons.storefront_outlined,
-                              color: KarryamColors.tealInk.forInk(context),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                grant['description']?.toString().isNotEmpty ==
-                                        true
-                                    ? '${grant['description']}'
-                                    : '${grant['permission_code']}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (grant['is_high_risk'] == true)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: Tooltip(
-                                  message: 'High-risk permission',
-                                  child: Icon(
-                                    Icons.shield_outlined,
-                                    color: const Color(
-                                      0xFF986013,
-                                    ).forInk(context),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          grant['branch_id'] == null
-                              ? 'Business-wide'
-                              : 'Branch-scoped',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (grant['branch_id'] != null)
-                          SelectableText(
-                            '${grant['branch_id']}',
-                            style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontSize: 12,
-                            ),
-                          ),
-                        const SizedBox(height: 6),
-                        SelectableText(
-                          '${grant['permission_code']}',
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
           ],
         ),
       ),

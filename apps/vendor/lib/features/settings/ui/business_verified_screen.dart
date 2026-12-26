@@ -16,8 +16,7 @@ class BusinessVerifiedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = SettingsStyle(context);
-    Widget check(String label) =>
-        SettingsRow(label, icon: Icons.check_rounded, trailing: 'Approved');
+    Widget check(String label) => SettingsRow(label, trailing: 'Approved');
     return Scaffold(
       backgroundColor: st.canvas,
       appBar: settingsBar(context),
