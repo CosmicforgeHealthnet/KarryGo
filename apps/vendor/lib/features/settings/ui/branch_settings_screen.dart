@@ -517,15 +517,6 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: open.$2 && accepting ? st.teal : st.muted,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 7),
                           Text(
                             open.$2 && !accepting
                                 ? 'Open · not taking orders'

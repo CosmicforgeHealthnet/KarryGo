@@ -142,20 +142,9 @@ class SettingsStatus extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: s.t(12, w: FontWeight.w600, c: color),
-          ),
-        ],
+      child: Text(
+        label,
+        style: s.t(12, w: FontWeight.w600, c: color),
       ),
     );
   }
@@ -229,27 +218,24 @@ class SettingsFact extends StatelessWidget {
     final s = SettingsStyle(context);
     final empty = value?.toString().isNotEmpty != true;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(label, style: s.t(14, c: s.muted)),
-          ),
-          const SizedBox(width: 16),
-          Flexible(
-            flex: 2,
-            child: SelectableText(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: s.t(13, c: s.muted)),
+            const SizedBox(height: 4),
+            SelectableText(
               empty ? 'Not added' : value.toString(),
-              textAlign: TextAlign.end,
               style: s.t(
-                14,
+                15,
                 w: empty ? FontWeight.w400 : FontWeight.w600,
                 c: empty ? s.muted : s.ink,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -277,7 +263,7 @@ class SettingsStyle {
   BoxDecoration box() => BoxDecoration(
     color: card,
     borderRadius: BorderRadius.circular(22),
-    border: dark ? Border.all(color: line) : null,
+    border: dark ? Border.all(color: line.withValues(alpha: .45)) : null,
     boxShadow: dark
         ? null
         : const [
@@ -411,6 +397,7 @@ class SettingsRow extends StatelessWidget {
     this.danger = false,
     this.icon,
     this.trailingWidget,
+    this.oneLine = false,
   });
   final String title;
   final String? subtitle, trailing;
@@ -422,24 +409,27 @@ class SettingsRow extends StatelessWidget {
 
   /// A switch or tag in place of the trailing text.
   final Widget? trailingWidget;
+
+  /// Keeps the subtitle to one line (lists).
+  final bool oneLine;
   @override
   Widget build(BuildContext context) {
     final s = SettingsStyle(context);
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
+        constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
           child: Row(
             children: [
               if (icon != null) ...[
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: danger ? s.redTint : s.tint,
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, size: 19, color: danger ? s.red : s.teal),
                 ),
@@ -459,17 +449,22 @@ class SettingsRow extends StatelessWidget {
                       ),
                     ),
                     if (subtitle?.isNotEmpty == true) ...[
-                      const SizedBox(height: 2),
-                      Text(subtitle!, style: s.t(13, c: s.muted)),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        maxLines: oneLine ? 1 : null,
+                        overflow: oneLine ? TextOverflow.ellipsis : null,
+                        style: s.t(13, c: s.muted),
+                      ),
                     ],
                   ],
                 ),
               ),
               if (trailingWidget != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 trailingWidget!,
               ] else if (trailing != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Text(
                     trailing!,

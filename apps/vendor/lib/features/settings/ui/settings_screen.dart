@@ -903,7 +903,10 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   };
 
   bool _needsLabel(JsonObject row) {
-    if (widget.kind == SettingsKind.roles) return false;
+    if (widget.kind == SettingsKind.roles ||
+        widget.kind == SettingsKind.brands) {
+      return false;
+    }
     final value = row['status'] ?? row['verification_state'];
     return value != null && settingsState(value).$2 > 0;
   }
@@ -912,10 +915,11 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
     SettingsKind.staff => _staffContact(row),
     SettingsKind.branches => () {
       final a = jsonObject(row['address'] ?? {});
-      return [
-        a['line1'],
-        a['city'],
-      ].map((v) => v?.toString() ?? '').where((v) => v.isNotEmpty).join(', ');
+      final seen = <String>{};
+      return [a['line1'], a['city']]
+          .map((v) => v?.toString().trim() ?? '')
+          .where((v) => v.isNotEmpty && seen.add(v.toLowerCase()))
+          .join(', ');
     }(),
     SettingsKind.brands => row['description']?.toString(),
     _ => null,
@@ -923,7 +927,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: settingsBar(context),
-    bottomNavigationBar: widget.kind == SettingsKind.profile
+    bottomNavigationBar: widget.kind != SettingsKind.staff
         ? null
         : AnimatedBuilder(
             animation: c,
@@ -999,6 +1003,7 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                       _name(row),
                       icon: _icon(row),
                       subtitle: _detail(row),
+                      oneLine: true,
                       trailing: widget.kind == SettingsKind.roles
                           ? (row['is_system'] == true ? 'Built-in' : 'Custom')
                           : null,
@@ -1010,6 +1015,23 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                           : null,
                       onTap: c.loading ? null : () => _open(row),
                     ),
+                ],
+              ),
+            if (widget.kind != SettingsKind.profile &&
+                widget.kind != SettingsKind.staff &&
+                c.allowed('POST', c.collection))
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    switch (widget.kind) {
+                      SettingsKind.branches => 'Add a branch',
+                      SettingsKind.brands => 'Add a brand',
+                      SettingsKind.capabilities => 'Add a business type',
+                      _ => 'Create a role',
+                    },
+                    icon: Icons.add_rounded,
+                    onTap: c.loading ? null : _create,
+                  ),
                 ],
               ),
             if (c.hasMore)
@@ -1317,14 +1339,6 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                       Divider(height: 1, color: st.line),
                       SettingsFact('Support phone', row['support_phone']),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    'Prices are in naira (₦) and times are Lagos time.',
-                    style: st.t(13, c: st.muted),
                   ),
                 ),
                 const SizedBox(height: 22),
