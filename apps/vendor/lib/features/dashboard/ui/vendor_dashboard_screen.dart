@@ -2312,7 +2312,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       onBranches: _branches,
       onSettings: widget.onSettings,
       onSignOut: _signOut,
-      onChanged: c.load,
+      // Store profile can change the logo: load it again with the rest.
+      onChanged: () async {
+        await c.load();
+        await _loadBrand();
+      },
       branchName: c.branch?['display_name']?.toString(),
       food: c.food,
       logo: _logo,
