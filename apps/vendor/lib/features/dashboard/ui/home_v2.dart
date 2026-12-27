@@ -3187,6 +3187,47 @@ class V2Bell extends StatelessWidget {
   );
 }
 
+/// The customer app's header chat bubble: an oval with a small tail at the
+/// bottom left, in the same 2 px line as the bell.
+class V2Chat extends StatelessWidget {
+  const V2Chat({super.key, this.size = 24});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _ChatPainter(_Look(context).ink)),
+  );
+}
+
+class _ChatPainter extends CustomPainter {
+  const _ChatPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    final oval = Rect.fromCenter(
+      center: const Offset(12.6, 11),
+      width: 18.4,
+      height: 14.6,
+    );
+    canvas.drawPath(
+      Path()
+        ..arcTo(oval, 2.62, 5.67, true)
+        ..lineTo(4.4, 20.4)
+        ..close(),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChatPainter old) => old.color != color;
+}
+
 class _BellPainter extends CustomPainter {
   const _BellPainter(this.color);
   final Color color;

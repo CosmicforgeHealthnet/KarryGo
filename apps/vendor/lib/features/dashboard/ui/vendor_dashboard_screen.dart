@@ -1012,11 +1012,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                             ),
                             backgroundColor: const Color(0xFFE5484D),
                             textColor: Colors.white,
-                            child: Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 20,
-                              color: scheme.onSurface,
-                            ),
+                            child: const V2Chat(size: 21),
                           ),
                         ),
                       ),
