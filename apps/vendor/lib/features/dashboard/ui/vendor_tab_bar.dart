@@ -133,7 +133,7 @@ class _TabSymbol extends StatelessWidget {
         '<rect x="3" y="3" width="18" height="18" rx="4" fill="$fill" stroke="$ink"/><path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="$line"/>',
       2 when food =>
         // A serving cloche on its tray.
-        '<path d="M4 17a8 8 0 0 1 16 0Z" fill="$fill" stroke="$ink"/><path d="M12 9V7.5m-1.5 0h3M2.5 20h19" fill="none" stroke="$ink"/><path d="M8 14.5q1.2-2.2 3.5-2.7" fill="none" stroke="$line"/>',
+        '<path d="M2.5 18a9.5 9.5 0 0 1 19 0Z" fill="$fill" stroke="$ink"/><path d="M12 8.5V5m-2 0h4M1.5 21h21" fill="none" stroke="$ink"/><path d="M6.8 15q1.4-3 4.7-3.8" fill="none" stroke="$line"/>',
       2 =>
         // A shopping bag.
         '<path d="M4.5 8h15l-1.2 11Q18 21 16 21H8Q6 21 5.7 19Z" fill="$fill" stroke="$ink"/><path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" fill="none" stroke="$ink"/><path d="M9.5 13.5q2.5 2 5 0" fill="none" stroke="$line"/>',
