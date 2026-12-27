@@ -407,7 +407,7 @@ class _CloudKitchenWorkspaceScreenState
         }
         if (!mounted) return;
         final choice = await crmChoose(context, 'Choose kitchen', {
-          for (final b in branches) '${b['id']}': '${b['name']}',
+          for (final b in branches) '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
         }, initial: mock ? ['${branches.first['id']}'] : []);
         if (choice == null || !mounted) return;
         branch = choice.single;
@@ -1346,7 +1346,7 @@ class _CloudKitchenWorkspaceScreenState
   }
 
   String branchName(Object? id) =>
-      '${branches.where((b) => b['id'] == id).firstOrNull?['name'] ?? 'Kitchen'}';
+      '${branches.where((b) => b['id'] == id).map((b) => b['display_name'] ?? b['name']).firstOrNull ?? 'Kitchen'}';
 
   String weekdays(Object? list) => list is List
       ? list
@@ -1679,7 +1679,7 @@ class _CloudKitchenWorkspaceScreenState
                             'Which kitchen',
                             {
                               for (final b in branches)
-                                '${b['id']}': '${b['name']}',
+                                '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
                             },
                             selected: branchId,
                           );

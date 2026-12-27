@@ -89,7 +89,7 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
         if (current == null) 'business': 'All branches',
         for (final row in settings.rows)
           if (current == null || row['id'] == current)
-            '${row['id']}': '${row['name'] ?? 'Branch'}',
+            '${row['id']}': '${row['display_name'] ?? row['name'] ?? 'Branch'}',
       };
       final selected = await growPick(
         context,

@@ -101,7 +101,10 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
               '/api/v1/vendor/businesses/{businessId}/branches',
               sc.scope,
             );
-            branches = {for (final b in rows) '${b['id']}': '${b['name']}'};
+            branches = {
+              for (final b in rows)
+                '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
+            };
           }
         } finally {
           sc.dispose();

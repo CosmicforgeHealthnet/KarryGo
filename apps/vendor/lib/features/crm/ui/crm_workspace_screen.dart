@@ -355,9 +355,8 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
   }
 
   Future<void> loadPeople() async {
-    final dc = SettingsController(widget.runtime.backend, SettingsKind.staff);
     try {
-      final rows = await dc.all('/api/v1/vendor/staff', {});
+      final rows = await staffRows();
       if (!mounted) return;
       setState(
         () => people = {
@@ -368,6 +367,19 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
       );
     } catch (_) {
       // Names are a nicety; the page still works without them.
+    }
+  }
+
+  /// The team list. It is not paged, so it is read once without paging.
+  Future<List<JsonObject>> staffRows() async {
+    const path = '/api/v1/vendor/staff';
+    final dc = SettingsController(widget.runtime.backend, SettingsKind.staff);
+    try {
+      final data = (await dc.read(path)).data;
+      return SettingsController.objects(
+        data,
+        data is Map && data['staff'] is List ? 'staff' : null,
+      );
     } finally {
       dc.dispose();
     }
@@ -489,15 +501,17 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
           '${SettingsController.business}/branches',
           dc.scope,
         );
-        return {for (final b in rows) '${b['id']}': '${b['name']}'};
+        return {
+          for (final b in rows)
+            '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
+        };
       } finally {
         dc.dispose();
       }
     }
     if (['assigned_staff_ref', 'account_manager_staff_ref'].contains(key)) {
-      final dc = SettingsController(widget.runtime.backend, SettingsKind.staff);
-      try {
-        final rows = await dc.all('/api/v1/vendor/staff', {});
+      final rows = await staffRows();
+      {
         return {
           for (final s in rows.where(
             (s) => s['status'] == 'ACTIVE' || s['status'] == 'active',
@@ -505,8 +519,6 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
             '${s['id']}':
                 '${s['display_name'] ?? s['full_name'] ?? s['email'] ?? 'Team member'}',
         };
-      } finally {
-        dc.dispose();
       }
     }
     if (key == 'customer_profile_ref' || key == 'profile_refs') {

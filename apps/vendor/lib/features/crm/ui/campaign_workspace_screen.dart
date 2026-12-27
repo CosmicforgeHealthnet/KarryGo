@@ -461,7 +461,8 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
             if (branches.length > 1 && mounted) {
               final pick = await growPick(context, 'Send from', {
                 'BUSINESS': 'All branches',
-                for (final b in branches) '${b['id']}': '${b['name']}',
+                for (final b in branches)
+                  '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
               }, selected: 'BUSINESS');
               if (pick == null) return;
               if (pick != 'BUSINESS' && pick.isNotEmpty) {
