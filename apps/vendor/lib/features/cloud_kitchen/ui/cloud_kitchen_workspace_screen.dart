@@ -210,7 +210,7 @@ class _CloudKitchenWorkspaceScreenState
         query: {
           for (final e in query.entries)
             if (fields.contains(e.key)) e.key: e.value,
-          if (fields.contains('limit')) 'limit': '200',
+          if (fields.contains('limit')) 'limit': '100',
           if (fields.contains('offset')) 'offset': '${rows.length}',
         },
       );
@@ -221,7 +221,7 @@ class _CloudKitchenWorkspaceScreenState
       final data = r.data is Map ? jsonObject(r.data) : <String, dynamic>{};
       if (data['has_more'] != true &&
           jsonObject(data['pagination'] ?? {})['has_more'] != true &&
-          next.length < 200) {
+          next.length < 100) {
         return rows;
       }
       if (next.isEmpty) throw const FormatException('Incomplete selection');

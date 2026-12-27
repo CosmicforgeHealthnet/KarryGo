@@ -259,13 +259,13 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
         query: {
           for (final e in query.entries)
             if (fields.contains(e.key)) e.key: e.value,
-          if (fields.contains('limit')) 'limit': '200',
+          if (fields.contains('limit')) 'limit': '100',
           if (fields.contains('offset')) 'offset': '${result.length}',
         },
       );
       final next = objects(response.data, key);
       result.addAll(next);
-      if (!fields.contains('offset') || next.length < 200) return result;
+      if (!fields.contains('offset') || next.length < 100) return result;
     }
   }
 
@@ -274,7 +274,7 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       'FOOD_ITEM': 'A dish on your menu',
       'PASTRY_PRODUCT': 'A pastry or cake',
       'CLOUD_KITCHEN_PACKAGE': 'A cloud kitchen package',
-    }, selected: 'FOOD_ITEM');
+    });
     if (kind == null || kind.isEmpty || !mounted) return;
     final type = {'target_type': kind};
     setState(() => discovering = true);
@@ -347,8 +347,13 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       if (active.isEmpty) {
         await settingsFeedback(
           context,
-          title: 'Nothing to add a recipe to',
-          message: 'Add the dish or product to your catalogue first.',
+          title: switch (type['target_type']) {
+            'PASTRY_PRODUCT' => 'No pastry products yet',
+            'CLOUD_KITCHEN_PACKAGE' => 'No cloud kitchen packages yet',
+            _ => 'No dishes on your menu yet',
+          },
+          message:
+              'Add it to your catalogue first, then come back to add its recipe.',
           warning: true,
         );
         return;
