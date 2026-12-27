@@ -479,45 +479,127 @@ class _MenuListViewState extends State<MenuListView> {
     }
   }
 
-  /// The page's other tools, in a sheet like the app's other choices.
+  /// The page's other tools, each with an icon and a line saying what it does.
   Future<void> _moreSheet() async {
-    final actions = <(String, VoidCallback)>[
-      for (final tool in widget.tools) (tool.$1, tool.$2),
+    (IconData, String) about(String label) => switch (label) {
+      'Opening hours' => (Icons.schedule_rounded, 'When customers can order'),
+      'Find by barcode' => (
+        Icons.qr_code_scanner_rounded,
+        'Scan a product to find it',
+      ),
+      _ => (Icons.tune_rounded, ''),
+    };
+    final noun = widget.food ? 'dishes' : 'products';
+    final actions = <(IconData, String, String, VoidCallback)>[
+      for (final tool in widget.tools)
+        (about(tool.$1).$1, tool.$1, about(tool.$1).$2, tool.$2),
       if (widget.onCategories != null)
-        ('Categories & removed items', widget.onCategories!),
-      if (widget.onExtras != null) ('Extras', widget.onExtras!),
+        (
+          Icons.category_outlined,
+          'Categories & removed items',
+          'Group your $noun and bring back removed ones',
+          widget.onCategories!,
+        ),
+      if (widget.onExtras != null)
+        (
+          Icons.add_box_outlined,
+          'Extras',
+          'Add-ons customers can pick, like drinks or sides',
+          widget.onExtras!,
+        ),
     ];
-    final picked = await _sheet<VoidCallback>(context, (context, _) {
-      final m = _M(context);
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('More', style: m.t(20, w: FontWeight.w700)),
-              const SizedBox(height: 12),
-              for (final (label, run) in actions)
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.pop(context, run),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    child: Row(
+    final picked = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: _M(context).canvas,
+      builder: (context) {
+        final m = _M(context);
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text('More', style: m.t(20, w: FontWeight.w700)),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: m.box(),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
                       children: [
-                        Expanded(child: Text(label, style: m.t(15))),
-                        Icon(Icons.chevron_right_rounded, color: m.muted),
+                        for (final (i, (icon, label, text, run))
+                            in actions.indexed) ...[
+                          if (i > 0)
+                            Divider(height: 1, indent: 72, color: m.line),
+                          InkWell(
+                            onTap: () => Navigator.pop(context, run),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                12,
+                                14,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: m.tint,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(icon, color: m.teal, size: 21),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          label,
+                                          style: m.t(15, w: FontWeight.w600),
+                                        ),
+                                        if (text.isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            text,
+                                            style: m.t(13, c: m.muted),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: m.muted,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
     picked?.call();
   }
 
