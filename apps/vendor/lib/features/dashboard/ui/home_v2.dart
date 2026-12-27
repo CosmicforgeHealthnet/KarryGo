@@ -3729,6 +3729,122 @@ class _StageTrack extends StatelessWidget {
 }
 
 /// A white rounded card holding a list of rows, as the customer app does.
+/// One step on the "Get your store ready" card.
+class V2ReadyStep {
+  const V2ReadyStep(this.title, this.hint, {this.done = false, this.onTap});
+  final String title, hint;
+  final bool done;
+  final VoidCallback? onTap;
+}
+
+/// A new shop's getting-started checklist: progress, then each step with a
+/// tick when done. Shown on Home until every step is done.
+class V2ReadyCard extends StatelessWidget {
+  const V2ReadyCard({super.key, required this.steps});
+  final List<V2ReadyStep> steps;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final done = steps.where((s) => s.done).length;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      clipBehavior: Clip.antiAlias,
+      decoration: l.box(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Get your store ready',
+                          style: l.text(17, weight: FontWeight.w700),
+                        ),
+                      ),
+                      Text(
+                        '$done of ${steps.length} done',
+                        style: l.text(13, color: l.muted),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: steps.isEmpty ? 0 : done / steps.length,
+                      minHeight: 6,
+                      color: l.fill,
+                      backgroundColor: l.line,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final (i, step) in steps.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 60, color: l.line),
+              InkWell(
+                onTap: step.done ? null : step.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: step.done ? l.fill : Colors.transparent,
+                          border: step.done
+                              ? null
+                              : Border.all(color: l.line, width: 2),
+                        ),
+                        child: step.done
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              step.title,
+                              style: l.text(
+                                15,
+                                weight: FontWeight.w600,
+                                color: step.done ? l.muted : l.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(step.hint, style: l.text(13, color: l.muted)),
+                          ],
+                        ),
+                      ),
+                      if (!step.done && step.onTap != null)
+                        Icon(Icons.chevron_right_rounded, color: l.muted),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class V2ListCard extends StatelessWidget {
   const V2ListCard({super.key, required this.children});
   final List<Widget> children;
