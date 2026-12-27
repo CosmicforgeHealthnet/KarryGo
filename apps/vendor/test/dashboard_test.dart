@@ -248,12 +248,8 @@ void main() {
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);
     await tab('Home');
-    await tester.dragUntilVisible(
-      find.byType(V2OpenCard),
-      find.byKey(const PageStorageKey<String>('home')),
-      const Offset(0, 300),
-    );
-    expect(find.byType(V2OpenCard), findsOneWidget);
+    // The order status lives on Home and only shows while paused.
+    expect(find.byType(V2OpenCard, skipOffstage: false), findsOneWidget);
     await tester.tap(find.byTooltip('Order activity'));
     await tester.pumpAndSettle();
     expect(find.text('Order activity'), findsOneWidget);

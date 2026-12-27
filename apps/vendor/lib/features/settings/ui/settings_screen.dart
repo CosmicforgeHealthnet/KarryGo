@@ -45,8 +45,12 @@ class SettingsHub extends StatelessWidget {
     this.food = false,
     this.logo,
     this.brandId,
+    this.onReviews,
   });
   final VendorRuntime runtime;
+
+  /// Opens the branch's reviews; null before a branch is chosen.
+  final VoidCallback? onReviews;
   final JsonObject business;
   final VoidCallback onSetup, onBranches, onSettings, onSignOut;
   final Future<void> Function() onChanged;
@@ -232,6 +236,13 @@ class SettingsHub extends StatelessWidget {
               'Customers',
               onTap: () => _push(context, CrmHub(runtime: runtime)),
             ),
+            if (onReviews != null)
+              _AccountRow(
+                Icons.star_outline_rounded,
+                'Reviews',
+                subtitle: 'What customers say about you',
+                onTap: onReviews!,
+              ),
             _AccountRow(
               Icons.local_offer_outlined,
               'Discounts & offers',

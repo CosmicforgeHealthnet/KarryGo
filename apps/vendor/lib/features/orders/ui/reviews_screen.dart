@@ -2,9 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
+import '../../../core/ui/premium_loading.dart';
+import '../../onboarding/ui/setup_design.dart';
+import '../../settings/ui/grow_kit.dart';
+import '../../settings/ui/settings_design.dart';
+import 'order_detail_screen.dart';
+
+const _gold = Color(0xFFF5A623);
 
 /// What customers said about one branch: the average, how the stars split,
-/// and the latest ratings.
+/// and every rating with its comment.
 class ReviewsScreen extends StatefulWidget {
   const ReviewsScreen({
     super.key,
@@ -24,6 +31,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   List<JsonObject> _reviews = [];
   String? _error;
   bool _loading = true;
+  String _filter = 'all';
 
   @override
   void initState() {
@@ -33,7 +41,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = true;
+      _loading = _summary == null;
       _error = null;
     });
     try {
@@ -54,81 +62,114 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
           _loading = false;
           _error = e is ApiException
               ? e.message
-              : 'Reviews could not be loaded. Pull down to try again.';
+              : 'Reviews couldn’t be loaded. Pull down to try again.';
         });
       }
     }
   }
 
+  int _rating(JsonObject r) => (r['rating'] as num?)?.toInt() ?? 0;
+
+  List<JsonObject> get _shown => switch (_filter) {
+    '5' => _reviews.where((r) => _rating(r) == 5).toList(),
+    '4' => _reviews.where((r) => _rating(r) == 4).toList(),
+    'low' => _reviews.where((r) => _rating(r) <= 3).toList(),
+    'comments' =>
+      _reviews.where((r) => '${r['comment'] ?? ''}'.trim().isNotEmpty).toList(),
+    _ => _reviews,
+  };
+
+  void _openOrder(JsonObject review) {
+    final id = '${review['vendor_order_id'] ?? ''}';
+    if (id.isEmpty) return;
+    Navigator.push(
+      context,
+      setupRoute<void>(
+        OrderDetailScreen(runtime: widget.runtime, id: id, onChanged: () {}),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Reviews')),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          children: [
-            Text(
-              widget.branchName,
-              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(40),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              Text(_error!, style: TextStyle(color: colors.error))
-            else ...[
-              _SummaryCard(summary: _summary ?? const {}),
-              const SizedBox(height: 24),
-              if (_reviews.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.reviews_outlined,
-                        size: 44,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'No reviews yet',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Customers can rate an order once it is delivered.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.onSurfaceVariant),
+    final st = SettingsStyle(context);
+    final shown = _shown;
+    return GrowPage(
+      onRefresh: _load,
+      children: [
+        GrowTitle('Reviews', subtitle: widget.branchName),
+        if (_loading)
+          const PremiumSkeleton(detail: true)
+        else if (_error != null)
+          GrowNotice(
+            _error!,
+            tone: GrowTone.danger,
+            action: 'Try again',
+            onAction: _load,
+          )
+        else if (_reviews.isEmpty)
+          const GrowEmpty(
+            icon: Icons.star_outline_rounded,
+            title: 'No reviews yet',
+            message:
+                'Customers can rate an order after it’s delivered. Their reviews show here.',
+          )
+        else ...[
+          _Summary(summary: _summary ?? const {}),
+          const SizedBox(height: 24),
+          GrowFilters(
+            const {
+              'all': 'All',
+              '5': '5 ★',
+              '4': '4 ★',
+              'low': '3 ★ and below',
+              'comments': 'With comments',
+            },
+            selected: _filter,
+            onSelect: (v) => setState(() => _filter = v),
+          ),
+          const SizedBox(height: 16),
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                'No reviews match this filter.',
+                textAlign: TextAlign.center,
+                style: st.t(14, c: st.muted),
+              ),
+            )
+          else
+            Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: st.box(),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    for (final (i, review) in shown.indexed) ...[
+                      if (i > 0) Divider(height: 1, indent: 72, color: st.line),
+                      _ReviewRow(
+                        review: review,
+                        onTap: () => _openOrder(review),
                       ),
                     ],
-                  ),
-                )
-              else
-                for (final review in _reviews) _ReviewCard(review: review),
-            ],
-          ],
-        ),
-      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.summary});
+class _Summary extends StatelessWidget {
+  const _Summary({required this.summary});
   final JsonObject summary;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final st = SettingsStyle(context);
     final count = (summary['count'] as num?)?.toInt() ?? 0;
     final average = (summary['average'] as num?)?.toDouble() ?? 0;
     final stars = (summary['stars'] as List? ?? const [])
@@ -136,64 +177,53 @@ class _SummaryCard extends StatelessWidget {
         .toList();
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
-      ),
+      decoration: st.box(),
       child: Row(
         children: [
-          Column(
-            children: [
-              Text(
-                count == 0 ? '–' : average.toStringAsFixed(1),
-                style: const TextStyle(
-                  fontSize: 44,
-                  height: 1,
-                  fontWeight: FontWeight.w800,
+          SizedBox(
+            width: 104,
+            child: Column(
+              children: [
+                Text(
+                  average.toStringAsFixed(1),
+                  style: st
+                      .t(36, w: FontWeight.w700)
+                      .copyWith(height: 1.1, letterSpacing: -.6),
                 ),
-              ),
-              const SizedBox(height: 6),
-              _Stars(value: average.round(), size: 16),
-              const SizedBox(height: 4),
-              Text(
-                count == 1 ? '1 rating' : '$count ratings',
-                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-              ),
-            ],
+                const SizedBox(height: 6),
+                _Stars(value: average.round(), size: 15),
+                const SizedBox(height: 6),
+                Text(
+                  count == 1 ? '1 review' : '${growNumber(count)} reviews',
+                  style: st.t(13, c: st.muted),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(width: 24),
+          const SizedBox(width: 20),
           Expanded(
             child: Column(
               children: [
                 for (var star = 5; star >= 1; star--)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       children: [
                         SizedBox(
-                          width: 12,
-                          child: Text(
-                            '$star',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
+                          width: 14,
+                          child: Text('$star', style: st.t(13, c: st.muted)),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
-                              minHeight: 7,
+                              minHeight: 6,
                               value: count == 0 || stars.length < 5
                                   ? 0
                                   : stars[star - 1] / count,
-                              backgroundColor: colors.outlineVariant.withValues(
-                                alpha: .4,
-                              ),
-                              color: const Color(0xFFF5A623),
+                              backgroundColor: st.line,
+                              color: _gold,
                             ),
                           ),
                         ),
@@ -209,96 +239,72 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review});
+class _ReviewRow extends StatelessWidget {
+  const _ReviewRow({required this.review, required this.onTap});
   final JsonObject review;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final st = SettingsStyle(context);
     final rating = (review['rating'] as num?)?.toInt() ?? 0;
-    final tags = (review['tags'] as List? ?? const []).map((t) => '$t');
-    final comment = review['comment']?.toString() ?? '';
-    final created = DateTime.tryParse(review['created_at']?.toString() ?? '');
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _Stars(value: rating, size: 18),
-              const Spacer(),
-              if (created != null)
-                Text(
-                  _date(created.toLocal()),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tag in tags)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (rating >= 4 ? colors.primary : colors.error)
-                          .withValues(alpha: .10),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      tag,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: rating >= 4 ? colors.primary : colors.error,
+    final name = '${review['reviewer_name'] ?? ''}'.trim();
+    final photo = '${review['reviewer_photo_url'] ?? ''}'.trim();
+    final tags = (review['tags'] as List? ?? const [])
+        .map((t) => '$t')
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final comment = '${review['comment'] ?? ''}'.trim();
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GrowAvatar(
+              name.isEmpty ? 'Customer' : name,
+              photo: photo.isEmpty ? null : photo,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name.isEmpty ? 'Customer' : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: st.t(15, w: FontWeight.w600),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        growAgo(review['created_at']),
+                        style: st.t(13, c: st.muted),
+                      ),
+                    ],
                   ),
-              ],
+                  const SizedBox(height: 4),
+                  _Stars(value: rating, size: 15),
+                  if (comment.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(comment, style: st.t(14).copyWith(height: 1.45)),
+                  ],
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(tags.join(' · '), style: st.t(13, c: st.muted)),
+                  ],
+                ],
+              ),
             ),
           ],
-          if (comment.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(comment, style: const TextStyle(fontSize: 14, height: 1.45)),
-          ],
-        ],
+        ),
       ),
     );
-  }
-
-  static String _date(DateTime d) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 }
 
@@ -315,9 +321,7 @@ class _Stars extends StatelessWidget {
         Icon(
           i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
           size: size,
-          color: i <= value
-              ? const Color(0xFFF5A623)
-              : Theme.of(context).colorScheme.outlineVariant,
+          color: i <= value ? _gold : SettingsStyle(context).line,
         ),
     ],
   );

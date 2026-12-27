@@ -608,6 +608,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
+      // Only while paused: a soft bar with Resume. Open shows nothing.
+      if (c.branch != null)
+        V2OpenCard(
+          key: _status,
+          runtime: widget.runtime,
+          branch: c.branch!,
+          banner: true,
+          onChanged: () {
+            if (mounted) setState(() {});
+          },
+        ),
       // 1. How the day is going: on the open page, no box.
       V2SalesOverview(
         key: ValueKey('sales-${HomeSample.mode.value}'),
@@ -966,13 +977,52 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       ],
                     ),
             ),
-            if (c.branch != null) ...[
-              const SizedBox(width: 10),
-              V2OpenCard(
-                key: _status,
-                runtime: widget.runtime,
-                branch: c.branch!,
-                inline: true,
+            if (widget.runtime.chat case final hub?) ...[
+              const SizedBox(width: 8),
+              ListenableBuilder(
+                listenable: hub,
+                builder: (context, _) => Tooltip(
+                  message: hub.unread > 0
+                      ? 'Messages, ${hub.unread} unread'
+                      : 'Messages',
+                  child: Material(
+                    color: scheme.surface,
+                    shape: CircleBorder(
+                      side: BorderSide(
+                        color: dark
+                            ? scheme.outlineVariant
+                            : const Color(0xFFE2E8E5),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: hub.inbox == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              chatRoute<void>(ChatListScreen(hub: hub)),
+                            ),
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Center(
+                          child: Badge(
+                            isLabelVisible: hub.unread > 0,
+                            label: Text(
+                              hub.unread > 99 ? '99+' : '${hub.unread}',
+                            ),
+                            backgroundColor: const Color(0xFFE5484D),
+                            textColor: Colors.white,
+                            child: Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 20,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
             const SizedBox(width: 8),
@@ -1083,11 +1133,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     c.food
         ? V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
         : V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
-    V2QuickAction(
-      Icons.pause_circle_outline_rounded,
-      'Pause',
-      () => _status.currentState?.openSheet(),
-    ),
+    _status.currentState?.isOpen == false
+        ? V2QuickAction(
+            Icons.play_circle_outline_rounded,
+            'Resume',
+            () => _status.currentState?.resume(),
+          )
+        : V2QuickAction(
+            Icons.pause_circle_outline_rounded,
+            'Pause',
+            () => _status.currentState?.openSheet(),
+          ),
     V2QuickAction(Icons.account_balance_wallet_outlined, 'Withdraw', _withdraw),
   ];
 
@@ -2265,6 +2321,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       food: c.food,
       logo: _logo,
       brandId: c.branch?['brand_id']?.toString(),
+      onReviews: c.branch == null ? null : _openReviews,
     ),
   ];
 }

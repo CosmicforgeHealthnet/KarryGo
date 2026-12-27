@@ -274,9 +274,19 @@ class V2OpenCard extends StatefulWidget {
     required this.branch,
     this.onDark = false,
     this.inline = false,
+    this.banner = false,
+    this.onChanged,
   });
   final VendorRuntime runtime;
   final JsonObject branch;
+
+  /// Drawn as a soft amber bar at the top of Home, only while the branch is
+  /// paused; nothing at all while it is taking orders.
+  final bool banner;
+
+  /// Told whenever the status is read or changed, so Home can relabel the
+  /// Pause / Resume quick action.
+  final VoidCallback? onChanged;
 
   /// Drawn on the green Today card: white text on a glass pill.
   final bool onDark;
@@ -290,6 +300,9 @@ class V2OpenCard extends StatefulWidget {
 class V2OpenCardState extends State<V2OpenCard> {
   /// Opens the open/close sheet (the Pause orders quick action).
   Future<void> openSheet() => _sheet();
+
+  /// Starts taking orders again, straight away.
+  Future<void> resume() => _set(true);
 
   /// Whether the store is taking orders, once known.
   bool? get isOpen => _record == null ? null : _open;
@@ -355,6 +368,7 @@ class V2OpenCardState extends State<V2OpenCard> {
           _record = record;
           _failed = false;
         });
+        widget.onChanged?.call();
       }
     } catch (_) {
       if (mounted && _record == null) setState(() => _failed = true);
@@ -480,6 +494,62 @@ class V2OpenCardState extends State<V2OpenCard> {
     final l = _Look(context);
     final known = _record != null;
     final open = _open;
+    if (widget.banner) {
+      if (!known || open) return const SizedBox.shrink();
+      return Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        decoration: BoxDecoration(
+          color: l.amber.withValues(alpha: l.dark ? .16 : .10),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: l.amber, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'You’re paused',
+                    style: l.text(15, weight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _canChange
+                        ? 'Customers can’t order right now.'
+                        : 'Customers can’t order. Ask a manager to resume.',
+                    style: l.text(13, color: l.muted),
+                  ),
+                ],
+              ),
+            ),
+            if (_canChange)
+              TextButton(
+                onPressed: _saving ? null : resume,
+                style: TextButton.styleFrom(foregroundColor: l.ink),
+                child: _saving
+                    ? SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: l.ink,
+                        ),
+                      )
+                    : Text(
+                        'Resume',
+                        style: l.text(14, weight: FontWeight.w700),
+                      ),
+              ),
+          ],
+        ),
+      );
+    }
     final tone = !known
         ? l.muted
         : open
