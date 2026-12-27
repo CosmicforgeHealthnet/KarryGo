@@ -2083,16 +2083,18 @@ class _SetupFormState extends State<_SetupForm> {
         ),
       ],
       const SizedBox(height: 24),
-      PrimaryAction(
-        label: c.readiness['ready'] == true
-            ? 'Request activation'
-            : c.submitted
-            ? 'Business under review'
-            : 'Submit business for review',
-        busy: _activeAction == 'finish',
-        onPressed: _working || !canFinishSetup(c) ? null : _finishReview,
-      ),
-      const SizedBox(height: 12),
+      // Once submitted there is nothing to press until the checks pass, so
+      // only the message below shows; no greyed-out status button.
+      if (!c.submitted || c.readiness['ready'] == true) ...[
+        PrimaryAction(
+          label: c.readiness['ready'] == true
+              ? 'Request activation'
+              : 'Submit business for review',
+          busy: _activeAction == 'finish',
+          onPressed: _working || !canFinishSetup(c) ? null : _finishReview,
+        ),
+        const SizedBox(height: 12),
+      ],
       Text(
         c.submitted && c.readiness['ready'] != true
             ? 'Your business is under review. Our team checks every new '
