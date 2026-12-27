@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart'
+    show ApiException;
 
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -369,6 +371,21 @@ class V2OpenCardState extends State<V2OpenCard> {
           _failed = false;
         });
         widget.onChanged?.call();
+      }
+    } on ApiException catch (e) {
+      // Never saved yet: the server says not found, and a new branch takes
+      // orders by default. Treat it as open so Pause works straight away.
+      if (e.statusCode == 404) {
+        _known[id] = <String, dynamic>{};
+        if (mounted && '${widget.branch['id']}' == id) {
+          setState(() {
+            _record = <String, dynamic>{};
+            _failed = false;
+          });
+          widget.onChanged?.call();
+        }
+      } else if (mounted && _record == null) {
+        setState(() => _failed = true);
       }
     } catch (_) {
       if (mounted && _record == null) setState(() => _failed = true);
@@ -3729,6 +3746,158 @@ class _StageTrack extends StatelessWidget {
 }
 
 /// A white rounded card holding a list of rows, as the customer app does.
+/// A quiet status line at the top of Home, like the paused bar but grey:
+/// for states that only inform, such as a business waiting for approval.
+class V2StatusBar extends StatelessWidget {
+  const V2StatusBar({super.key, required this.title, required this.message});
+  final String title, message;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: l.dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: l.muted, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: l.text(15, weight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(message, style: l.text(13, color: l.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One setup job on the Get started row.
+class V2SetupStep {
+  const V2SetupStep({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.action,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title, message, action;
+  final VoidCallback onTap;
+}
+
+/// A new shop's remaining setup jobs as small cards side by side, swiped
+/// sideways, each opening the section where that job is done.
+class V2GetStarted extends StatelessWidget {
+  const V2GetStarted(this.steps, {super.key});
+  final List<V2SetupStep> steps;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final width = (MediaQuery.sizeOf(context).width * .66).clamp(200.0, 260.0);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 28, bottom: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Get started',
+                    style: l.text(17, weight: FontWeight.w700),
+                  ),
+                ),
+                Text('${steps.length} left', style: l.text(13, color: l.muted)),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 176,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: steps.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, i) {
+                final step = steps[i];
+                return SizedBox(
+                  width: width,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: step.onTap,
+                      borderRadius: BorderRadius.circular(22),
+                      child: Ink(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                        decoration: l.box(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: l.dark
+                                    ? const Color(0xFF2A2C30)
+                                    : const Color(0xFFF0F3F4),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(step.icon, size: 21, color: l.muted),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              step.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: l.text(15, weight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              step.message,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: l.text(13, color: l.muted),
+                            ),
+                            const Spacer(),
+                            Text(
+                              step.action,
+                              style: l.text(
+                                14,
+                                weight: FontWeight.w600,
+                                color: l.green,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class V2ListCard extends StatelessWidget {
   const V2ListCard({super.key, required this.children});
   final List<Widget> children;

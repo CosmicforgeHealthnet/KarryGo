@@ -1,4 +1,6 @@
 import 'package:karryam_chat/karryam_chat.dart';
+import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart'
+    show ApiException;
 import '../../orders/ui/reviews_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
@@ -6,6 +8,10 @@ import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_screen.dart';
+import '../../settings/ui/branch_hours_screen.dart';
+import '../../settings/ui/branch_settings_screen.dart';
+import '../../delivery/ui/delivery_policy_screen.dart';
+import '../../delivery/ui/vendor_missions_screen.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
@@ -76,6 +82,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// The store's brand, for its logo in the header.
   JsonObject? _brand;
+  bool _brandLoaded = false;
   Future<void> _loadBrand() async {
     final brands = SettingsController(
       widget.runtime.backend,
@@ -87,7 +94,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       final brand =
           brands.rows.where((b) => b['id'] == branchBrand).firstOrNull ??
           brands.rows.firstOrNull;
-      if (mounted) setState(() => _brand = brand);
+      if (mounted) {
+        setState(() {
+          _brand = brand;
+          _brandLoaded = true;
+        });
+      }
       await _refreshLogo();
     } catch (_) {
       // No logo: the header shows the initials.
@@ -196,6 +208,234 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     unawaited(c.loadCatalogue());
     unawaited(_checkPayout());
     unawaited(_loadBrand());
+    unawaited(_loadChecks());
+  }
+
+  // Setup and problem checks for Get started and Needs your attention. Each
+  // is read on its own; one that fails simply shows nothing.
+  bool? _hasHours, _hasArea, _hasDelivery, _hasStaff;
+  bool _docRejected = false, _withdrawalFailed = false;
+  int _unassigned = 0;
+  JsonObject? _lowReview;
+
+  Future<void> _loadChecks() async {
+    final branchId = c.branchId;
+    final businessId = c.business['id']?.toString();
+    if (branchId == null || businessId == null || HomeSample.on) return;
+    final app = widget.runtime.backend;
+    final params = {'businessId': businessId, 'branchId': branchId};
+    final settings = SettingsController(app, SettingsKind.branches);
+    Future<T?> attempt<T>(Future<T> Function() read) async {
+      try {
+        return await read();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Future<bool?> exists(Future<Object?> Function() read) async {
+      try {
+        await read();
+        return true;
+      } on ApiException catch (e) {
+        return e.statusCode == 404 ? false : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final results = await Future.wait<Object?>([
+      attempt(
+        () async => SettingsController.objects(
+          (await settings.read(
+            '$branchSettingsBase/hours',
+            parameters: params,
+          )).data,
+        ).isNotEmpty,
+      ),
+      exists(
+        () => settings.read(
+          '$branchSettingsBase/service-area',
+          parameters: params,
+        ),
+      ),
+      exists(
+        () => app.deliveryApi.request(
+          'GET',
+          '/api/v1/vendor/delivery/branches/{branchId}/policy',
+          pathParameters: {'branchId': branchId},
+        ),
+      ),
+      attempt(() async {
+        final data = (await settings.read('/api/v1/vendor/staff')).data;
+        return SettingsController.objects(
+              data,
+              data is Map && data['staff'] is List ? 'staff' : null,
+            ).length >
+            1;
+      }),
+      attempt(
+        () async => SettingsController.objects(
+          (await settings.read('/api/v1/vendor/onboarding/verifications')).data,
+        ).any((v) => v['status'] == 'REJECTED'),
+      ),
+      attempt(() async {
+        final rows =
+            (await app.deliveryApi.request(
+                  'GET',
+                  '/api/v1/vendor/fulfilment/vendor-missions',
+                  query: {'limit': '50'},
+                )).object['vendor_missions']
+                as List? ??
+            const [];
+        return rows
+            .map(jsonObject)
+            .where(
+              (m) =>
+                  m['assigned_staff_id'] == null &&
+                  const {'PLANNED', 'ASSIGNED'}.contains(m['status']),
+            )
+            .length;
+      }),
+      attempt(() async {
+        final rows =
+            ((await app.financeApi.getFinanceWithdrawals()).data as List)
+                .map(jsonObject)
+                .toList()
+              ..sort(
+                (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
+              );
+        final latest = rows.firstOrNull;
+        final when = DateTime.tryParse('${latest?['created_at']}');
+        return latest != null &&
+            const {'failed', 'reversed'}.contains('${latest['status']}') &&
+            when != null &&
+            DateTime.now().difference(when).inDays < 7;
+      }),
+      attempt<Object?>(() async {
+        final items =
+            (await app.ordersApi.request(
+                  'GET',
+                  '/api/v1/vendor/commerce/orders/reviews',
+                  query: {'branch_id': branchId, 'limit': '5'},
+                )).object['items']
+                as List? ??
+            const [];
+        final latest = items.map(jsonObject).firstOrNull;
+        final when = DateTime.tryParse('${latest?['created_at']}');
+        return latest != null &&
+                ((latest['rating'] as num?) ?? 5) <= 2 &&
+                when != null &&
+                DateTime.now().difference(when).inDays < 3
+            ? latest
+            : null;
+      }),
+    ]);
+    settings.dispose();
+    if (!mounted || c.branchId != branchId) return;
+    setState(() {
+      _hasHours = results[0] as bool?;
+      _hasArea = results[1] as bool?;
+      _hasDelivery = results[2] as bool?;
+      _hasStaff = results[3] as bool?;
+      _docRejected = results[4] == true;
+      _unassigned = (results[5] as int?) ?? 0;
+      _withdrawalFailed = results[6] == true;
+      _lowReview = results[7] as JsonObject?;
+    });
+  }
+
+  /// Opens a setup screen, then checks again so its card can go.
+  Future<void> _openStep(Widget screen) async {
+    await Navigator.push(context, setupRoute<void>(screen));
+    if (!mounted) return;
+    await c.load();
+    await _loadBrand();
+    await _checkPayout();
+    await _loadChecks();
+  }
+
+  bool get _underReview => const {
+    'PENDING_VERIFICATION',
+    'PENDING_REVIEW',
+  }.contains(c.business['status']);
+
+  /// The setup jobs still to do, most important first.
+  List<V2SetupStep> _setupSteps() {
+    final branch = c.branch;
+    if (HomeSample.on || branch == null) return const [];
+    return [
+      if (_brandLoaded && _logoRef == null)
+        V2SetupStep(
+          icon: Icons.storefront_outlined,
+          title: 'Add your logo',
+          message: 'Customers see it on your store',
+          action: 'Add logo',
+          onTap: () => _openStep(
+            _brand == null
+                ? SettingsCollectionScreen(
+                    runtime: widget.runtime,
+                    kind: SettingsKind.brands,
+                  )
+                : SettingsRecordScreen(
+                    runtime: widget.runtime,
+                    kind: SettingsKind.brands,
+                    record: _brand!,
+                  ),
+          ),
+        ),
+      if (_hasHours == false)
+        V2SetupStep(
+          icon: Icons.schedule_rounded,
+          title: 'Set opening hours',
+          message: 'So customers know when to order',
+          action: 'Set hours',
+          onTap: () => _openStep(
+            BranchHoursScreen(runtime: widget.runtime, branch: branch),
+          ),
+        ),
+      if (_hasArea == false)
+        V2SetupStep(
+          icon: Icons.near_me_outlined,
+          title: 'Set your delivery area',
+          message: 'How far you deliver from your branch',
+          action: 'Set area',
+          onTap: () => _openStep(
+            BranchSettingsScreen(runtime: widget.runtime, record: branch),
+          ),
+        ),
+      if (_hasDelivery == false)
+        V2SetupStep(
+          icon: Icons.delivery_dining_outlined,
+          title: 'Choose who delivers',
+          message: 'Karryam riders or your own',
+          action: 'Choose',
+          onTap: () => _openStep(
+            DeliveryPolicyScreen(runtime: widget.runtime, branch: branch),
+          ),
+        ),
+      if (_payoutMissing)
+        V2SetupStep(
+          icon: Icons.account_balance_outlined,
+          title: 'Add a bank account',
+          message: 'So you can withdraw your earnings',
+          action: 'Add bank',
+          onTap: _addPayout,
+        ),
+      if (_hasStaff == false)
+        V2SetupStep(
+          icon: Icons.group_add_outlined,
+          title: 'Add your staff',
+          message: 'Let your team take orders with you',
+          action: 'Add staff',
+          onTap: () => _openStep(
+            SettingsCollectionScreen(
+              runtime: widget.runtime,
+              kind: SettingsKind.staff,
+            ),
+          ),
+        ),
+    ];
   }
 
   bool _payoutMissing = false;
@@ -608,6 +848,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
+      if (_underReview)
+        const V2StatusBar(
+          title: 'Under review',
+          message: 'Usually within one working day',
+        ),
       // Only while paused: a soft bar with Resume. Open shows nothing.
       if (c.branch != null)
         V2OpenCard(
@@ -693,6 +938,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 ],
               ),
       ),
+      if (_setupSteps() case final steps when steps.isNotEmpty)
+        V2GetStarted(steps),
       // 4. Orders that never finished, for checking.
       if (_stuck.isNotEmpty) ...[
         V2Title(
@@ -779,22 +1026,43 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ...c.foodEntries,
       ...c.shopEntries,
     ].where((e) => e.status == 'Sold out').length;
-    final emptyCatalogue =
-        c.catalogueLoaded &&
-        c.errors['capabilities'] == null &&
-        (c.food || c.shop) &&
-        c.foodEntries.isEmpty &&
-        c.shopEntries.isEmpty;
     String plural(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
     final first = scheduled.isEmpty ? null : orderScheduledFor(scheduled.first);
     return [
-      if (const {'PENDING_VERIFICATION', 'PENDING_REVIEW'}.contains(status))
+      if (_docRejected)
         V2Attention(
-          icon: Icons.fact_check_outlined,
-          title: 'Business under review',
-          subtitle: 'Prepare your menu while we check your details',
+          icon: Icons.description_outlined,
+          title: 'Document rejected',
+          subtitle: 'Upload a new one to go live',
           warning: true,
           onTap: _setup,
+        ),
+      if (_unassigned > 0)
+        V2Attention(
+          icon: Icons.delivery_dining_outlined,
+          title: _unassigned == 1
+              ? '1 delivery without a rider'
+              : '$_unassigned deliveries without a rider',
+          subtitle: 'Choose a rider so it leaves on time',
+          warning: true,
+          onTap: () => _openStep(VendorMissionsScreen(runtime: widget.runtime)),
+        ),
+      if (_withdrawalFailed)
+        V2Attention(
+          icon: Icons.error_outline_rounded,
+          title: 'Withdrawal didn\u2019t go through',
+          subtitle: 'The money is back in your balance',
+          warning: true,
+          onTap: () => _select(3),
+        ),
+      if (_lowReview case final review?)
+        V2Attention(
+          icon: Icons.star_outline_rounded,
+          title: 'New ${review['rating']}\u2605 review',
+          subtitle: '${review['comment'] ?? ''}'.trim().isEmpty
+              ? 'See what the customer said'
+              : '${review['comment']}'.trim(),
+          onTap: c.branch == null ? null : _openReviews,
         ),
       if (status == 'PAUSED')
         V2Attention(
@@ -835,22 +1103,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           title: '${plural(soldOut, 'item')} sold out',
           subtitle: 'Turn them back on when you restock',
           onTap: () => _select(2),
-        ),
-      if (_payoutMissing)
-        V2Attention(
-          icon: Icons.account_balance_outlined,
-          title: 'Add a payout account',
-          subtitle: 'You need one to withdraw your money',
-          onTap: _addPayout,
-        ),
-      if (emptyCatalogue)
-        V2Attention(
-          icon: Icons.add_circle_outline_rounded,
-          title: c.food ? 'Add your first menu item' : 'Add your first product',
-          subtitle: 'Customers can order once you have items',
-          onTap: () => _catalogueWorkspace(
-            c.food ? CatalogueKind.menus : CatalogueKind.products,
-          ),
         ),
     ];
   }
@@ -1129,17 +1381,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     c.food
         ? V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
         : V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
-    _status.currentState?.isOpen == false
-        ? V2QuickAction(
-            Icons.play_circle_outline_rounded,
-            'Resume',
-            () => _status.currentState?.resume(),
-          )
-        : V2QuickAction(
-            Icons.pause_circle_outline_rounded,
-            'Pause',
-            () => _status.currentState?.openSheet(),
-          ),
+    if (!_underReview)
+      _status.currentState?.isOpen == false
+          ? V2QuickAction(
+              Icons.play_circle_outline_rounded,
+              'Resume',
+              () => _status.currentState?.resume(),
+            )
+          : V2QuickAction(
+              Icons.pause_circle_outline_rounded,
+              'Pause',
+              () => _status.currentState?.openSheet(),
+            ),
     V2QuickAction(Icons.account_balance_wallet_outlined, 'Withdraw', _withdraw),
   ];
 
@@ -2244,27 +2497,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ),
   );
 
-  Future<void> _catalogueWorkspace(CatalogueKind kind) async {
-    await orderPage<void>(
-      context,
-      CatalogueScreen(
-        runtime: widget.runtime,
-        resource: CatalogueResource(
-          kind,
-          branchId: c.branchId,
-          parameters: kind == CatalogueKind.listings
-              ? {'branchId': c.branchId!}
-              : const {},
-        ),
-        currency: c.business['currency']?.toString() ?? 'NGN',
-        subtitle: kind == CatalogueKind.listings
-            ? (c.branch?['display_name'])?.toString()
-            : null,
-      ),
-    );
-    if (mounted) await c.loadCatalogue();
-  }
-
   /// All shop products, live or sample.
   List<CatalogueItem> get _shopAll =>
       HomeSample.on ? HomeSample.shop() : c.shopEntries;
@@ -2316,6 +2548,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       onChanged: () async {
         await c.load();
         await _loadBrand();
+        await _checkPayout();
+        await _loadChecks();
       },
       branchName: c.branch?['display_name']?.toString(),
       food: c.food,
