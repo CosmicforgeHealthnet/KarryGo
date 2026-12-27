@@ -619,8 +619,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             if (mounted) setState(() {});
           },
         ),
-      // A new shop's getting-started steps, until every one is done.
-      if (_readySteps() case final steps?) V2ReadyCard(steps: steps),
       // 1. How the day is going: on the open page, no box.
       V2SalesOverview(
         key: ValueKey('sales-${HomeSample.mode.value}'),
@@ -628,7 +626,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         orders: _homeOrders,
         branchId: c.branchId,
         closed: _status.currentState?.isOpen == false,
+        menuEmpty:
+            c.catalogueLoaded && c.foodEntries.isEmpty && c.shopEntries.isEmpty,
         onRating: c.branch == null ? null : _openReviews,
+        onAddMenu: _quickActions().first.onTap,
       ),
       const V2Rule(),
       // 2. Everyday jobs.
@@ -755,52 +756,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ];
   }
 
-  /// The getting-started checklist, or null once every step is done (or
-  /// while Home is still loading what it needs to judge).
-  List<V2ReadyStep>? _readySteps() {
-    if (HomeSample.on || !c.catalogueLoaded) return null;
-    final status = '${c.business['status'] ?? ''}';
-    final active = status == 'ACTIVE';
-    final submitted =
-        active ||
-        const {'PENDING_VERIFICATION', 'PENDING_REVIEW'}.contains(status);
-    final hasItems = c.foodEntries.isNotEmpty || c.shopEntries.isNotEmpty;
-    final steps = [
-      V2ReadyStep(
-        'Business details',
-        active
-            ? 'Approved'
-            : submitted
-            ? 'Under review, usually within one working day'
-            : 'Finish setting up your business',
-        done: submitted,
-        onTap: _setup,
-      ),
-      V2ReadyStep(
-        c.food ? 'Add your menu' : 'Add your products',
-        hasItems
-            ? 'Done'
-            : 'Customers can order once you have ${c.food ? 'dishes' : 'products'}',
-        done: hasItems,
-        onTap: _quickActions().first.onTap,
-      ),
-      V2ReadyStep(
-        'Add a payout account',
-        _payoutMissing ? 'So you can withdraw your money' : 'Done',
-        done: !_payoutMissing,
-        onTap: _addPayout,
-      ),
-      V2ReadyStep(
-        'Go live',
-        active
-            ? 'Customers can find you'
-            : 'Opens once your business is approved',
-        done: active,
-      ),
-    ];
-    return steps.every((s) => s.done) ? null : steps;
-  }
-
   /// The small tasks for "Needs your attention", most important first.
   /// Each appears only when it applies.
   List<V2Attention> _attention() {
@@ -824,9 +779,23 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ...c.foodEntries,
       ...c.shopEntries,
     ].where((e) => e.status == 'Sold out').length;
+    final emptyCatalogue =
+        c.catalogueLoaded &&
+        c.errors['capabilities'] == null &&
+        (c.food || c.shop) &&
+        c.foodEntries.isEmpty &&
+        c.shopEntries.isEmpty;
     String plural(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
     final first = scheduled.isEmpty ? null : orderScheduledFor(scheduled.first);
     return [
+      if (const {'PENDING_VERIFICATION', 'PENDING_REVIEW'}.contains(status))
+        V2Attention(
+          icon: Icons.fact_check_outlined,
+          title: 'Business under review',
+          subtitle: 'Prepare your menu while we check your details',
+          warning: true,
+          onTap: _setup,
+        ),
       if (status == 'PAUSED')
         V2Attention(
           icon: Icons.pause_circle_outline_rounded,
@@ -866,6 +835,22 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           title: '${plural(soldOut, 'item')} sold out',
           subtitle: 'Turn them back on when you restock',
           onTap: () => _select(2),
+        ),
+      if (_payoutMissing)
+        V2Attention(
+          icon: Icons.account_balance_outlined,
+          title: 'Add a payout account',
+          subtitle: 'You need one to withdraw your money',
+          onTap: _addPayout,
+        ),
+      if (emptyCatalogue)
+        V2Attention(
+          icon: Icons.add_circle_outline_rounded,
+          title: c.food ? 'Add your first menu item' : 'Add your first product',
+          subtitle: 'Customers can order once you have items',
+          onTap: () => _catalogueWorkspace(
+            c.food ? CatalogueKind.menus : CatalogueKind.products,
+          ),
         ),
     ];
   }
@@ -2258,6 +2243,27 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           setState(() => _catalogueType = values.single),
     ),
   );
+
+  Future<void> _catalogueWorkspace(CatalogueKind kind) async {
+    await orderPage<void>(
+      context,
+      CatalogueScreen(
+        runtime: widget.runtime,
+        resource: CatalogueResource(
+          kind,
+          branchId: c.branchId,
+          parameters: kind == CatalogueKind.listings
+              ? {'branchId': c.branchId!}
+              : const {},
+        ),
+        currency: c.business['currency']?.toString() ?? 'NGN',
+        subtitle: kind == CatalogueKind.listings
+            ? (c.branch?['display_name'])?.toString()
+            : null,
+      ),
+    );
+    if (mounted) await c.loadCatalogue();
+  }
 
   /// All shop products, live or sample.
   List<CatalogueItem> get _shopAll =>
