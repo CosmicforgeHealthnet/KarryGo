@@ -323,10 +323,6 @@ class _EarningsTabState extends State<EarningsTab> {
             if (!_sample && (c.unknown || c.journalBlocked)) _recovery(m),
             const SizedBox(height: 16),
             _balance(m),
-            if (!_sample &&
-                !c.loading.contains('banks') &&
-                c.activeBanks.isEmpty)
-              _bankPrompt(m),
             const SizedBox(height: 24),
             _actions(m),
             const SizedBox(height: 32),
@@ -424,40 +420,6 @@ class _EarningsTabState extends State<EarningsTab> {
       ),
     );
   }
-
-  /// No bank yet: a quiet row under the balance with one way to add it.
-  Widget _bankPrompt(_E m) => Container(
-    margin: const EdgeInsets.only(top: 12),
-    padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-    decoration: m.box(),
-    child: Row(
-      children: [
-        Icon(Icons.account_balance_outlined, size: 22, color: m.muted),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Add a bank account', style: m.t(15, w: FontWeight.w600)),
-              const SizedBox(height: 2),
-              Text(
-                'So you can withdraw your earnings',
-                style: m.t(13, c: m.muted),
-              ),
-            ],
-          ),
-        ),
-        TextButton(
-          onPressed: _bank,
-          style: TextButton.styleFrom(foregroundColor: m.teal),
-          child: Text(
-            'Add bank',
-            style: m.t(14, w: FontWeight.w600, c: m.teal),
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _actions(_E m) {
     Widget action(IconData icon, String label, VoidCallback onTap) => Expanded(
