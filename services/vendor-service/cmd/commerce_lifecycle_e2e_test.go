@@ -142,7 +142,7 @@ func runToPaidOrder(t *testing.T, env *s17bEnv, customer string, current cart.Ca
 	}
 	planner, err := fulfilment.NewPlanner(fulfilment.Options{Logistics: newSection17CLogisticsAuthority(env.pool), Branches: newSection17CBranchAuthority(env.pool),
 		Dispatch: fixedQuoteAuthority{333}, Taxi: fixedQuoteAuthority{444}, Hauling: fixedQuoteAuthority{555},
-		VendorOwn: section17CVendorDelivery{service: delivery.NewService(env.pool, lifecycleProduction(env), true)}})
+		VendorOwn: section17CVendorDelivery{service: delivery.NewService(env.pool, lifecycleProduction(env), true), db: env.pool}})
 	if err != nil {
 		t.Fatal(err)
 	}
