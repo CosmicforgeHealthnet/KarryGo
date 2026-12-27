@@ -28,6 +28,7 @@ type ProfileView struct {
 	PrivacyState    PrivacyState  `json:"privacy_state"`
 	MergeState      MergeState    `json:"merge_state"`
 	AcquisitionType *string       `json:"acquisition_source_type,omitempty"`
+	PhotoURL        string        `json:"photo_url,omitempty"`
 	CreatedAt       time.Time     `json:"created_at"`
 	Version         int64         `json:"version"`
 }

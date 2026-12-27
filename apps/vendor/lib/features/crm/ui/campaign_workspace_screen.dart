@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../../production/ui/production_form_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/state/settings_controller.dart';
 import '../state/crm_workspace_controller.dart';
 import 'crm_design.dart' hide crmBase;
 import 'crm_editors.dart';
+import 'crm_words.dart';
 import 'crm_workspace_screen.dart';
 
 const campaignBase = '$crmBase/campaigns';
@@ -31,24 +30,57 @@ const campaignStates = [
   'PREPARATION_FAILED',
   'ARCHIVED',
 ];
-Color campaignColor(Object? status) => switch (status) {
-  'PREPARED' ||
-  'CURRENT' ||
-  'DELIVERED' ||
-  'COMPLETED' => KarryamColors.tealInk,
-  'FAILED' || 'FAILED_PERMANENT' || 'PREPARATION_FAILED' => KarryamColors.error,
-  'PAUSED' ||
-  'BUILDING' ||
-  'PREPARING' ||
-  'DEFERRED_QUIET_HOURS' ||
-  'COMPLETED_WITH_FAILURES' ||
-  'FAILED_TRANSIENT' => const Color(0xFFA66E19),
-  'QUEUED' ||
-  'RUNNING' ||
-  'SCHEDULED' ||
-  'ACCEPTED' ||
-  'HANDED_OFF' => const Color(0xFF326AA2),
-  _ => const Color(0xFF738292),
+
+String campaignGoal(Object? o) => switch ('$o') {
+  'GENERAL_MARKETING' => 'Promote something',
+  'RETENTION' => 'Keep customers coming',
+  'REACTIVATION' => 'Win back quiet customers',
+  'LOYALTY' => 'Reward loyal customers',
+  'ANNOUNCEMENT' => 'Share news',
+  _ => crmLabel(o),
+};
+
+/// Status words and how much attention they need (0 calm, 1 amber, 2 red).
+(String, int) campaignState(Object? s) => switch ('$s') {
+  'DRAFT' => ('Draft', 1),
+  'PREPARING' || 'BUILDING' => ('Getting ready', 1),
+  'PREPARED' || 'CURRENT' => ('Ready to send', 0),
+  'PREPARATION_FAILED' || 'FAILED' => ('Didn’t work', 2),
+  'ARCHIVED' => ('Archived', 1),
+  'SCHEDULED' => ('Scheduled', 0),
+  'QUEUED' => ('Waiting', 1),
+  'RUNNING' => ('Sending', 1),
+  'PAUSED' => ('Paused', 1),
+  'COMPLETED' => ('Sent', 0),
+  'COMPLETED_WITH_FAILURES' => ('Sent, some failed', 1),
+  'CANCELLED' => ('Cancelled', 1),
+  'DELIVERED' => ('Delivered', 0),
+  'HANDED_OFF' || 'ACCEPTED' => ('On its way', 0),
+  'SUPPRESSED' => ('Not sent', 1),
+  'DEFERRED_QUIET_HOURS' => ('Waiting for quiet hours to end', 1),
+  'FAILED_TRANSIENT' => ('Retrying', 1),
+  'FAILED_PERMANENT' => ('Failed', 2),
+  'PENDING' => ('Waiting', 1),
+  'SUPERSEDED' => ('Replaced', 1),
+  _ => (crmLabel(s), 1),
+};
+
+String campaignReason(Object? code) => switch ('$code') {
+  '' || 'null' => '',
+  'ELIGIBLE' => 'Will get it',
+  'CONTROL' || 'CONTROL_GROUP' => 'Held back to compare results',
+  'SEGMENT_EXCLUDED' => 'In a group you left out',
+  'PRIVACY_SUPPRESSED' || 'PRIVACY_RESTRICTED' => 'Privacy limits',
+  'SERVICE_RECOVERY' || 'SERVICE_RECOVERY_ACTIVE' => 'Has an open complaint',
+  'CONSENT_DENIED' ||
+  'CONSENT_UNKNOWN' ||
+  'CONSENT_INELIGIBLE' => 'Hasn’t agreed to marketing',
+  'FREQUENCY_CAPPED' || 'FREQUENCY_CAP' => 'Messaged recently enough',
+  'QUIET_HOURS' => 'Quiet hours',
+  _ =>
+    crmConsentReason(code) == 'Not available'
+        ? crmLabel(code)
+        : crmConsentReason(code),
 };
 
 class CampaignWorkspaceScreen extends StatefulWidget {
@@ -111,17 +143,6 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
   String? action;
   String status = '';
   final segmentNames = <String, String>{};
-  String get title => widget.section != null
-      ? crmLabel(widget.section!)
-      : widget.deliveryId != null
-      ? 'Delivery details'
-      : widget.runId != null
-      ? 'Campaign run'
-      : widget.snapshotId != null
-      ? 'Audience snapshot'
-      : widget.campaignId == null
-      ? 'Campaigns'
-      : 'Campaign details';
   @override
   void initState() {
     super.initState();
@@ -149,7 +170,7 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
         definition['source_segment_ref'],
         ...definition['exclusion_segment_refs'] as List? ?? [],
       ]) {
-        if (ref == null) continue;
+        if (ref == null || segmentNames.containsKey('$ref')) continue;
         try {
           final segment = jsonObject(
             await c.fetch(
@@ -157,9 +178,9 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
               params: {'segmentId': '$ref'},
             ),
           );
-          segmentNames['$ref'] = '${segment['name'] ?? 'Unavailable'}';
+          segmentNames['$ref'] = '${segment['name'] ?? 'A group'}';
         } catch (_) {
-          segmentNames['$ref'] = 'Unavailable';
+          segmentNames['$ref'] = 'A group';
         }
       }
       if (mounted) setState(() {});
@@ -193,18 +214,20 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
     String message, {
     bool success = false,
     bool warning = false,
-  }) => showOrderFeedback(
+    String? title,
+  }) => settingsFeedback(
     context,
-    title: success ? 'Saved' : 'Review required',
-    message: message,
+    title: title ?? (success ? message : 'Please check'),
+    message: success ? '' : message,
     success: success,
     warning: warning,
   );
+
   Future<JsonObject?> change(
     String method,
     String route,
     JsonObject body, {
-    String message = 'Your campaign is up to date.',
+    String message = 'Saved',
   }) async {
     setState(() => action = route);
     final saved = await c.save(
@@ -216,8 +239,11 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
     if (!mounted) return saved;
     if (saved == null) {
       await feedback(
-        c.error ?? 'Change could not be confirmed.',
+        c.pending != null
+            ? 'We couldn’t confirm it. Tap Try again at the top.'
+            : c.error ?? 'Please try again.',
         warning: c.pending != null,
+        title: c.pending != null ? 'Not confirmed yet' : 'Couldn’t save',
       );
     } else {
       await feedback(message, success: true);
@@ -268,193 +294,212 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
       };
       if (!mounted) return;
       if (available.isEmpty) {
-        await feedback(
-          'Create and activate a segment before defining a campaign.',
-          warning: true,
+        final go = await confirmSettings(
+          context,
+          'Make a group first',
+          'A campaign goes to a group of customers. Create a group, make it live, then come back.',
         );
+        if (go && mounted) {
+          await Navigator.push(
+            context,
+            setupRoute<void>(
+              CrmWorkspaceScreen(
+                runtime: widget.runtime,
+                area: CrmArea.segments,
+              ),
+            ),
+          );
+        }
         return;
       }
+      final freq = jsonObject(source['frequency_policy'] ?? {});
+      final quiet = jsonObject(source['quiet_hours_policy'] ?? {});
+      final had = List<String>.from(
+        source['channels'] as List? ?? const ['IN_APP', 'PUSH'],
+      );
+      final windowDays = freq['window_minutes'] is num
+          ? ((freq['window_minutes'] as num) / 1440).ceil()
+          : null;
       final fields = [
         PurchaseField(
           'name',
           'Campaign name',
           required: true,
-          initial: source['name'] ?? (mock ? 'Stay connected' : null),
+          initial: source['name'],
+          hint: 'Only your team sees this, e.g. “Weekend jollof offer”.',
         ),
         PurchaseField(
           'objective',
-          'Objective',
+          'Goal',
           kind: 'select',
           required: true,
-          options: {for (final o in campaignObjectives) o: crmLabel(o)},
+          options: {for (final o in campaignObjectives) o: campaignGoal(o)},
           initial: source['objective'] ?? 'GENERAL_MARKETING',
         ),
-        if (campaign == null)
-          PurchaseField(
-            'scope_type',
-            'Audience scope',
-            kind: 'select',
-            required: true,
-            options: const {
-              'BUSINESS': 'Whole business',
-              'BRANCH': 'One branch',
-            },
-            initial: source['scope_type'] ?? 'BUSINESS',
-          ),
         PurchaseField(
           'source_segment_ref',
-          'Source segment',
+          'Send to',
           kind: 'select',
           required: true,
           options: available,
           initial:
               source['source_segment_ref'] ??
-              (mock ? available.keys.first : null),
+              (mock || available.length == 1 ? available.keys.first : null),
+          hint: 'The group of customers who get it.',
         ),
-        PurchaseField(
-          'frequency_cap_count',
-          'Contact limit',
-          kind: 'number',
-          min: 1,
-          max: 1000,
-          initial: jsonObject(source['frequency_policy'] ?? {})['cap'],
-        ),
-        PurchaseField(
-          'frequency_cap_window_minutes',
-          'Contact window (minutes)',
-          kind: 'number',
-          min: 1,
-          max: 525600,
-          initial: jsonObject(
-            source['frequency_policy'] ?? {},
-          )['window_minutes'],
-        ),
+        for (final ch in campaignChannels)
+          PurchaseField(
+            'ch_$ch',
+            'Send by ${crmChannel(ch).toLowerCase()}',
+            kind: 'bool',
+            initial: had.contains(ch),
+          ),
         PurchaseField(
           'quiet_hours_enabled',
-          'Respect quiet hours',
+          'Don’t send at night',
           kind: 'bool',
-          initial: jsonObject(source['quiet_hours_policy'] ?? {})['enabled'],
+          initial: quiet['enabled'] ?? true,
+          hint: 'Messages wait until morning.',
         ),
         PurchaseField(
           'quiet_hours_start',
-          'Quiet hours start',
+          'Quiet from',
           kind: 'clock',
-          initial:
-              jsonObject(source['quiet_hours_policy'] ?? {})['start'] ??
-              (mock ? '22:00' : null),
+          initial: quiet['start'] ?? '21:00',
         ),
         PurchaseField(
           'quiet_hours_end',
-          'Quiet hours end',
+          'Quiet until',
           kind: 'clock',
-          initial:
-              jsonObject(source['quiet_hours_policy'] ?? {})['end'] ??
-              (mock ? '07:00' : null),
+          initial: quiet['end'] ?? '08:00',
         ),
         PurchaseField(
-          'quiet_hours_timezone',
-          'Quiet hours timezone',
-          initial:
-              jsonObject(source['quiet_hours_policy'] ?? {})['timezone'] ??
-              (mock ? 'Africa/Lagos' : null),
+          'frequency_cap_count',
+          'Most messages per customer',
+          kind: 'number',
+          min: 1,
+          max: 1000,
+          initial: freq['cap'],
+          hint: 'Stops you messaging the same person too often.',
+        ),
+        PurchaseField(
+          'window_days',
+          'In how many days',
+          kind: 'number',
+          min: 1,
+          max: 365,
+          initial: windowDays,
         ),
         PurchaseField(
           'service_recovery_suppression_enabled',
-          'Suppress unresolved service recovery',
+          'Skip customers with an open complaint',
           kind: 'bool',
           initial: source['service_recovery_suppression_enabled'] ?? true,
         ),
         PurchaseField(
           'experiment_enabled',
-          'Split audience into variants',
+          'Test two versions',
           kind: 'bool',
           initial: source['experiment_enabled'],
+          hint: 'Split the group to see which message works best.',
         ),
-        if (campaign != null)
-          PurchaseField(
-            'change_reason',
-            'Reason for change',
-            kind: 'notes',
-            initial: mock ? 'Updated campaign definition' : null,
-          ),
       ];
       final body = await productionForm(
         context,
         campaign == null ? 'New campaign' : 'Edit campaign',
         fields,
+        subtitle: campaign == null
+            ? 'Send an offer or news to a group of customers. Nothing goes out until you press Send.'
+            : null,
+        submitLabel: campaign == null ? 'Create campaign' : 'Save changes',
         validate: (b) {
           if ('${b['name']}'.trim().length < 2 || '${b['name']}'.length > 120) {
-            return 'Use a campaign name between 2 and 120 characters.';
+            return 'Give the campaign a name (2 to 120 letters).';
+          }
+          if (!campaignChannels.any((ch) => b['ch_$ch'] == true)) {
+            return 'Choose at least one way to send it.';
           }
           if ((b['frequency_cap_count'] == null) !=
-              (b['frequency_cap_window_minutes'] == null)) {
-            return 'Set both the contact limit and window, or leave both empty.';
+              (b['window_days'] == null)) {
+            return 'Fill in both message limit boxes, or leave both empty.';
           }
           if (b['quiet_hours_enabled'] == true &&
-              [
-                'quiet_hours_start',
-                'quiet_hours_end',
-                'quiet_hours_timezone',
-              ].any((k) => '${b[k] ?? ''}'.trim().isEmpty)) {
-            return 'Complete the quiet-hours times and timezone.';
+              (b['quiet_hours_start'] == null ||
+                  b['quiet_hours_end'] == null)) {
+            return 'Choose when quiet hours start and end.';
           }
           return null;
         },
       );
       if (body == null || !mounted) return;
+      body['channels'] = [
+        for (final ch in campaignChannels)
+          if (body.remove('ch_$ch') == true) ch,
+      ];
+      final days = body.remove('window_days');
+      body['frequency_cap_window_minutes'] = days is int ? days * 1440 : null;
+      body['quiet_hours_timezone'] = quiet['timezone'] ?? 'Africa/Lagos';
       if (campaign != null) {
         body['scope_type'] = source['scope_type'];
         if (source['branch_ref'] != null) {
           body['branch_ref'] = source['branch_ref'];
         }
+        body['change_reason'] = 'Updated from the vendor app';
+      } else {
+        body['scope_type'] = 'BUSINESS';
+        final branch = c.app.scope.branchId;
+        if (branch != null) {
+          body['scope_type'] = 'BRANCH';
+          body['branch_ref'] = branch;
+        } else {
+          final settings = SettingsController(c.app, SettingsKind.branches);
+          try {
+            final branches = await settings.all(
+              '/api/v1/vendor/businesses/{businessId}/branches',
+              {'businessId': c.app.scope.vendorId!},
+            );
+            if (branches.length > 1 && mounted) {
+              final pick = await growPick(context, 'Send from', {
+                'BUSINESS': 'All branches',
+                for (final b in branches) '${b['id']}': '${b['name']}',
+              }, selected: 'BUSINESS');
+              if (pick == null) return;
+              if (pick != 'BUSINESS' && pick.isNotEmpty) {
+                body['scope_type'] = 'BRANCH';
+                body['branch_ref'] = pick;
+              }
+            }
+          } finally {
+            settings.dispose();
+          }
+        }
       }
-      if (campaign == null && body['scope_type'] == 'BRANCH') {
-        final settings = SettingsController(c.app, SettingsKind.branches);
-        final branches = await settings.all(
-          '/api/v1/vendor/businesses/{businessId}/branches',
-          {'businessId': c.app.scope.vendorId!},
-        );
-        settings.dispose();
-        if (!mounted) return;
-        final selected = await crmChoose(
+      if (!mounted) return;
+      final others = {
+        for (final e in available.entries)
+          if (e.key != body['source_segment_ref']) e.key: e.value,
+      };
+      var exclusions = List<String>.from(
+        source['exclusion_segment_refs'] as List? ?? [],
+      );
+      if (others.isNotEmpty) {
+        final picked = await crmChoose(
           context,
-          'Choose branch',
-          {for (final b in branches) '${b['id']}': '${b['name']}'},
-          initial: source['branch_ref'] == null
-              ? []
-              : ['${source['branch_ref']}'],
+          'Leave anyone out?',
+          others,
+          multiple: true,
+          optional: true,
+          initial: exclusions,
+          subtitle:
+              'Customers in these groups won’t get it. Pick none to send to everyone.',
+          action: 'Continue',
         );
-        if (selected == null || !mounted) return;
-        body['branch_ref'] = selected.single;
-      }
-      final channels = await crmChoose(
-        context,
-        'Choose channels',
-        {for (final channel in campaignChannels) channel: crmLabel(channel)},
-        multiple: true,
-        initial: List<String>.from(
-          source['channels'] as List? ?? (mock ? ['IN_APP'] : []),
-        ),
-      );
-      if (channels == null || !mounted) return;
-      body['channels'] = channels;
-      final exclusions = await crmChoose(
-        context,
-        'Exclude segments',
-        {
-          for (final e in available.entries)
-            if (e.key != body['source_segment_ref']) e.key: e.value,
-        },
-        multiple: true,
-        optional: true,
-        initial: List<String>.from(
-          source['exclusion_segment_refs'] as List? ?? [],
-        ),
-      );
-      if (exclusions == null || !mounted) return;
-      if (exclusions.length > 10) {
-        await feedback('Choose up to ten exclusion segments.');
-        return;
+        if (picked == null || !mounted) return;
+        if (picked.length > 10) {
+          await feedback('Choose up to 10 groups to leave out.');
+          return;
+        }
+        exclusions = picked;
       }
       body['exclusion_segment_refs'] = exclusions;
       if (body['experiment_enabled'] == true) {
@@ -472,31 +517,22 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
       } else {
         body['experiment_variants'] = <JsonObject>[];
       }
-      if (!mounted) return;
-      if (await confirmSettings(
-        context,
-        'Save campaign?',
-        campaign == null
-            ? 'This creates a draft. No messages will be sent.'
-            : 'This replaces the definition. Prepare a fresh audience before starting a new run.',
-      )) {
-        if (campaign != null) body['expected_version'] = campaign!['version'];
-        final saved = await change(
-          campaign == null ? 'POST' : 'PATCH',
-          campaign == null ? campaignBase : campaignPath,
-          body,
+      body.removeWhere((k, v) => v == null);
+      if (campaign != null) body['expected_version'] = campaign!['version'];
+      final saved = await change(
+        campaign == null ? 'POST' : 'PATCH',
+        campaign == null ? campaignBase : campaignPath,
+        body,
+        message: campaign == null ? 'Campaign created' : 'Changes saved',
+      );
+      if (saved != null && widget.campaignId == null && mounted) {
+        await open(
+          campaignId: '${jsonObject(saved['campaign'])['campaign_ref']}',
         );
-        if (saved != null && widget.campaignId == null && mounted) {
-          await open(
-            campaignId: '${jsonObject(saved['campaign'])['campaign_ref']}',
-          );
-        }
       }
     } catch (e) {
       if (mounted) {
-        await feedback(
-          'Campaign choices could not be loaded. Refresh and try again.',
-        );
+        await feedback('Couldn’t load your groups. Pull down and try again.');
       }
     } finally {
       if (mounted) {
@@ -525,14 +561,12 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
       await Navigator.push(
         context,
         setupRoute<void>(
-          CampaignEvidenceScreen(title: 'Audience preview', data: result),
+          CampaignEvidenceScreen(title: 'Who will get it', data: result),
         ),
       );
     } catch (e) {
       if (mounted) {
-        await feedback(
-          'Audience preview is unavailable. Refresh and try again.',
-        );
+        await feedback('Couldn’t check who will get it. Please try again.');
       }
     } finally {
       if (mounted) {
@@ -545,21 +579,14 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
   }
 
   Future<void> prepare() async {
-    if (await confirmSettings(
-      context,
-      'Prepare this audience?',
-      'The server will freeze a new audience snapshot. This does not send messages.',
-    )) {
-      final saved = await change(
-        'POST',
-        '$campaignPath/prepare',
-        {},
-        message:
-            'Audience preparation was accepted. Check the snapshot for its current status.',
-      );
-      if (saved != null && mounted) {
-        await open(snapshotId: '${saved['snapshot_ref']}');
-      }
+    final saved = await change(
+      'POST',
+      '$campaignPath/prepare',
+      {},
+      message: 'Getting the audience ready',
+    );
+    if (saved != null && mounted) {
+      await open(snapshotId: '${saved['snapshot_ref']}');
     }
   }
 
@@ -572,28 +599,39 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
       if (!mounted) return;
       if (current['status'] != 'PREPARED' ||
           current['current_snapshot_ref'] == null) {
-        await feedback(
-          'Prepare a current audience before creating a run.',
-          warning: true,
-        );
+        await feedback('Get the audience ready first, then send.');
         return;
       }
       final form = await productionForm(
         context,
-        'Campaign message',
+        'Write your message',
         [
-          PurchaseField(
+          const PurchaseField(
+            'title',
+            'Headline',
+            required: true,
+            hint: 'Short and clear, e.g. “20% off this weekend”.',
+          ),
+          const PurchaseField(
+            'body',
+            'Message',
+            kind: 'notes',
+            required: true,
+            hint: 'Plain text. Up to 4,000 letters.',
+          ),
+          const PurchaseField(
             'mode',
-            'Delivery timing',
+            'When to send',
             kind: 'select',
             required: true,
-            options: const {'SEND_NOW': 'Send now', 'SCHEDULED': 'Schedule'},
+            options: {'SEND_NOW': 'Now', 'SCHEDULED': 'Later'},
             initial: 'SEND_NOW',
           ),
           PurchaseField(
             'scheduled_for',
-            'Scheduled time',
+            'Send on',
             kind: 'date',
+            hint: 'Only needed for later.',
             initial: mock
                 ? DateTime.now()
                       .add(const Duration(days: 1))
@@ -601,74 +639,54 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
                       .toIso8601String()
                 : null,
           ),
-          PurchaseField(
-            'title',
-            'Message title',
-            initial: mock ? 'Something fresh for you' : null,
-          ),
-          PurchaseField(
-            'body',
-            'Message',
-            kind: 'notes',
-            initial: mock ? 'Explore what is new on our menu.' : null,
-          ),
-          PurchaseField('template_key', 'Template key'),
-          PurchaseField('locale', 'Locale', initial: mock ? 'en-NG' : null),
         ],
+        subtitle:
+            'We check each customer’s permission again just before sending.',
+        submitLabel: 'Review and send',
         validate: (b) {
-          if ([
-            'template_key',
-            'title',
-            'body',
-          ].every((k) => '${b[k] ?? ''}'.trim().isEmpty)) {
-            return 'Enter a title, message or an existing template key.';
-          }
           if ('${b['title'] ?? ''}'.length > 200 ||
-              '${b['body'] ?? ''}'.length > 4000 ||
-              '${b['template_key'] ?? ''}'.length > 120 ||
-              '${b['locale'] ?? ''}'.length > 16) {
-            return 'The message exceeds the allowed length.';
+              '${b['body'] ?? ''}'.length > 4000) {
+            return 'The message is too long.';
           }
           if (RegExp(
             r'[<>]',
           ).hasMatch('${b['title'] ?? ''}${b['body'] ?? ''}')) {
-            return 'Use plain text for the message.';
+            return 'Use plain text only.';
           }
           if (b['mode'] == 'SCHEDULED' &&
               (DateTime.tryParse(
                     '${b['scheduled_for']}',
                   )?.isAfter(DateTime.now()) !=
                   true)) {
-            return 'Choose a future scheduled time.';
+            return 'Choose a time in the future.';
           }
           return null;
         },
       );
       if (form == null || !mounted) return;
       if (form['mode'] == 'SEND_NOW') form.remove('scheduled_for');
+      form['locale'] = 'en-NG';
+      form.removeWhere((k, v) => v == null);
       form['snapshot_ref'] = current['current_snapshot_ref'];
       form['expected_version'] = current['version'];
+      final later = form['mode'] == 'SCHEDULED';
       if (await confirmSettings(
         context,
-        form['mode'] == 'SEND_NOW'
-            ? 'Start this campaign?'
-            : 'Schedule this campaign?',
-        'The server rechecks consent, frequency limits, quiet hours and suppression before delivery.',
+        later ? 'Schedule this campaign?' : 'Send this campaign now?',
+        '“${form['title']}” goes to the customers in your audience who allow marketing.${later ? ' It will send on ${growWhen(form['scheduled_for'])}.' : ''}',
       )) {
         final saved = await change(
           'POST',
           '$campaignPath/runs',
           form,
-          message: form['mode'] == 'SEND_NOW'
-              ? 'Your run was accepted. Follow its delivery progress.'
-              : 'Your campaign run has been scheduled.',
+          message: later ? 'Scheduled' : 'Sending now',
         );
         if (saved != null && mounted) await open(runId: '${saved['run_ref']}');
       }
     } catch (e) {
       if (mounted) {
         await feedback(
-          'The current audience could not be verified. Refresh before sending.',
+          'Couldn’t check the audience. Pull down, then try again.',
         );
       }
     } finally {
@@ -684,489 +702,633 @@ class _CampaignWorkspaceScreenState extends State<CampaignWorkspaceScreen> {
   Future<void> mutate(String verb) async {
     final row = campaign ?? c.record;
     if (row == null) return;
+    final run = widget.runId != null;
+    final (title, text) = switch (verb) {
+      'archive' => (
+        'Archive this campaign?',
+        'It moves to Archived. Past sends and results stay.',
+      ),
+      'cancel' => (
+        'Stop this send?',
+        'Messages already sent can’t be taken back. The rest won’t go out.',
+      ),
+      'pause' => ('Pause sending?', 'You can carry on later.'),
+      _ => ('Carry on sending?', 'The remaining messages will go out.'),
+    };
     if (await confirmSettings(
       context,
-      '${crmLabel(verb)} ${widget.runId == null ? 'campaign' : 'run'}?',
-      verb == 'archive'
-          ? 'This retires the campaign definition. Existing run controls are separate.'
-          : verb == 'cancel'
-          ? 'Delivery already handed off cannot be recalled.'
-          : 'The server will update the remaining delivery work.',
+      title,
+      text,
       danger: verb == 'archive' || verb == 'cancel',
     )) {
       await change(
         'POST',
-        '${widget.runId == null ? campaignPath : runPath}/$verb',
+        '${run ? runPath : campaignPath}/$verb',
         {'expected_version': row['version']},
+        message: switch (verb) {
+          'archive' => 'Archived',
+          'cancel' => 'Stopped',
+          'pause' => 'Paused',
+          _ => 'Sending again',
+        },
       );
     }
   }
 
-  List<Widget> actions() {
-    final row = campaign ?? c.record ?? {};
-    Widget button(
-      String label,
-      VoidCallback onTap, {
-      String? route,
-      bool danger = false,
-      bool secondary = false,
-      IconData icon = Icons.arrow_forward_rounded,
-    }) => SettingsAction(
-      label,
-      onPressed: c.writable && !preparing ? onTap : null,
-      busy: route != null && action == route,
-      secondary: secondary,
-      danger: danger,
-      icon: icon,
-    );
-    if (campaignDetail) {
-      return [
-        if (row['status'] != 'ARCHIVED')
-          button(
-            'Edit campaign',
-            edit,
-            route: 'edit',
-            secondary: true,
-            icon: Icons.edit_outlined,
-          ),
-        if (row['status'] != 'ARCHIVED')
-          button(
-            'Preview audience',
-            preview,
-            route: 'preview',
-            secondary: true,
-            icon: Icons.people_outline_rounded,
-          ),
-        if (!['ARCHIVED', 'PREPARING'].contains(row['status']))
-          button(
-            'Prepare audience',
-            prepare,
-            route: '$campaignPath/prepare',
-            icon: Icons.layers_outlined,
-          ),
-        if (row['status'] == 'PREPARED' && row['current_snapshot_ref'] != null)
-          button(
-            'Create campaign run',
-            createRun,
-            route: '$campaignPath/runs',
-            icon: Icons.send_outlined,
-          ),
-        SettingsLink(
-          'Audience snapshots',
-          Icons.layers_outlined,
-          onTap: () => open(section: 'snapshots'),
-        ),
-        SettingsLink(
-          'Runs & results',
-          Icons.insights_outlined,
-          onTap: () => open(section: 'runs'),
-        ),
-        if (row['status'] != 'ARCHIVED')
-          button(
-            'Archive campaign',
-            () => mutate('archive'),
-            route: '$campaignPath/archive',
-            danger: true,
-            icon: Icons.archive_outlined,
-          ),
-      ];
+  // ---------------------------------------------------------------------
+  // Pages
+  // ---------------------------------------------------------------------
+
+  (String, String) get sectionTitle => switch (widget.section) {
+    'runs' => ('Past sends', 'Each time this campaign went out.'),
+    'snapshots' => (
+      'Audience lists',
+      'Who was in the audience each time you got it ready.',
+    ),
+    'targets' => ('Who’s in it', 'Everyone in this audience list.'),
+    'deliveries' => ('Messages', 'Each message in this send.'),
+    'history' => ('What happened', 'Each step for this message.'),
+    _ => (
+      'Messages & campaigns',
+      'Send an offer or news to a group of customers.',
+    ),
+  };
+
+  Widget row(JsonObject r) {
+    final (word, level) = campaignState(r['status']);
+    switch (widget.section) {
+      case 'runs':
+        return SettingsRow(
+          r['mode'] == 'SCHEDULED' && r['scheduled_for'] != null
+              ? 'For ${growWhen(r['scheduled_for'])}'
+              : 'Sent ${growWhen(r['started_at'] ?? r['created_at'])}',
+          subtitle:
+              '${growNumber(r['delivered_count'] ?? 0)} delivered of ${growNumber(r['total_deliveries'] ?? 0)}',
+          trailingWidget: GrowTag(word, level: level),
+          onTap: () => open(runId: '${r['run_ref']}'),
+        );
+      case 'snapshots':
+        return SettingsRow(
+          growCount(r['target_count'] ?? 0, 'customer'),
+          subtitle: growWhen(r['completed_at'] ?? r['created_at']),
+          trailingWidget: level > 0 ? GrowTag(word, level: level) : null,
+          onTap: () => open(snapshotId: '${r['snapshot_ref']}'),
+        );
+      case 'targets':
+        final name = '${r['display_label'] ?? 'Customer'}';
+        return SettingsRow(
+          name,
+          leading: GrowAvatar(name),
+          subtitle: r['is_control'] == true
+              ? 'Held back to compare results'
+              : r['suppression_reason_code'] != null
+              ? campaignReason(r['suppression_reason_code'])
+              : r['experiment_variant_key'] != null
+              ? 'Version ${r['experiment_variant_key']}'
+              : 'Will get it',
+          oneLine: true,
+        );
+      case 'deliveries':
+        return SettingsRow(
+          crmChannel(r['channel']),
+          subtitle: [
+            if ('${r['suppression_reason'] ?? ''}'.isNotEmpty)
+              campaignReason(r['suppression_reason'])
+            else
+              growWhen(
+                r['completed_at'] ?? r['handed_off_at'] ?? r['created_at'],
+              ),
+          ].join(),
+          trailingWidget: GrowTag(word, level: level),
+          onTap: () =>
+              open(runId: widget.runId, deliveryId: '${r['delivery_ref']}'),
+        );
+      case 'history':
+        return SettingsRow(
+          campaignState(r['to_status']).$1,
+          subtitle: [
+            growWhen(r['occurred_at']),
+            if (r['reason_code'] != null) campaignReason(r['reason_code']),
+          ].where((s) => s.isNotEmpty).join(' · '),
+        );
+      default:
+        return SettingsRow(
+          '${r['name'] ?? 'Campaign'}',
+          subtitle: [
+            campaignGoal(r['objective']),
+            growDate(r['updated_at'] ?? r['created_at']),
+          ].join(' · '),
+          oneLine: true,
+          trailingWidget: GrowTag(word, level: level),
+          onTap: () => open(campaignId: '${r['campaign_ref']}'),
+        );
     }
-    if (widget.snapshotId != null && !listing) {
-      return [
-        SettingsLink(
-          'Audience members',
-          Icons.people_outline_rounded,
-          onTap: () => open(section: 'targets', snapshotId: widget.snapshotId),
-        ),
-      ];
-    }
-    if (widget.deliveryId != null && !listing) {
-      return [
-        SettingsLink(
-          'Delivery history',
-          Icons.history_rounded,
-          onTap: () => open(
-            section: 'history',
-            runId: widget.runId,
-            deliveryId: widget.deliveryId,
-          ),
-        ),
-      ];
-    }
-    if (widget.runId != null && !listing) {
-      return [
-        SettingsLink(
-          'Deliveries',
-          Icons.mark_email_read_outlined,
-          onTap: () => open(section: 'deliveries', runId: widget.runId),
-        ),
-        if (['RUNNING', 'QUEUED', 'SCHEDULED'].contains(row['status']))
-          button(
-            'Pause run',
-            () => mutate('pause'),
-            route: '$runPath/pause',
-            secondary: true,
-            icon: Icons.pause_rounded,
-          ),
-        if (row['status'] == 'PAUSED')
-          button(
-            'Resume run',
-            () => mutate('resume'),
-            route: '$runPath/resume',
-            icon: Icons.play_arrow_rounded,
-          ),
-        if (![
-          'COMPLETED',
-          'COMPLETED_WITH_FAILURES',
-          'CANCELLED',
-          'FAILED',
-        ].contains(row['status']))
-          button(
-            'Cancel run',
-            () => mutate('cancel'),
-            route: '$runPath/cancel',
-            danger: true,
-            icon: Icons.close_rounded,
-          ),
-      ];
-    }
-    return [];
   }
 
-  Widget item(JsonObject row) {
-    final label =
-        '${row['name'] ?? row['display_label'] ?? (widget.section == 'runs'
-                ? '${crmLabel('${row['mode'] ?? 'Campaign'}')} run'
-                : widget.section == 'snapshots'
-                ? 'Audience snapshot'
-                : widget.section == 'deliveries'
-                ? crmLabel('${row['channel']}')
-                : widget.section == 'history'
-                ? 'Delivery update'
-                : 'Customer relationship')}';
-    return SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              label,
-              style: SettingsStyle(context).t(15, w: FontWeight.w600),
-            ),
-            subtitle: row['status'] == null
-                ? null
-                : Text(
-                    crmLabel('${row['status']}'),
-                    style: TextStyle(
-                      color: campaignColor(row['status']).forInk(context),
+  List<Widget> listPage() {
+    final (title, blurb) = sectionTitle;
+    final top = widget.campaignId == null;
+    return [
+      GrowTitle(title, subtitle: blurb),
+      if (top && (c.rows.isNotEmpty || status.isNotEmpty)) ...[
+        SettingsAction(
+          'New campaign',
+          busy: preparing,
+          onPressed: c.writable && !preparing ? edit : null,
+        ),
+        const SizedBox(height: 20),
+        GrowFilters(
+          {
+            '': 'All',
+            'DRAFT': 'Drafts',
+            'PREPARED': 'Ready to send',
+            'ARCHIVED': 'Archived',
+          },
+          selected: status,
+          onSelect: (v) {
+            setState(() => status = v);
+            load();
+          },
+        ),
+      ],
+      if (c.data != null && c.rows.isEmpty)
+        top && status.isEmpty
+            ? GrowEmpty(
+                icon: Icons.campaign_outlined,
+                title: 'No campaigns yet',
+                message:
+                    'Send a weekend offer, news about a new dish, or a thank-you to your regulars.',
+                action: 'Start a campaign',
+                onAction: c.writable && !preparing ? edit : null,
+              )
+            : GrowEmpty(
+                icon: Icons.inbox_outlined,
+                title: 'Nothing here yet',
+                message: top
+                    ? 'No campaigns match this filter.'
+                    : 'It will show here once there is something.',
+              )
+      else if (c.rows.isNotEmpty)
+        SettingsGroup(children: [for (final r in c.rows) row(r)]),
+      if (c.hasMore)
+        SettingsAction(
+          'Show more',
+          secondary: true,
+          busy: c.loading,
+          onPressed: c.loading ? null : () => load(append: true),
+        ),
+      if (top)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SettingsGroup(
+            children: [
+              SettingsRow(
+                'Groups',
+                subtitle: 'Who your campaigns go to',
+                onTap: () => Navigator.push(
+                  context,
+                  setupRoute<void>(
+                    CrmWorkspaceScreen(
+                      runtime: widget.runtime,
+                      area: CrmArea.segments,
                     ),
                   ),
-            trailing: ['targets', 'history'].contains(widget.section)
-                ? null
-                : const Icon(Icons.chevron_right_rounded),
-            onTap: ['targets', 'history'].contains(widget.section)
-                ? null
-                : () => widget.campaignId == null
-                      ? open(campaignId: '${row['campaign_ref']}')
-                      : widget.section == 'runs'
-                      ? open(runId: '${row['run_ref']}')
-                      : widget.section == 'snapshots'
-                      ? open(snapshotId: '${row['snapshot_ref']}')
-                      : open(
-                          runId: widget.runId,
-                          deliveryId: '${row['delivery_ref']}',
-                        ),
+                ),
+              ),
+            ],
           ),
-          if (widget.section == null && widget.campaignId == null)
-            Text(
-              '${crmLabel('${row['objective']}')} ? ${crmLabel('${row['scope_type']}')}',
-              style: Theme.of(context).textTheme.bodySmall,
+        ),
+    ];
+  }
+
+  Widget step(
+    int n,
+    String title,
+    String text, {
+    required bool done,
+    bool now = false,
+  }) {
+    final st = SettingsStyle(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: done
+                  ? const Color(0xFF00A3A3)
+                  : now
+                  ? st.tint
+                  : st.canvas,
+              shape: BoxShape.circle,
+              border: done || now ? null : Border.all(color: st.line),
             ),
-          if (['targets', 'history'].contains(widget.section))
-            ...campaignFacts(row),
-          for (final key in [
-            'target_count',
-            'total_deliveries',
-            'delivered_count',
-            'suppressed_count',
-            'failed_count',
-          ])
-            if (row[key] != null) SettingsFact(crmLabel(key), row[key]),
+            child: done
+                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                : Text(
+                    '$n',
+                    style: st.t(
+                      13,
+                      w: FontWeight.w700,
+                      c: now ? st.teal : st.muted,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: st.t(
+                    15,
+                    w: FontWeight.w600,
+                    c: done || now ? st.ink : st.muted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(text, style: st.t(13, c: st.muted)),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
+  List<Widget> campaignPage() {
+    final row = campaign ?? {};
+    final s = '${row['status']}';
+    final (word, level) = campaignState(s);
+    final archived = s == 'ARCHIVED';
+    final quiet = jsonObject(definition['quiet_hours_policy'] ?? {});
+    final freq = jsonObject(definition['frequency_policy'] ?? {});
+    final channels = [
+      for (final ch in definition['channels'] as List? ?? const [])
+        crmChannel(ch),
+    ];
+    final excluded = [
+      for (final ref
+          in definition['exclusion_segment_refs'] as List? ?? const [])
+        segmentNames['$ref'] ?? '…',
+    ];
+    final ready = s == 'PREPARED' && row['current_snapshot_ref'] != null;
+    return [
+      GrowTitle(
+        '${row['name'] ?? 'Campaign'}',
+        subtitle: campaignGoal(row['objective']),
+        trailing: GrowTag(word, level: level),
+      ),
+      if (s == 'PREPARATION_FAILED')
+        const GrowNotice(
+          'Getting the audience ready didn’t work. Try again.',
+          tone: GrowTone.danger,
+        ),
+      if (s == 'PREPARING')
+        const GrowNotice(
+          'We’re getting your audience ready. Pull down in a moment.',
+          tone: GrowTone.attention,
+        ),
+      if (!archived) ...[
+        SettingsGroup(
+          children: [
+            step(1, 'Set up', 'Who it goes to and how', done: true),
+            step(
+              2,
+              'Get the audience ready',
+              'We work out who can get it right now',
+              done: ready,
+              now: !ready,
+            ),
+            step(
+              3,
+              'Write and send',
+              'Send now or pick a time',
+              done: false,
+              now: ready,
+            ),
+          ],
+        ),
+        if (ready)
+          SettingsAction(
+            'Write and send',
+            busy: action == '$campaignPath/runs' || preparing && action == null,
+            onPressed: c.writable && !preparing ? createRun : null,
+          )
+        else if (s != 'PREPARING')
+          SettingsAction(
+            'Get the audience ready',
+            busy: action == '$campaignPath/prepare',
+            onPressed: c.writable && !preparing ? prepare : null,
+          ),
+        const SizedBox(height: 12),
+        SettingsAction(
+          'Preview who will get it',
+          secondary: true,
+          busy: action == 'preview',
+          onPressed: c.writable && !preparing ? preview : null,
+        ),
+        const SizedBox(height: 24),
+      ],
+      GrowFacts(title: 'Details', [
+        ('Sent to', segmentNames['${definition['source_segment_ref']}'] ?? '…'),
+        if (excluded.isNotEmpty) ('Left out', excluded.join(', ')),
+        ('Sent by', channels.join(', ')),
+        (
+          'Quiet hours',
+          quiet['enabled'] == true
+              ? '${quiet['start'] ?? ''} to ${quiet['end'] ?? ''}'
+              : 'Off',
+        ),
+        if (freq['cap'] != null && freq['window_minutes'] is num)
+          (
+            'Message limit',
+            '${freq['cap']} every ${((freq['window_minutes'] as num) / 1440).ceil()} days',
+          ),
+        (
+          'Open complaints',
+          definition['service_recovery_suppression_enabled'] == false
+              ? 'Still sent'
+              : 'Skipped',
+        ),
+        if (definition['experiment_enabled'] == true)
+          (
+            'Versions',
+            growCount(
+              (definition['experiment_variants'] as List? ?? const []).length,
+              'version',
+            ),
+          ),
+      ]),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Past sends',
+            subtitle: 'Delivery and results',
+            onTap: () => open(section: 'runs'),
+          ),
+          SettingsRow(
+            'Audience lists',
+            subtitle: 'Who was in each audience',
+            onTap: () => open(section: 'snapshots'),
+          ),
+          if (!archived)
+            SettingsRow(
+              'Edit campaign',
+              onTap: c.writable && !preparing ? edit : null,
+            ),
+        ],
+      ),
+      if (!archived)
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Archive campaign',
+              danger: true,
+              onTap: c.writable ? () => mutate('archive') : null,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> snapshotPage(JsonObject r) {
+    final (word, level) = campaignState(r['status']);
+    final left = [
+      ('Started with', r['source_count']),
+      ('In a group you left out', r['segment_exclusion_count']),
+      ('Privacy limits', r['privacy_suppressed_count']),
+      ('Open complaints', r['service_recovery_suppressed_count']),
+      ('Haven’t agreed to marketing', r['consent_suppressed_count']),
+      ('Held back to compare', r['control_count']),
+    ];
+    return [
+      GrowTitle(
+        'Audience list',
+        subtitle:
+            'Made ${growWhen(r['completed_at'] ?? r['created_at']).toLowerCase()}',
+        trailing: GrowTag(word, level: level),
+      ),
+      if (r['error_code'] != null || r['dead_lettered'] == true)
+        const GrowNotice(
+          'This audience didn’t finish. Go back and get it ready again.',
+          tone: GrowTone.danger,
+        ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats([
+          (growNumber(r['target_count'] ?? 0), 'Will get it'),
+          (growNumber(r['source_count'] ?? 0), 'In the group'),
+        ]),
+      ),
+      GrowFacts(title: 'How we got there', [
+        for (final l in left)
+          if (l.$2 is num && (l.$2 as num) > 0) (l.$1, growNumber(l.$2)),
+      ]),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'See who’s in it',
+            onTap: () =>
+                open(section: 'targets', snapshotId: widget.snapshotId),
+          ),
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(left: 4),
+        child: _Muted(
+          'We check permission and quiet hours again just before each message goes out.',
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> runPage(JsonObject r) {
+    final s = '${r['status']}';
+    final (word, level) = campaignState(s);
+    final finished = [
+      'COMPLETED',
+      'COMPLETED_WITH_FAILURES',
+      'CANCELLED',
+      'FAILED',
+    ].contains(s);
+    return [
+      GrowTitle(
+        r['mode'] == 'SCHEDULED' && !finished && r['scheduled_for'] != null
+            ? 'Scheduled send'
+            : 'Send',
+        subtitle: r['mode'] == 'SCHEDULED' && r['scheduled_for'] != null
+            ? 'For ${growWhen(r['scheduled_for']).toLowerCase()}'
+            : 'Started ${growWhen(r['started_at'] ?? r['created_at']).toLowerCase()}',
+        trailing: GrowTag(word, level: level),
+      ),
+      if (mock)
+        const GrowNotice('This is practice mode. No real messages are sent.'),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats(
+          [
+            (growNumber(r['delivered_count'] ?? 0), 'Delivered'),
+            (growNumber(r['handed_off_count'] ?? 0), 'On their way'),
+            (growNumber(r['failed_count'] ?? 0), 'Failed'),
+          ],
+          footer: (r['suppressed_count'] as num? ?? 0) > 0
+              ? '${growNumber(r['suppressed_count'])} not sent because of permission, quiet hours or limits'
+              : null,
+        ),
+      ),
+      GrowFacts([
+        ('Messages', growNumber(r['total_deliveries'] ?? 0)),
+        if (r['completed_at'] != null)
+          ('Finished', growWhen(r['completed_at'])),
+        if (r['cancelled_at'] != null) ('Stopped', growWhen(r['cancelled_at'])),
+      ]),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Each message',
+            onTap: () => open(section: 'deliveries', runId: widget.runId),
+          ),
+        ],
+      ),
+      if (['RUNNING', 'QUEUED', 'SCHEDULED'].contains(s))
+        SettingsAction(
+          'Pause sending',
+          secondary: true,
+          busy: action == '$runPath/pause',
+          onPressed: c.writable ? () => mutate('pause') : null,
+        ),
+      if (s == 'PAUSED')
+        SettingsAction(
+          'Carry on sending',
+          busy: action == '$runPath/resume',
+          onPressed: c.writable ? () => mutate('resume') : null,
+        ),
+      if (!finished) ...[
+        const SizedBox(height: 24),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Stop this send',
+              danger: true,
+              onTap: c.writable ? () => mutate('cancel') : null,
+            ),
+          ],
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> deliveryPage(JsonObject r) {
+    final (word, level) = campaignState(r['status']);
+    return [
+      GrowTitle(
+        crmChannel(r['channel']),
+        subtitle: r['is_control'] == true
+            ? 'Held back to compare results'
+            : r['variant_key'] != null
+            ? 'Version ${r['variant_key']}'
+            : null,
+        trailing: GrowTag(word, level: level),
+      ),
+      if ('${r['suppression_reason'] ?? ''}'.isNotEmpty)
+        GrowNotice(
+          'Not sent: ${campaignReason(r['suppression_reason']).toLowerCase()}.',
+          tone: GrowTone.attention,
+        ),
+      GrowFacts([
+        (
+          'Allowed marketing',
+          r['consent_eligible_at_handoff'] == true
+              ? 'Yes'
+              : r['consent_eligible_at_handoff'] == false
+              ? 'No'
+              : '',
+        ),
+        if (r['handed_off_at'] != null) ('Sent', growWhen(r['handed_off_at'])),
+        if (r['completed_at'] != null)
+          ('Finished', growWhen(r['completed_at'])),
+        if ((r['attempt_count'] as num? ?? 0) > 1)
+          ('Tries', growNumber(r['attempt_count'])),
+        if (r['next_attempt_at'] != null)
+          ('Next try', growWhen(r['next_attempt_at'])),
+      ]),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'What happened',
+            onTap: () => open(
+              section: 'history',
+              runId: widget.runId,
+              deliveryId: widget.deliveryId,
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: settingsTitledBar(context, title),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                children: [
-                  if (widget.campaignId == null) ...[
-                    const Text(
-                      'Reach the right customers',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Define an audience, prepare it, then follow each delivery.',
-                    ),
-                    const SizedBox(height: 20),
-                    SettingsAction(
-                      'New campaign',
-                      icon: Icons.add_rounded,
-                      busy: preparing,
-                      onPressed: c.writable && !preparing ? edit : null,
-                    ),
-                    SettingsLink(
-                      'Manage segments',
-                      Icons.filter_alt_outlined,
-                      onTap: () => Navigator.push(
-                        context,
-                        setupRoute<void>(
-                          CrmWorkspaceScreen(
-                            runtime: widget.runtime,
-                            area: CrmArea.segments,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final value in ['', ...campaignStates])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(
-                                  value.isEmpty ? 'All' : crmLabel(value),
-                                ),
-                                selected: status == value,
-                                onSelected: c.loading
-                                    ? null
-                                    : (_) {
-                                        setState(() => status = value);
-                                        load();
-                                      },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                  ],
-                  if (c.loading && c.data == null)
-                    const PremiumSkeleton(detail: true)
-                  else if (c.error != null) ...[
-                    SettingsNote(c.error!, warning: true),
-                    SettingsAction(
-                      'Refresh',
-                      onPressed: c.loading ? null : load,
-                      secondary: true,
-                    ),
-                  ],
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A saved change still needs confirmation. Retry it before making another change.',
-                      warning: true,
-                    ),
-                    SettingsAction(
-                      'Retry saved change',
-                      busy: c.busy,
-                      onPressed: c.busy
-                          ? null
-                          : () async {
-                              final saved = await c.save();
-                              if (mounted) {
-                                await feedback(
-                                  saved == null
-                                      ? c.error ?? 'Still not confirmed.'
-                                      : 'Your saved change is confirmed.',
-                                  success: saved != null,
-                                );
-                                if (mounted) await load();
-                              }
-                            },
-                    ),
-                  ],
-                  if (c.data != null && listing && c.rows.isEmpty)
-                    SettingsCard(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 28),
-                        child: Column(
-                          children: [
-                            Text(
-                              widget.campaignId == null
-                                  ? 'Your next campaign starts here'
-                                  : 'Nothing here yet',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              widget.campaignId == null
-                                  ? 'Start one for a group of your customers.'
-                                  : 'Pull down to check for updates.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (listing)
-                    for (final row in c.rows)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: item(row),
-                      ),
-                  if (c.hasMore)
-                    SettingsAction(
-                      'Load more',
-                      secondary: true,
-                      busy: c.loading,
-                      onPressed: c.loading ? null : () => load(append: true),
-                    ),
-                  if (!listing && c.record != null) ...[
-                    SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${campaign?['name'] ?? title}',
-                            style: SettingsStyle(
-                              context,
-                            ).t(22, w: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            crmLabel(
-                              '${(campaign ?? c.record)?['status'] ?? ''}',
-                            ),
-                            style: TextStyle(
-                              color: campaignColor(
-                                (campaign ?? c.record)?['status'],
-                              ).forInk(context),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ...campaignFacts(campaign ?? c.record!),
-                        ],
-                      ),
-                    ),
-                    if (campaignDetail)
-                      SettingsCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SettingsHeading('Audience & safeguards'),
-                            SettingsFact(
-                              'Source segment',
-                              segmentNames['${definition['source_segment_ref']}'] ??
-                                  'Loading',
-                            ),
-                            for (final ref
-                                in definition['exclusion_segment_refs']
-                                        as List? ??
-                                    [])
-                              SettingsFact(
-                                'Excluded segment',
-                                segmentNames['$ref'] ?? 'Loading',
-                              ),
-                            ...campaignFacts(definition),
-                          ],
-                        ),
-                      ),
-                    if (widget.snapshotId != null && !listing)
-                      const SettingsNote(
-                        'Snapshot eligibility is historical. Consent and safeguards are checked again before sending.',
-                      ),
-                    if (mock && widget.runId != null)
-                      const SettingsNote(
-                        'Mock runs simulate consent suppression. They do not send messages.',
-                      ),
-                    for (final w in actions())
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: w,
-                      ),
-                  ],
-                ],
-              ),
-            ),
+    builder: (context, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        if (c.pending != null)
+          GrowNotice(
+            'Your last change hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: c.busy ? null : 'Try again',
+            onAction: () async {
+              final saved = await c.save();
+              if (!mounted) return;
+              await feedback(
+                saved == null ? c.error ?? 'Still not confirmed.' : 'Confirmed',
+                success: saved != null,
+              );
+              if (mounted) await load();
+            },
           ),
-        ),
-      ),
+        if (c.error != null && c.pending == null)
+          GrowNotice(
+            c.error!,
+            tone: GrowTone.danger,
+            action: c.loading ? null : 'Try again',
+            onAction: load,
+          ),
+        if (c.loading && c.data == null)
+          const PremiumSkeleton(detail: true)
+        else if (listing)
+          ...listPage()
+        else if (c.record != null)
+          ...(campaignDetail && widget.deliveryId == null
+              ? campaignPage()
+              : widget.deliveryId != null
+              ? deliveryPage(c.record!)
+              : widget.runId != null
+              ? runPage(c.record!)
+              : snapshotPage(c.record!)),
+      ],
     ),
   );
 }
 
-List<Widget> campaignFacts(JsonObject data, {int depth = 0}) => [
-  for (final e in data.entries.where(
-    (e) =>
-        !e.key.endsWith('_ref') &&
-        !e.key.endsWith('_refs') &&
-        ![
-          'business_id',
-          'definition_hash',
-          'audience_hash',
-          'version',
-          'name',
-          'status',
-          'experiment_bucket',
-          'notification_request_ref',
-        ].contains(e.key),
-  ))
-    if (e.value is Map && depth < 2) ...[
-      const SizedBox(height: 12),
-      SettingsHeading(crmLabel(e.key)),
-      ...campaignFacts(jsonObject(e.value), depth: depth + 1),
-    ] else if (e.value is List && depth < 2) ...[
-      const SizedBox(height: 12),
-      SettingsHeading(crmLabel(e.key)),
-      for (final v in e.value as List)
-        if (v is Map)
-          ...campaignFacts(jsonObject(v), depth: depth + 1)
-        else
-          SettingsFact('', crmLabel('$v')),
-    ] else if (e.value is! Map && e.value is! List)
-      SettingsFact(
-        crmLabel(e.key),
-        e.value == null
-            ? 'Unavailable'
-            : e.key.endsWith('_at') ||
-                  e.key == 'scheduled_for' ||
-                  e.key == 'evaluation_as_of'
-            ? supportDate(e.value)
-            : e.value is bool
-            ? e.value == true
-                  ? 'Yes'
-                  : 'No'
-            : e.value is String
-            ? RegExp(r'^[A-Z][A-Z0-9_]*$').hasMatch('${e.value}')
-                  ? crmLabel('${e.value}')
-                  : '${e.value}'
-            : '${e.value}',
-      ),
-];
+class _Muted extends StatelessWidget {
+  const _Muted(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return Text(text, style: st.t(13, c: st.muted).copyWith(height: 1.4));
+  }
+}
 
+/// "Who will get it": the audience preview before anything is sent.
 class CampaignEvidenceScreen extends StatelessWidget {
   const CampaignEvidenceScreen({
     super.key,
@@ -1176,32 +1338,76 @@ class CampaignEvidenceScreen extends StatelessWidget {
   final String title;
   final JsonObject data;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: settingsTitledBar(context, title),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final channels = [
+      for (final ch in data['channels'] as List? ?? const [])
+        if (ch is Map) jsonObject(ch),
+    ];
+    final sample = [
+      for (final s in data['sample'] as List? ?? const [])
+        if (s is Map) jsonObject(s),
+    ];
+    final warnings = [
+      for (final w in data['warnings'] as List? ?? const [])
+        w is Map ? '${w['message'] ?? crmLabel(w['code'])}' : crmLabel(w),
+    ];
+    final left = [
+      ('In a group you left out', data['segment_exclusion_count']),
+      ('Privacy limits', data['privacy_suppressed_count']),
+      ('Open complaints', data['service_recovery_suppressed_count']),
+      ('Haven’t agreed to marketing', data['consent_suppressed_count']),
+      ('Held back to compare', data['control_count']),
+    ];
+    return GrowPage(
+      children: [
+        GrowTitle(title, subtitle: 'A preview only. Nothing has been sent.'),
+        for (final w in warnings) GrowNotice(w, tone: GrowTone.attention),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowStats([
+            (growNumber(data['target_count'] ?? 0), 'Will get it'),
+            (growNumber(data['source_count'] ?? 0), 'In the group'),
+          ]),
+        ),
+        if (channels.isNotEmpty)
+          GrowFacts(title: 'By how it’s sent', [
+            for (final ch in channels)
+              (
+                crmChannel(ch['channel']),
+                '${growNumber(ch['consent_eligible_count'] ?? 0)} allowed',
+              ),
+          ]),
+        GrowFacts(title: 'Left out', [
+          for (final l in left)
+            if (l.$2 is num && (l.$2 as num) > 0) (l.$1, growNumber(l.$2)),
+        ]),
+        if (sample.isNotEmpty) ...[
+          const GrowSectionTitle('Some of the people'),
+          SettingsGroup(
             children: [
-              const SettingsNote(
-                'This preview does not send messages or grant permission to contact customers.',
-              ),
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: campaignFacts(data),
+              for (final s in sample.take(10))
+                SettingsRow(
+                  '${s['display_label'] ?? 'Customer'}',
+                  leading: GrowAvatar('${s['display_label'] ?? 'Customer'}'),
+                  subtitle: s['is_control'] == true
+                      ? 'Held back to compare results'
+                      : campaignReason(s['reason_code']),
+                  oneLine: true,
                 ),
-              ),
             ],
           ),
+        ],
+        Text(
+          'Permission is checked again for each person just before sending.',
+          style: st.t(13, c: st.muted),
         ),
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
+/// Split the audience into versions, in percentages.
 class CampaignVariantsScreen extends StatefulWidget {
   const CampaignVariantsScreen({
     super.key,
@@ -1215,60 +1421,97 @@ class CampaignVariantsScreen extends StatefulWidget {
 }
 
 class _CampaignVariantsScreenState extends State<CampaignVariantsScreen> {
-  late final variants = widget.initial
-      .map((v) => Map<String, dynamic>.from(v))
-      .toList();
+  late final variants = widget.initial.isNotEmpty
+      ? widget.initial.map((v) => Map<String, dynamic>.from(v)).toList()
+      : [
+          {
+            'variant_key': 'A',
+            'display_name': 'Version A',
+            'allocation_bps': 4500,
+            'is_control': false,
+          },
+          {
+            'variant_key': 'B',
+            'display_name': 'Version B',
+            'allocation_bps': 4500,
+            'is_control': false,
+          },
+          {
+            'variant_key': 'CONTROL',
+            'display_name': 'Held back',
+            'allocation_bps': 1000,
+            'is_control': true,
+          },
+        ];
   String? error;
+
+  int get total => variants.fold<int>(
+    0,
+    (s, v) => s + ((v['allocation_bps'] as num?)?.toInt() ?? 0),
+  );
+
   Future<void> edit([int? index]) async {
     final v = index == null ? <String, dynamic>{} : variants[index];
+    final next = String.fromCharCode(
+      65 + variants.where((v) => v['is_control'] != true).length,
+    );
     final result = await productionForm(
       context,
-      'Audience variant',
+      index == null ? 'Add a version' : 'Edit version',
       [
         PurchaseField(
-          'variant_key',
-          'Variant key',
-          required: true,
-          initial:
-              v['variant_key'] ??
-              (widget.mock ? 'VARIANT_${variants.length + 1}' : null),
-        ),
-        PurchaseField(
           'display_name',
-          'Display name',
+          'Name',
           required: true,
-          initial:
-              v['display_name'] ??
-              (widget.mock ? 'Audience ${variants.length + 1}' : null),
+          initial: v['display_name'] ?? 'Version $next',
         ),
         PurchaseField(
-          'allocation_bps',
-          'Allocation (basis points)',
+          'percent',
+          'Share of the audience (%)',
           kind: 'number',
           required: true,
-          max: 10000,
-          initial: v['allocation_bps'] ?? (widget.mock ? 5000 : null),
+          min: 1,
+          max: 100,
+          initial: v['allocation_bps'] is num
+              ? ((v['allocation_bps'] as num) / 100).round()
+              : null,
         ),
         PurchaseField(
           'is_control',
-          'Control group',
+          'Hold back (send nothing)',
           kind: 'bool',
           initial: v['is_control'],
+          hint: 'Lets you compare against people who got no message.',
         ),
       ],
-      validate: (b) =>
-          !RegExp(r'^[A-Z0-9_]{1,32}$').hasMatch('${b['variant_key']}')
-          ? 'Use an uppercase key of up to 32 letters, digits or underscores.'
-          : '${b['display_name']}'.length > 80
-          ? 'Keep the display name within 80 characters.'
+      submitLabel: index == null ? 'Add version' : 'Save version',
+      validate: (b) => '${b['display_name']}'.length > 80
+          ? 'Keep the name under 80 letters.'
           : null,
     );
     if (result != null && mounted) {
+      final control = result['is_control'] == true;
       setState(() {
+        final item = {
+          'variant_key':
+              v['variant_key'] ??
+              (control
+                  ? 'CONTROL'
+                  : '${result['display_name']}'
+                        .toUpperCase()
+                        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
+                        .replaceAll(RegExp(r'^_+|_+$'), '')
+                        .padRight(1, next)),
+          'display_name': '${result['display_name']}'.trim(),
+          'allocation_bps': (result['percent'] as int) * 100,
+          'is_control': control,
+        };
+        final key = '${item['variant_key']}';
+        if (key.length > 32) item['variant_key'] = key.substring(0, 32);
         if (index == null) {
-          variants.add(result);
+          variants.add(item);
         } else {
-          variants[index] = result;
+          variants[index] = item;
         }
         error = null;
       });
@@ -1277,74 +1520,83 @@ class _CampaignVariantsScreenState extends State<CampaignVariantsScreen> {
 
   void save() {
     final controls = variants.where((v) => v['is_control'] == true).toList();
-    if (variants.isEmpty ||
-        variants.length > 6 ||
-        controls.length > 1 ||
-        variants.where((v) => v['is_control'] != true).isEmpty ||
-        variants.where((v) => v['is_control'] != true).length > 5 ||
-        controls.any((v) => (v['allocation_bps'] as int) > 5000) ||
-        variants.fold<int>(0, (sum, v) => sum + (v['allocation_bps'] as int)) !=
-            10000 ||
-        variants.map((v) => v['variant_key']).toSet().length !=
-            variants.length) {
-      setState(
-        () => error =
-            'Use one to five treatment variants and at most one control (up to 5,000 basis points). Unique keys and allocations totaling 10,000 are required.',
-      );
+    final treatments = variants.where((v) => v['is_control'] != true).length;
+    String? problem;
+    if (treatments < 1 || treatments > 5) {
+      problem = 'Use between 1 and 5 versions that get a message.';
+    } else if (controls.length > 1) {
+      problem = 'Only one group can be held back.';
+    } else if (controls.any((v) => (v['allocation_bps'] as int) > 5000)) {
+      problem = 'Hold back 50% or less.';
+    } else if (total != 10000) {
+      problem =
+          'The shares must add up to 100%. Right now they add up to ${total ~/ 100}%.';
+    } else if (variants.map((v) => v['variant_key']).toSet().length !=
+        variants.length) {
+      problem = 'Give each version a different name.';
+    }
+    if (problem != null) {
+      setState(() => error = problem);
       return;
     }
     Navigator.pop(context, variants);
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: settingsTitledBar(context, 'Audience split'),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const SettingsNote(
-            '10,000 basis points = 100%. Control customers are held out from delivery.',
-          ),
-          for (var i = 0; i < variants.length; i++)
-            SettingsCard(
-              child: Column(
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${variants[i]['display_name']}'),
-                    subtitle: Text(
-                      '${variants[i]['allocation_bps']} basis points${variants[i]['is_control'] == true ? ' ? Control' : ''}',
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => edit(i),
-                    ),
-                  ),
-                  SettingsAction(
-                    'Remove variant',
-                    secondary: true,
-                    danger: true,
-                    onPressed: () => setState(() => variants.removeAt(i)),
-                  ),
-                ],
-              ),
-            ),
-          if (error != null) SettingsNote(error!, warning: true),
-          if (variants.length < 6)
-            SettingsAction(
-              'Add variant',
-              secondary: true,
-              icon: Icons.add_rounded,
-              onPressed: edit,
-            ),
-          const SizedBox(height: 12),
-          SettingsAction(
-            'Use audience split',
-            onPressed: variants.isEmpty ? null : save,
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return GrowPage(
+      bottom: SettingsAction(
+        'Use these versions',
+        onPressed: variants.isEmpty ? null : save,
       ),
-    ),
-  );
+      children: [
+        const GrowTitle(
+          'Test versions',
+          subtitle:
+              'Split the audience so each part gets a different message. The shares add up to 100%.',
+        ),
+        if (error != null) GrowNotice(error!, tone: GrowTone.danger),
+        SettingsGroup(
+          children: [
+            for (var i = 0; i < variants.length; i++)
+              SettingsRow(
+                '${variants[i]['display_name']}',
+                subtitle: variants[i]['is_control'] == true
+                    ? 'Held back, gets nothing'
+                    : 'Gets a message',
+                trailingWidget: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${((variants[i]['allocation_bps'] as num) / 100).round()}%',
+                      style: st.t(15, w: FontWeight.w600),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove',
+                      onPressed: () => setState(() => variants.removeAt(i)),
+                      icon: Icon(Icons.close_rounded, color: st.muted),
+                    ),
+                  ],
+                ),
+                onTap: () => edit(i),
+              ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 16),
+          child: Text(
+            'Total: ${total ~/ 100}%',
+            style: st.t(
+              14,
+              w: FontWeight.w600,
+              c: total == 10000 ? st.teal : st.amber,
+            ),
+          ),
+        ),
+        if (variants.length < 6)
+          SettingsAction('Add a version', secondary: true, onPressed: edit),
+      ],
+    );
+  }
 }

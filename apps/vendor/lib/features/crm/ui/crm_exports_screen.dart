@@ -3,14 +3,12 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
-import '../../orders/ui/order_form_sheet.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_verification_screen.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/crm_export_controller.dart';
 import '../state/crm_workspace_controller.dart';
 import 'crm_editors.dart';
@@ -44,7 +42,7 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
   }
 
   Future<void> message(String title, String text, {bool success = false}) =>
-      showOrderFeedback(
+      settingsFeedback(
         context,
         title: title,
         message: text,
@@ -95,72 +93,83 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
     try {
       JsonObject? body;
       if (!retry) {
-        final config = await productionForm(context, 'New export', [
-          const PurchaseField(
-            'export_type',
-            'Dataset',
-            kind: 'select',
-            required: true,
-            initial: 'CUSTOMER_SUMMARY',
-            options: exportTypes,
-          ),
-          const PurchaseField(
-            'format',
-            'File format',
-            kind: 'select',
-            required: true,
-            initial: 'CSV',
-            options: {'CSV': 'CSV spreadsheet', 'JSONL': 'JSON Lines'},
-          ),
-          PurchaseField(
-            'scope_type',
-            'Data scope',
-            kind: 'select',
-            required: true,
-            initial: c.app.scope.branchId == null ? 'BUSINESS' : 'BRANCH',
-            options: const {
-              'BUSINESS': 'Whole business',
-              'BRANCH': 'One branch',
-            },
-          ),
-          const PurchaseField(
-            'row_limit',
-            'Maximum rows',
-            kind: 'number',
-            required: true,
-            initial: 100000,
-            min: 1,
-            max: 250000,
-          ),
-        ]);
-        if (config == null || !mounted) return;
-        body = {...config, 'filter': <String, dynamic>{}};
-        if (config['scope_type'] == 'BRANCH') {
-          String? branch = c.app.scope.branchId;
-          if (branch == null) {
-            final sc = SettingsController(c.app, SettingsKind.branches);
-            try {
-              final branches = await sc.all(
-                '/api/v1/vendor/businesses/{businessId}/branches',
-                sc.scope,
-              );
-              if (!mounted) return;
-              final selected = await crmChoose(context, 'Export branch', {
-                for (final b in branches) '${b['id']}': '${b['name']}',
-              });
-              if (selected == null || selected.isEmpty || !mounted) return;
-              branch = selected.single;
-            } finally {
-              sc.dispose();
-            }
+        final sc = SettingsController(c.app, SettingsKind.branches);
+        Map<String, String> branches = const {};
+        try {
+          if (c.app.scope.branchId == null) {
+            final rows = await sc.all(
+              '/api/v1/vendor/businesses/{businessId}/branches',
+              sc.scope,
+            );
+            branches = {for (final b in rows) '${b['id']}': '${b['name']}'};
           }
-          body['branch_ref'] = branch;
+        } finally {
+          sc.dispose();
         }
+        if (!mounted) return;
+        final config = await productionForm(
+          context,
+          'New download',
+          [
+            const PurchaseField(
+              'export_type',
+              'What to download',
+              kind: 'select',
+              required: true,
+              initial: 'CUSTOMER_SUMMARY',
+              options: _kinds,
+            ),
+            if (branches.length > 1)
+              PurchaseField(
+                'branch',
+                'Which branch',
+                kind: 'select',
+                options: branches,
+                hint: 'Leave empty for all branches.',
+              ),
+            const PurchaseField(
+              'archived',
+              'Include archived',
+              kind: 'bool',
+              hint: 'Customers or accounts you have archived.',
+            ),
+            const PurchaseField(
+              'format',
+              'File type',
+              kind: 'select',
+              required: true,
+              initial: 'CSV',
+              options: {
+                'CSV': 'Spreadsheet (opens in Excel)',
+                'JSONL': 'JSON file (for developers)',
+              },
+            ),
+          ],
+          subtitle: 'Choose what you need. We’ll prepare the file for you.',
+          submitLabel: 'Continue',
+        );
+        if (config == null || !mounted) return;
+        final type = '${config['export_type']}';
+        final branch = c.app.scope.branchId ?? config['branch'] as String?;
+        body = {
+          'export_type': type,
+          'format': config['format'],
+          'scope_type': branch == null ? 'BUSINESS' : 'BRANCH',
+          'branch_ref': ?branch,
+          'row_limit': 100000,
+          'filter': <String, dynamic>{},
+        };
         final filter = body['filter'] as JsonObject;
-        if (config['export_type'] == 'SEGMENT_MEMBERS') {
+        if (config['archived'] != true) {
+          if (type == 'CUSTOMER_SUMMARY') filter['statuses'] = ['ACTIVE'];
+          if (type == 'CORPORATE_CUSTOMERS') {
+            filter['statuses'] = ['PROSPECT', 'ACTIVE', 'ON_HOLD', 'INACTIVE'];
+          }
+        }
+        if (type == 'SEGMENT_MEMBERS') {
           final rows = await choices('$crmBase/segments', 'segments');
           if (!mounted) return;
-          final selected = await crmChoose(context, 'Choose segment', {
+          final selected = await crmChoose(context, 'Which group', {
             for (final r in rows)
               if (r['status'] != 'ARCHIVED')
                 '${r['segment_ref']}': '${r['name']}',
@@ -168,117 +177,30 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
           if (selected == null || selected.isEmpty || !mounted) return;
           filter['segment_ref'] = selected.single;
         }
-        if (config['export_type'] == 'CAMPAIGN_PERFORMANCE_SUMMARY') {
+        if (type == 'CAMPAIGN_PERFORMANCE_SUMMARY') {
           final rows = await choices('$crmBase/campaigns', 'campaigns');
           if (!mounted) return;
-          final selected = await crmChoose(context, 'Campaign filter', {
-            for (final r in rows) '${r['campaign_ref']}': '${r['name']}',
-          }, optional: true);
+          final selected = await crmChoose(
+            context,
+            'Which campaign',
+            {for (final r in rows) '${r['campaign_ref']}': '${r['name']}'},
+            optional: true,
+            subtitle: 'Pick none to get every campaign.',
+          );
           if (selected == null || !mounted) return;
           if (selected.isNotEmpty) filter['campaign_ref'] = selected.single;
         }
-        if ([
-          'INTELLIGENCE_SCORES',
-          'CUSTOMER_SUMMARY',
-        ].contains(config['export_type'])) {
-          final bands = await crmChoose(
-            context,
-            'Risk bands',
-            const {
-              'LOW': 'Low',
-              'MEDIUM': 'Medium',
-              'HIGH': 'High',
-              'CRITICAL': 'Critical',
-            },
-            multiple: true,
-            optional: true,
-          );
-          if (bands == null || !mounted) return;
-          if (bands.isNotEmpty) filter['risk_bands'] = bands;
-          final states = await crmChoose(
-            context,
-            'Score availability',
-            const {
-              'NOT_AVAILABLE': 'Not available',
-              'CURRENT': 'Current',
-              'STALE': 'Stale',
-              'FAILED': 'Failed',
-            },
-            multiple: true,
-            optional: true,
-          );
-          if (states == null || !mounted) return;
-          if (states.isNotEmpty) filter['score_states'] = states;
-          if (config['export_type'] == 'INTELLIGENCE_SCORES') {
-            final model = await crmChoose(context, 'Score model', const {
-              'RFM_V1': 'Recency, frequency and spend',
-              'CHURN_V1': 'Churn risk',
-            }, optional: true);
-            if (model == null || !mounted) return;
-            if (model.isNotEmpty) filter['model_key'] = model.single;
-          }
-        }
-        final statuses = switch (config['export_type']) {
-          'CUSTOMER_SUMMARY' => const {
-            'ACTIVE': 'Active',
-            'ARCHIVED': 'Archived',
-          },
-          'CORPORATE_CUSTOMERS' => const {
-            'PROSPECT': 'Prospect',
-            'ACTIVE': 'Active',
-            'ON_HOLD': 'On hold',
-            'INACTIVE': 'Inactive',
-            'ARCHIVED': 'Archived',
-          },
-          'CAMPAIGN_PERFORMANCE_SUMMARY' => const {
-            'COMPLETED_WITH_FAILURES': 'Completed with failures',
-            'SCHEDULED': 'Scheduled',
-            'QUEUED': 'Queued',
-            'RUNNING': 'Running',
-            'PAUSED': 'Paused',
-            'COMPLETED': 'Completed',
-            'CANCELLED': 'Cancelled',
-            'FAILED': 'Failed',
-          },
-          _ => const <String, String>{},
-        };
-        if (statuses.isNotEmpty) {
-          final selected = await crmChoose(
-            context,
-            'Status filter',
-            statuses,
-            multiple: true,
-            optional: true,
-          );
-          if (selected == null || !mounted) return;
-          if (selected.isNotEmpty) filter['statuses'] = selected;
-        }
-        final confirmation = await showModalBottomSheet<JsonObject>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => OrderFormSheet(
-            title: 'Create export?',
-            message:
-                '${exportTypes[config['export_type']]} - ${config['format']}. Up to ${config['row_limit']} rows from ${config['scope_type'] == 'BUSINESS' ? 'your business' : 'the selected branch'}. The server controls eligible records and exported fields.',
-            fields: const [],
-            icon: Icons.file_download_outlined,
-          ),
-        );
-        if (confirmation == null || !mounted) return;
       }
-      final grant = await verify('crm.export.create', 'Verify export creation');
+      final grant = await verify('crm.export.create', 'Confirm it’s you');
       if (grant == null || !mounted) return;
       final result = await c.createExport(grant, settings: body);
       if (!mounted) return;
-      await message(
-        result == null ? 'Export not confirmed' : 'Export queued',
-        result == null
-            ? c.error ?? 'Try again.'
-            : 'Your export is being prepared. Check its status before downloading.',
-        success: result != null,
-      );
+      if (result == null) {
+        await message(
+          'Couldn’t start the download',
+          c.error ?? 'Please try again.',
+        );
+      }
       if (!mounted) return;
       if (result != null) {
         await load();
@@ -296,8 +218,8 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
     } catch (_) {
       if (mounted) {
         await message(
-          'Export unavailable',
-          'The export could not be prepared. Refresh and try again.',
+          'Couldn’t start the download',
+          'Pull down to refresh, then try again.',
         );
       }
     } finally {
@@ -318,20 +240,16 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
     });
     try {
       if (!retry) {
-        final confirm = await showModalBottomSheet<JsonObject>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => OrderFormSheet(
-            title: 'Cancel this export?',
-            message:
-                'Preparation will stop and any saved export file on the server will be revoked.',
-            fields: const [],
-            icon: Icons.cancel_outlined,
-          ),
+        final ready = c.record?['status'] == 'READY';
+        final confirm = await confirmSettings(
+          context,
+          ready ? 'Delete this file?' : 'Stop preparing?',
+          ready
+              ? 'It can’t be downloaded after this. You can always make a new one.'
+              : 'The file won’t be made. You can always start a new one.',
+          danger: true,
         );
-        if (confirm == null || !mounted) return;
+        if (!confirm || !mounted) return;
       }
       final result = await c.save(
         method: retry ? null : 'POST',
@@ -341,10 +259,8 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
       );
       if (!mounted) return;
       await message(
-        result == null ? 'Cancellation not confirmed' : 'Export cancelled',
-        result == null
-            ? c.error ?? 'Try again.'
-            : 'This export is no longer available for download.',
+        result == null ? 'Couldn’t stop it' : 'Done',
+        result == null ? c.error ?? 'Please try again.' : '',
         success: result != null,
       );
       if (mounted) await load();
@@ -365,10 +281,7 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
       action = 'download';
     });
     try {
-      final grant = await verify(
-        'crm.export.download',
-        'Verify export download',
-      );
+      final grant = await verify('crm.export.download', 'Confirm it’s you');
       if (grant == null || !mounted) return;
       final bytes = await c.app.client.crmExportFile(widget.id!, grant);
       if (!mounted) return;
@@ -377,17 +290,13 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
         'karryam-${c.record!['export_type'].toString().toLowerCase()}-${DateTime.now().millisecondsSinceEpoch}.${c.record!['format'] == 'CSV' ? 'csv' : 'jsonl'}',
       );
       if (saved && mounted) {
-        await message(
-          'Export saved',
-          'Your file has been saved to the location you selected.',
-          success: true,
-        );
+        await message('File saved', '', success: true);
       }
     } catch (_) {
       if (mounted) {
         await message(
-          'Download unavailable',
-          'The file could not be saved. Refresh the export and verify again.',
+          'Couldn’t save the file',
+          'Pull down to refresh, then try again.',
         );
       }
     } finally {
@@ -407,231 +316,242 @@ class _CrmExportsScreenState extends State<CrmExportsScreen> {
     super.dispose();
   }
 
+  static const _kinds = {
+    'CUSTOMER_SUMMARY': 'All customers',
+    'SEGMENT_MEMBERS': 'People in one group',
+    'CORPORATE_CUSTOMERS': 'Business customers',
+    'LOYALTY_SUMMARY': 'Points balances',
+    'CAMPAIGN_PERFORMANCE_SUMMARY': 'Campaign results',
+    'INTELLIGENCE_SCORES': 'Customer insights',
+  };
+
+  (String, int) _state(Object? s) => switch ('$s') {
+    'QUEUED' => ('Waiting', 1),
+    'RUNNING' => ('Preparing', 1),
+    'READY' => ('Ready', 0),
+    'FAILED' => ('Failed', 2),
+    'CANCELLED' => ('Cancelled', 1),
+    'EXPIRED' => ('Expired', 1),
+    _ => ('$s', 1),
+  };
+
+  List<Widget> _list() {
+    final st = SettingsStyle(context);
+    return [
+      const GrowTitle(
+        'Download customer list',
+        subtitle:
+            'Get your customers as a spreadsheet you can open in Excel or Google Sheets.',
+      ),
+      if (c.rows.isNotEmpty || status != null) ...[
+        SettingsAction(
+          'New download',
+          busy: acting && action == 'create',
+          onPressed: acting || !c.writable ? null : () => create(),
+        ),
+        const SizedBox(height: 20),
+        GrowFilters(
+          const {
+            '': 'All',
+            'READY': 'Ready',
+            'RUNNING': 'Preparing',
+            'FAILED': 'Failed',
+          },
+          selected: status ?? '',
+          onSelect: (s) {
+            setState(() => status = s.isEmpty ? null : s);
+            load();
+          },
+        ),
+      ],
+      if (c.rows.isEmpty && !c.loading && c.error == null)
+        status == null
+            ? GrowEmpty(
+                icon: Icons.download_outlined,
+                title: 'No downloads yet',
+                message:
+                    'Make one to get your customers, their orders and spend in a spreadsheet.',
+                action: 'Make a download',
+                onAction: acting || !c.writable ? null : () => create(),
+              )
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  'No downloads match this filter.',
+                  textAlign: TextAlign.center,
+                  style: st.t(14, c: st.muted),
+                ),
+              )
+      else if (c.rows.isNotEmpty)
+        SettingsGroup(
+          children: [
+            for (final row in c.rows)
+              Builder(
+                builder: (context) {
+                  final (word, level) = _state(row['status']);
+                  return SettingsRow(
+                    _kinds[row['export_type']] ?? 'Download',
+                    subtitle: [
+                      row['format'] == 'CSV' ? 'Spreadsheet' : 'JSON file',
+                      growWhen(row['requested_at']),
+                    ].join(' · '),
+                    oneLine: true,
+                    trailingWidget: GrowTag(word, level: level),
+                    onTap: acting
+                        ? null
+                        : () async {
+                            await Navigator.push(
+                              context,
+                              setupRoute<void>(
+                                CrmExportsScreen(
+                                  runtime: widget.runtime,
+                                  id: row['export_ref'],
+                                ),
+                              ),
+                            );
+                            if (mounted) await load();
+                          },
+                  );
+                },
+              ),
+          ],
+        ),
+      if (c.hasMore)
+        SettingsAction(
+          'Show more',
+          secondary: true,
+          busy: c.loading,
+          onPressed: c.loading || acting ? null : () => load(more: true),
+        ),
+      if (c.rows.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 4),
+          child: Text(
+            'Files are kept for a short time, then removed to protect your customers.',
+            style: st.t(13, c: st.muted),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _detail(JsonObject r) {
+    final st = SettingsStyle(context);
+    final s = '${r['status']}';
+    final (word, level) = _state(s);
+    final fields = [
+      for (final f in r['fields'] as List? ?? const [])
+        '$f'
+            .replaceAll('_', ' ')
+            .replaceFirstMapped(RegExp(r'^\w'), (m) => m[0]!.toUpperCase()),
+    ];
+    return [
+      GrowTitle(
+        _kinds[r['export_type']] ?? 'Download',
+        subtitle: 'Asked for ${growWhen(r['requested_at']).toLowerCase()}',
+        trailing: GrowTag(word, level: level),
+      ),
+      if (['QUEUED', 'RUNNING'].contains(s))
+        const GrowNotice(
+          'We’re preparing your file. This usually takes a minute. Pull down to check.',
+          tone: GrowTone.attention,
+        ),
+      if (s == 'FAILED')
+        const GrowNotice(
+          'This download didn’t finish. Make a new one to try again.',
+          tone: GrowTone.danger,
+        ),
+      if (s == 'EXPIRED')
+        const GrowNotice(
+          'This file was removed after a while to protect your customers. Make a new one if you need it.',
+        ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats([
+          (growNumber(r['row_count'] ?? 0), 'Rows'),
+          (r['format'] == 'CSV' ? 'Spreadsheet' : 'JSON', 'File type'),
+        ]),
+      ),
+      GrowFacts([
+        ('Covers', r['scope'] == 'BRANCH' ? 'One branch' : 'All branches'),
+        if (r['completed_at'] != null) ('Ready', growWhen(r['completed_at'])),
+        if (r['expires_at'] != null && s == 'READY')
+          ('Available until', growWhen(r['expires_at'])),
+      ]),
+      if (s == 'READY') ...[
+        SettingsAction(
+          'Download file',
+          busy: acting && action == 'download',
+          onPressed: acting || !c.writable ? null : download,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'We’ll ask you to confirm it’s you first.',
+          textAlign: TextAlign.center,
+          style: st.t(13, c: st.muted),
+        ),
+        const SizedBox(height: 24),
+      ],
+      if (fields.isNotEmpty) ...[
+        const GrowSectionTitle('What’s in the file'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowTags(fields),
+        ),
+      ],
+      if (['QUEUED', 'RUNNING', 'READY'].contains(s))
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              s == 'READY' ? 'Delete this file' : 'Stop preparing',
+              danger: true,
+              onTap: acting || !c.writable ? null : () => cancel(),
+            ),
+          ],
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: settingsTitledBar(
-        context,
-        widget.id == null ? 'Download customer list' : 'Download',
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: acting || c.loading || c.busy ? null : () => load(),
-            icon: const Icon(Icons.refresh_rounded),
+    builder: (context, _) => GrowPage(
+      onRefresh: () => load(),
+      children: [
+        if (c.error != null)
+          GrowNotice(
+            c.error!,
+            tone: GrowTone.danger,
+            action: acting || c.loading ? null : 'Try again',
+            onAction: () => load(),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (c.loading && c.data == null)
-                  const PremiumSkeleton(detail: true)
-                else ...[
-                  if (c.error != null) SettingsNote(c.error!, warning: true),
-                  if (c.blocked)
-                    const SettingsNote(
-                      'Saved CRM recovery is unavailable. Resolve it before creating an export.',
-                      warning: true,
-                    ),
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A saved submission needs confirmation before another action.',
-                      warning: true,
-                    ),
-                    if (c.pendingCreation)
-                      SettingsAction(
-                        'Verify and retry saved export',
-                        busy: acting,
-                        onPressed: acting ? null : () => create(retry: true),
-                        icon: Icons.refresh_rounded,
-                      )
-                    else if (RegExp(
-                      r'^/api/v1/vendor/crm/exports/[^/]+/cancel$',
-                    ).hasMatch(c.pending!['path'] as String))
-                      SettingsAction(
-                        'Retry saved cancellation',
-                        busy: acting,
-                        onPressed: acting ? null : () => cancel(retry: true),
-                      )
-                    else
-                      const SettingsNote(
-                        'Finish the saved CRM action in its original screen.',
-                      ),
-                  ],
-                  if (widget.id == null) ...[
-                    const SettingsHeading(
-                      'Your business data',
-                      subtitle: 'Prepare a secure CSV or JSON Lines file.',
-                    ),
-                    SettingsAction(
-                      'Create export',
-                      icon: Icons.add_rounded,
-                      busy: acting && action == 'create',
-                      onPressed: acting || !c.writable ? null : () => create(),
-                    ),
-                    const SizedBox(height: 16),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final s in <String?>[null, ...exportStates])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(
-                                  s == null
-                                      ? 'All'
-                                      : s[0] + s.substring(1).toLowerCase(),
-                                ),
-                                selected: status == s,
-                                onSelected: acting || c.loading
-                                    ? null
-                                    : (_) {
-                                        setState(() => status = s);
-                                        load();
-                                      },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    if (c.rows.isEmpty && !c.loading && c.error == null)
-                      SettingsCard(
-                        child: Column(
-                          children: [
-                            const SettingsHeading(
-                              'No downloads yet',
-                              subtitle:
-                                  'Create one to get your customers as a spreadsheet.',
-                            ),
-                          ],
-                        ),
-                      ),
-                    for (final row in c.rows)
-                      SettingsLink(
-                        exportTypes[row['export_type']] ?? 'Export',
-                        Icons.description_outlined,
-                        subtitle:
-                            '${row['format']} - ${row['status'].toString().toLowerCase()} - ${supportDate(row['requested_at'])}',
-                        onTap: acting
-                            ? null
-                            : () async {
-                                await Navigator.push(
-                                  context,
-                                  setupRoute<void>(
-                                    CrmExportsScreen(
-                                      runtime: widget.runtime,
-                                      id: row['export_ref'],
-                                    ),
-                                  ),
-                                );
-                                if (mounted) await load();
-                              },
-                      ),
-                    if (c.hasMore)
-                      SettingsAction(
-                        'Load more',
-                        secondary: true,
-                        busy: c.loading,
-                        onPressed: c.loading || acting
-                            ? null
-                            : () => load(more: true),
-                      ),
-                  ] else if (c.record != null) ...[
-                    SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SettingsHeading(
-                            exportTypes[c.record!['export_type']] ?? 'Export',
-                          ),
-                          SettingsStatus(c.record!['status']),
-                          SettingsFact('Format', c.record!['format']),
-                          SettingsFact(
-                            'Scope',
-                            c.record!['scope'] == 'BUSINESS'
-                                ? 'Whole business'
-                                : 'Branch',
-                          ),
-                          SettingsFact(
-                            'Rows',
-                            '${c.record!['row_count']} / ${c.record!['row_limit']}',
-                          ),
-                          SettingsFact(
-                            'Requested',
-                            supportDate(c.record!['requested_at']),
-                          ),
-                          if (c.record!['completed_at'] != null)
-                            SettingsFact(
-                              'Completed',
-                              supportDate(c.record!['completed_at']),
-                            ),
-                          if (c.record!['expires_at'] != null)
-                            SettingsFact(
-                              'Available until',
-                              supportDate(c.record!['expires_at']),
-                            ),
-                          if (c.record!['error_code'] != null)
-                            SettingsNote(
-                              'Export failed: ${c.record!['error_code']}',
-                              warning: true,
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (['QUEUED', 'RUNNING'].contains(c.record!['status']))
-                      const SettingsNote(
-                        'Your file is being prepared. Refresh to check progress.',
-                      ),
-                    if (c.record!['status'] == 'READY')
-                      SettingsAction(
-                        'Verify and download',
-                        icon: Icons.file_download_outlined,
-                        busy: acting && action == 'download',
-                        onPressed: acting || !c.writable ? null : download,
-                      ),
-                    if ([
-                      'QUEUED',
-                      'RUNNING',
-                      'READY',
-                    ].contains(c.record!['status']))
-                      SettingsAction(
-                        'Cancel export',
-                        secondary: true,
-                        danger: true,
-                        icon: Icons.cancel_outlined,
-                        busy: acting && action == 'cancel',
-                        onPressed: acting || !c.writable
-                            ? null
-                            : () => cancel(),
-                      ),
-                    if (c.record!['fields'] is List)
-                      SettingsCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SettingsHeading('Included fields'),
-                            for (final field in c.record!['fields'] as List)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text('$field'.replaceAll('_', ' ')),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ],
-              ],
-            ),
+        if (c.blocked)
+          const GrowNotice(
+            'A saved change is stuck. Close this page and open it again.',
+            tone: GrowTone.attention,
           ),
-        ),
-      ),
+        if (c.pending != null)
+          GrowNotice(
+            'Your last request hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: acting
+                ? null
+                : c.pendingCreation
+                ? 'Confirm and try again'
+                : RegExp(
+                    r'^/api/v1/vendor/crm/exports/[^/]+/cancel$',
+                  ).hasMatch(c.pending!['path'] as String)
+                ? 'Try again'
+                : null,
+            onAction: () =>
+                c.pendingCreation ? create(retry: true) : cancel(retry: true),
+          ),
+        if (c.loading && c.data == null)
+          const PremiumSkeleton(detail: true)
+        else if (widget.id == null)
+          ..._list()
+        else if (c.record != null)
+          ..._detail(c.record!),
+      ],
     ),
   );
 }

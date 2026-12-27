@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
-import '../../orders/ui/order_form_sheet.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/crm_workspace_controller.dart';
 import '../state/crm_insights_controller.dart';
-import 'crm_editors.dart';
+import 'crm_design.dart' show crmLabel;
+import 'crm_words.dart';
 
 class CrmInsightsScreen extends StatefulWidget {
   const CrmInsightsScreen({
@@ -29,13 +27,34 @@ class CrmInsightsScreen extends StatefulWidget {
 class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
   late final c = CrmInsightsController(widget.runtime, model: widget.model);
   late String? branch = widget.branch ?? widget.runtime.backend.scope.branchId;
-  String scopeLabel = 'Current scope';
+  String scopeLabel = 'All branches';
+  int branchCount = 0;
   bool selecting = false;
-  static const models = {'RFM_V1': 'Customer value', 'CHURN_V1': 'Churn risk'};
+  static const models = {
+    'RFM_V1': 'Your best customers',
+    'CHURN_V1': 'Who may stop ordering',
+  };
   @override
   void initState() {
     super.initState();
     load();
+    if (widget.model == null && widget.runtime.backend.scope.branchId == null) {
+      countBranches();
+    }
+  }
+
+  Future<void> countBranches() async {
+    final settings = SettingsController(
+      widget.runtime.backend,
+      SettingsKind.branches,
+    );
+    try {
+      await settings.load();
+      if (mounted) setState(() => branchCount = settings.rows.length);
+    } catch (_) {
+    } finally {
+      settings.dispose();
+    }
   }
 
   Future<void> load() async {
@@ -57,9 +76,9 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
       }
       if (!mounted) return;
       if (settings.error != null) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Could not load branches',
+          title: 'Couldn’t load your branches',
           message: settings.error!,
           warning: true,
         );
@@ -67,15 +86,20 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
       }
       final current = widget.runtime.backend.scope.branchId;
       final options = <String, String>{
-        if (current == null) 'business': 'Whole business',
+        if (current == null) 'business': 'All branches',
         for (final row in settings.rows)
           if (current == null || row['id'] == current)
             '${row['id']}': '${row['name'] ?? 'Branch'}',
       };
-      final selected = await crmChoose(context, 'View insights for', options);
+      final selected = await growPick(
+        context,
+        'Show insights for',
+        options,
+        selected: branch ?? 'business',
+      );
       if (selected == null || selected.isEmpty || !mounted) return;
-      branch = selected.single == 'business' ? null : selected.single;
-      scopeLabel = options[selected.single]!;
+      branch = selected == 'business' ? null : selected;
+      scopeLabel = options[selected]!;
       await load();
     } finally {
       settings.dispose();
@@ -86,20 +110,12 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
   Future<void> rebuild(String model, {bool retry = false}) async {
     if (c.busy || c.loading) return;
     if (!retry) {
-      final confirmed = await showModalBottomSheet<JsonObject>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        builder: (_) => OrderFormSheet(
-          title: 'Refresh ${models[model]?.toLowerCase()}?',
-          message:
-              'Queue a rebuild for ${branch == null ? 'your business' : 'this branch'}. Existing results remain visible while the server processes it.',
-          fields: const [],
-          icon: Icons.refresh_rounded,
-        ),
+      final confirmed = await confirmSettings(
+        context,
+        'Refresh insights?',
+        'We’ll work them out again with your latest orders. You’ll still see the current ones while it runs.',
       );
-      if (confirmed == null || !mounted) return;
+      if (!confirmed || !mounted) return;
     }
     final result = await c.save(
       method: retry ? null : 'POST',
@@ -114,225 +130,213 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
     );
     if (!mounted) return;
     if (result != null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'Rebuild ${pretty(result['status']).toLowerCase()}',
-        message:
-            '${models[result['model_key']] ?? 'Insights'} refresh was accepted. Refresh this screen to check progress.',
+        title: 'Refreshing insights',
+        message: '',
         success: true,
       );
       await load();
     }
   }
 
-  String pretty(Object? value) => value
-      .toString()
-      .replaceAll('_', ' ')
-      .toLowerCase()
-      .split(' ')
-      .map(
-        (word) => word.isEmpty
-            ? word
-            : '${word[0].toUpperCase()}${word.substring(1)}',
-      )
-      .join(' ');
-  Color color(Object? state) => switch (state) {
-    'CURRENT' => KarryamColors.tealInk.forInk(context),
-    'FAILED' || 'HIGH' || 'CRITICAL' => KarryamColors.error.forInk(context),
-    'STALE' || 'MEDIUM' => const Color(0xFFBC812E).forInk(context),
-    'QUEUED' || 'RUNNING' => const Color(0xFF397FC1).forInk(context),
-    _ => Theme.of(context).colorScheme.onSurfaceVariant,
+  String bucket(Object? key) {
+    final k = '$key';
+    return switch (k) {
+      'LOW' => 'Low risk',
+      'MEDIUM' => 'Medium risk',
+      'HIGH' => 'High risk',
+      'CRITICAL' => 'Very high risk',
+      _ when int.tryParse(k) != null => 'Score $k',
+      _ => crmInsightReason(k) ?? crmLabel(k),
+    };
+  }
+
+  Color tone(Object? key) {
+    final st = SettingsStyle(context);
+    return switch ('$key') {
+      'HIGH' || 'CRITICAL' || 'FAILED' => st.red,
+      'MEDIUM' || 'STALE' => st.amber,
+      _ => st.teal,
+    };
+  }
+
+  (String, int) status(JsonObject row) => switch ('${row['status']}') {
+    'CURRENT' => ('Up to date', 0),
+    'QUEUED' || 'RUNNING' => ('Updating', 1),
+    'STALE' => ('Needs a refresh', 1),
+    'FAILED' => ('Didn’t finish', 2),
+    _ => ('Not ready yet', 1),
   };
-  Widget statePill(Object? state) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-    decoration: BoxDecoration(
-      color: color(state).withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(
-      pretty(state),
-      style: TextStyle(
-        color: color(state),
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-  Widget metric(String label, Object? value) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        '$value',
-        style: SettingsStyle(
-          context,
-        ).t(22, w: FontWeight.w700).copyWith(letterSpacing: -.3),
-      ),
-      const SizedBox(height: 4),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
-  Widget availability(JsonObject row, {bool link = false}) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: SettingsCard(
+
+  String explain(JsonObject row) => switch ('${row['status']}') {
+    'NOT_AVAILABLE' => 'Not worked out yet. Tap Refresh insights to start.',
+    'QUEUED' ||
+    'RUNNING' => 'We’re working this out now. Pull down in a minute to see it.',
+    'STALE' => 'New orders came in since. Refresh to include them.',
+    'FAILED' => 'The last update didn’t finish. Try again.',
+    'CURRENT' =>
+      row['available_count'] == 0
+          ? 'None of your customers have enough orders yet.'
+          : 'Based on orders up to ${growWhen(row['source_as_of']).toLowerCase()}.',
+    _ => 'Pull down to check.',
+  };
+
+  Widget availability(JsonObject row, {bool link = false}) {
+    final st = SettingsStyle(context);
+    final (word, level) = status(row);
+    final model = '${row['model_key']}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      decoration: st.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            models[row['model_key']] ?? 'Insights',
-            style: SettingsStyle(context).t(16, w: FontWeight.w700),
-          ),
-          const SizedBox(height: 16),
-          statePill(row['status']),
-          const SizedBox(height: 20),
-          Wrap(
-            spacing: 26,
-            runSpacing: 16,
+          Row(
             children: [
-              metric('Relationships', row['profile_count'] ?? 0),
-              metric('Scored', row['available_count'] ?? 0),
-              metric('Unavailable', row['unavailable_count'] ?? 0),
+              Expanded(
+                child: Text(
+                  models[model] ?? 'Insights',
+                  style: st.t(17, w: FontWeight.w700),
+                ),
+              ),
+              GrowTag(word, level: level),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            model == 'CHURN_V1'
+                ? 'Customers whose ordering has slowed down.'
+                : 'How recently, how often and how much each customer orders.',
+            style: st.t(14, c: st.muted),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              for (final m in [
+                (row['profile_count'] ?? 0, 'Customers'),
+                (row['available_count'] ?? 0, 'Worked out'),
+                (row['unavailable_count'] ?? 0, 'Too new'),
+              ])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        growNumber(m.$1),
+                        style: st
+                            .t(22, w: FontWeight.w700)
+                            .copyWith(letterSpacing: -.3),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(m.$2, style: st.t(13, c: st.muted)),
+                    ],
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 16),
-          Text(switch (row['status']) {
-            'NOT_AVAILABLE' => 'No evaluation is available for this scope.',
-            'QUEUED' => 'Waiting for the server to process this scope.',
-            'RUNNING' => 'The server is updating these insights.',
-            'STALE' => 'Results need refreshing before you act on them.',
-            'FAILED' => 'The latest evaluation failed.',
-            'CURRENT' =>
-              row['available_count'] == 0
-                  ? 'Evaluation complete. No relationships have enough data to score.'
-                  : 'Insights are up to date.',
-            _ => 'Refresh to check availability.',
-          }),
-          if (row['source_as_of'] != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              'Source as of ${supportDate(row['source_as_of'])}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          if (row['computed_at'] != null)
-            Text(
-              'Computed ${supportDate(row['computed_at'])}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (row['stale_since'] != null)
-            Text(
-              'Stale since ${supportDate(row['stale_since'])}',
-              style: TextStyle(color: color('STALE')),
-            ),
-          if (row['error_code'] != null) ...[
-            const SizedBox(height: 12),
-            SettingsNote(pretty(row['error_code'])),
-          ],
-          if (link) ...[
-            const SizedBox(height: 16),
-            SettingsLink(
-              'View distribution',
-              Icons.bar_chart_rounded,
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    CrmInsightsScreen(
-                      runtime: widget.runtime,
-                      model: row['model_key'],
-                      branch: branch,
+          Text(explain(row), style: st.t(14).copyWith(height: 1.4)),
+          const SizedBox(height: 16),
+          if (link)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SettingsAction(
+                'See the breakdown',
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    setupRoute<void>(
+                      CrmInsightsScreen(
+                        runtime: widget.runtime,
+                        model: model,
+                        branch: branch,
+                      ),
                     ),
-                  ),
-                );
-                if (mounted) await load();
-              },
+                  );
+                  if (mounted) await load();
+                },
+              ),
             ),
-          ],
-          const SizedBox(height: 14),
           SettingsAction(
             'Refresh insights',
             secondary: true,
-            icon: Icons.refresh_rounded,
             busy: c.busy,
             onPressed:
                 c.allowed('POST', '$crmBase/intelligence/rebuild') &&
                     !['QUEUED', 'RUNNING'].contains(row['status'])
-                ? () => rebuild(row['model_key'])
+                ? () => rebuild(model)
                 : null,
           ),
         ],
       ),
-    ),
-  );
-  Widget distribution(String title, Object? raw) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: SettingsCard(
+    );
+  }
+
+  Widget distribution(String title, Object? raw, {String? blurb}) {
+    final st = SettingsStyle(context);
+    final rows = raw is List ? raw.map(jsonObject).toList() : <JsonObject>[];
+    final total = rows.fold<int>(
+      0,
+      (sum, r) => sum + ((r['count'] as num?)?.toInt() ?? 0),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(20),
+      decoration: st.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: SettingsStyle(context).t(16, w: FontWeight.w700)),
-          const SizedBox(height: 18),
-          if (raw == null || (raw is List && raw.isEmpty))
-            Row(
-              children: [
-                Icon(
-                  Icons.bar_chart_rounded,
-                  size: 32,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('No scored relationships in this distribution.'),
-                ),
-              ],
-            )
+          Text(title, style: st.t(17, w: FontWeight.w700)),
+          if (blurb != null) ...[
+            const SizedBox(height: 4),
+            Text(blurb, style: st.t(14, c: st.muted)),
+          ],
+          const SizedBox(height: 16),
+          if (rows.isEmpty || total == 0)
+            Text('No customers to show here yet.', style: st.t(14, c: st.muted))
           else
-            ...buckets(raw),
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(bucket(row['key']), style: st.t(15)),
+                        ),
+                        Text(
+                          growNumber(row['count']),
+                          style: st.t(15, w: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0,
+                        end: ((row['count'] as num?) ?? 0) / total,
+                      ),
+                      duration: const Duration(milliseconds: 450),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: value,
+                          minHeight: 8,
+                          color: tone(row['key']),
+                          backgroundColor: st.line,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
-    ),
-  );
-  List<Widget> buckets(Object? raw) {
-    final rows = (raw as List).map(jsonObject).toList();
-    final total = rows.fold<int>(0, (sum, r) => sum + (r['count'] as int));
-    return [
-      for (final row in rows)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(pretty(row['key']))),
-                  Text(
-                    '${row['count']}',
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TweenAnimationBuilder<double>(
-                tween: Tween(
-                  begin: 0,
-                  end: total == 0 ? 0 : (row['count'] as int) / total,
-                ),
-                duration: const Duration(milliseconds: 450),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, _) => ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: value,
-                    minHeight: 7,
-                    color: color(row['key']),
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-    ];
+    );
   }
 
   @override
@@ -344,100 +348,78 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: settingsTitledBar(
-        context,
-        widget.model == null ? 'Customer insights' : models[widget.model]!,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  if (widget.model == null) ...[
-                    SettingsLink(
-                      scopeLabel,
-                      Icons.storefront_outlined,
-                      subtitle: branch == null
-                          ? 'Business-wide results'
-                          : 'Branch results',
-                      onTap:
-                          c.loading || c.busy || selecting || c.pending != null
-                          ? null
-                          : selectScope,
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-                  if (c.loading) const PremiumSkeleton(rows: 2, detail: true),
-                  if (c.error != null) SettingsNote(c.error!),
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A previous change has an unconfirmed outcome.',
-                      warning: true,
-                    ),
-                    if (c.pending!['path'] == '$crmBase/intelligence/rebuild')
-                      SettingsAction(
-                        'Retry saved rebuild',
-                        icon: Icons.refresh_rounded,
-                        busy: c.busy,
-                        onPressed: c.loading || c.busy || c.blocked
-                            ? null
-                            : () => rebuild('', retry: true),
-                      )
-                    else
-                      const SettingsNote(
-                        'Finish the saved change in its original CRM screen.',
-                        warning: true,
-                      ),
-                  ],
-                  if (c.record != null && !c.loading && !c.stale) ...[
-                    if (widget.model == null)
-                      for (final row in (c.record!['models'] as List))
-                        availability(jsonObject(row), link: true)
-                    else ...[
-                      availability(jsonObject(c.record!['availability'])),
-                      if (widget.model == 'RFM_V1') ...[
-                        distribution(
-                          'Combined RFM score',
-                          c.record!['composite_distribution'],
-                        ),
-                        distribution(
-                          'Recency',
-                          c.record!['recency_distribution'],
-                        ),
-                        distribution(
-                          'Frequency',
-                          c.record!['frequency_distribution'],
-                        ),
-                        distribution(
-                          'Monetary value',
-                          c.record!['monetary_distribution'],
-                        ),
-                      ] else
-                        distribution(
-                          'Risk bands',
-                          c.record!['band_distribution'],
-                        ),
-                      if ((c.record!['unavailable_reasons'] as List?)
-                              ?.isNotEmpty ==
-                          true)
-                        distribution(
-                          'Why scores are unavailable',
-                          c.record!['unavailable_reasons'],
-                        ),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-          ),
+    builder: (context, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        GrowTitle(
+          widget.model == null ? 'Insights' : models[widget.model]!,
+          subtitle: widget.model == null
+              ? 'See who your best customers are and who may stop ordering.'
+              : widget.model == 'CHURN_V1'
+              ? 'How many customers may stop ordering, so you can win them back.'
+              : 'How your customers compare on recent orders, how often and how much.',
         ),
-      ),
+        if (widget.model == null && branchCount > 1)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Showing',
+                trailing: scopeLabel,
+                onTap: c.loading || c.busy || selecting || c.pending != null
+                    ? null
+                    : selectScope,
+              ),
+            ],
+          ),
+        if (c.error != null)
+          GrowNotice(
+            c.error!,
+            tone: GrowTone.danger,
+            action: 'Try again',
+            onAction: load,
+          ),
+        if (c.pending != null)
+          GrowNotice(
+            'Your last refresh hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action:
+                c.pending!['path'] == '$crmBase/intelligence/rebuild' &&
+                    !c.loading &&
+                    !c.busy &&
+                    !c.blocked
+                ? 'Try again'
+                : null,
+            onAction: () => rebuild('', retry: true),
+          ),
+        if (c.loading) const PremiumSkeleton(rows: 2, detail: true),
+        if (c.record != null && !c.loading && !c.stale) ...[
+          if (widget.model == null)
+            for (final row in (c.record!['models'] as List))
+              availability(jsonObject(row), link: true)
+          else ...[
+            availability(jsonObject(c.record!['availability'])),
+            if (widget.model == 'RFM_V1') ...[
+              distribution(
+                'Overall score',
+                c.record!['composite_distribution'],
+                blurb: '5 is your best customers.',
+              ),
+              distribution(
+                'Ordered recently',
+                c.record!['recency_distribution'],
+              ),
+              distribution('Order often', c.record!['frequency_distribution']),
+              distribution('Spend most', c.record!['monetary_distribution']),
+            ] else
+              distribution('Risk of stopping', c.record!['band_distribution']),
+            if ((c.record!['unavailable_reasons'] as List?)?.isNotEmpty == true)
+              distribution(
+                'Why some can’t be worked out',
+                c.record!['unavailable_reasons'],
+              ),
+          ],
+        ],
+      ],
     ),
   );
 }

@@ -9,6 +9,7 @@ import '../state/promotion_rules.dart';
 import '../state/promotions_workspace_controller.dart';
 import 'promotion_reference_picker.dart';
 import 'promotions_design.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 
 class PromotionEditor extends StatefulWidget {
@@ -993,161 +994,128 @@ class _ScopeSheetState extends State<_ScopeSheet> {
     super.dispose();
   }
 
+  static const kinds = {
+    'ITEM': 'An item',
+    'VARIANT': 'An item option',
+    'CATEGORY': 'A category',
+    'CUSTOMER_SEGMENT': 'A customer group',
+    'CAPABILITY': 'A service type',
+  };
+
   @override
-  Widget build(BuildContext context) => _EditSheet(
-    title: 'Audience rule',
-    children: [
-      DropdownButtonFormField<String>(
-        initialValue: type,
-        decoration: const InputDecoration(labelText: 'Applies to'),
-        items: [
-          for (final value in promotionScopeTypes)
-            DropdownMenuItem(value: value, child: Text(dashboardLabel(value))),
-        ],
-        onChanged: (value) {
-          setState(() {
-            type = value!;
-            ref.clear();
-            label = null;
-            error = null;
-          });
-          loadOptions(value!);
-        },
-      ),
-      const SizedBox(height: 16),
-      if (type == 'BRANCH' && widget.branches.isNotEmpty)
-        DropdownButtonFormField<String>(
-          key: const ValueKey('branch'),
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Branch'),
-          items: [
-            for (final row in widget.branches)
-              DropdownMenuItem(
-                value: row['id'] as String,
-                child: Text(
-                  (row['display_name'] ?? row['id']).toString(),
-                  overflow: TextOverflow.ellipsis,
-                ),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return _EditSheet(
+      title: 'Limit it to',
+      subtitle: 'The offer only works on what you choose here.',
+      error: error,
+      action: 'Add',
+      onAction: () {
+        if (ref.text.trim().isEmpty) {
+          setState(() => error = 'Choose what the offer applies to.');
+          return;
+        }
+        Navigator.pop(context, <String, dynamic>{
+          'type': type,
+          'ref': ref.text.trim(),
+          if (label != null) 'label': label,
+        });
+      },
+      children: [
+        Wrap(
+          runSpacing: 8,
+          children: [
+            for (final e in kinds.entries)
+              SettingsChip(
+                e.value,
+                selected: type == e.key,
+                onTap: () {
+                  setState(() {
+                    type = e.key;
+                    ref.clear();
+                    label = null;
+                    error = null;
+                  });
+                  loadOptions(e.key);
+                },
               ),
           ],
-          onChanged: (value) => ref.text = value!,
         ),
-      if (type == 'BRANCH' && widget.branches.isEmpty)
-        const Text(
-          'Your branches could not be loaded. Close this sheet and try again.',
-        ),
-      if (['ITEM', 'VARIANT'].contains(type)) ...[
-        if (label != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              label!,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final result = await pickPromotionItem(
-              context,
-              widget.runtime,
-              variant: type == 'VARIANT',
-            );
-            if (result == null || !mounted) return;
-            final picked = type == 'VARIANT'
-                ? result['variant_ref']
-                : result['item_ref'];
-            if (picked is! String || picked.isEmpty) {
-              setState(
-                () => error = type == 'VARIANT'
-                    ? 'Choose a specific option of this item.'
-                    : 'Choose an item.',
+        const SizedBox(height: 20),
+        if (['ITEM', 'VARIANT'].contains(type))
+          GrowField(
+            label: type == 'VARIANT' ? 'Item option' : 'Item',
+            value: label,
+            icon: Icons.search_rounded,
+            onTap: () async {
+              final result = await pickPromotionItem(
+                context,
+                widget.runtime,
+                variant: type == 'VARIANT',
               );
-              return;
-            }
-            setState(() {
-              ref.text = picked;
-              label = result['label']?.toString();
-              error = null;
-            });
-          },
-          icon: const Icon(Icons.search_rounded),
-          label: Text(
-            label == null
-                ? (type == 'VARIANT'
-                      ? 'Choose an item option'
-                      : 'Choose an item')
-                : 'Change selection',
-          ),
-        ),
-      ],
-      if (['CATEGORY', 'CAPABILITY', 'CUSTOMER_SEGMENT'].contains(type))
-        if (loadingOptions)
+              if (result == null || !mounted) return;
+              final picked = type == 'VARIANT'
+                  ? result['variant_ref']
+                  : result['item_ref'];
+              if (picked is! String || picked.isEmpty) {
+                setState(
+                  () => error = type == 'VARIANT'
+                      ? 'Choose a specific option of this item.'
+                      : 'Choose an item.',
+                );
+                return;
+              }
+              setState(() {
+                ref.text = picked;
+                label = result['label']?.toString();
+                error = null;
+              });
+            },
+          )
+        else if (loadingOptions)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
+            padding: EdgeInsets.symmetric(vertical: 16),
             child: LinearProgressIndicator(),
           )
         else if (optionError != null)
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  optionError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-              TextButton(
-                onPressed: () => loadOptions(type),
-                child: const Text('Retry'),
-              ),
-            ],
+          GrowNotice(
+            optionError!,
+            tone: GrowTone.danger,
+            action: 'Try again',
+            onAction: () => loadOptions(type),
           )
         else if (options.isEmpty)
           Text(switch (type) {
             'CATEGORY' =>
-              'You have no product categories yet. Create one in your Shop catalogue first.',
+              'You have no shop categories yet. Add one in your Shop catalogue first.',
             'CUSTOMER_SEGMENT' =>
-              'You have no customer segments yet. Create one in Customers first.',
+              'You have no customer groups yet. Make one in Customers › Groups first.',
             _ => 'None of your branches offer a service yet.',
-          })
+          }, style: st.t(14, c: st.muted).copyWith(height: 1.4))
         else
-          DropdownButtonFormField<String>(
-            key: ValueKey('options-$type'),
-            isExpanded: true,
-            decoration: InputDecoration(labelText: dashboardLabel(type)),
-            items: [
-              for (final e in options.entries)
-                DropdownMenuItem(
-                  value: e.key,
-                  child: Text(e.value, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (value) => setState(() {
-              ref.text = value!;
-              label = options[value];
-            }),
+          GrowField(
+            label: kinds[type]!
+                .replaceFirst(RegExp(r'^An? '), '')
+                .replaceFirstMapped(RegExp(r'^\w'), (m) => m[0]!.toUpperCase()),
+            value: label,
+            onTap: () async {
+              final picked = await growPick(
+                context,
+                kinds[type]!,
+                options,
+                selected: ref.text,
+              );
+              if (picked == null || picked.isEmpty) return;
+              setState(() {
+                ref.text = picked;
+                label = options[picked];
+                error = null;
+              });
+            },
           ),
-      if (error != null)
-        Text(
-          error!,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-      const SizedBox(height: 20),
-      FilledButton(
-        onPressed: () {
-          if (ref.text.trim().isEmpty) {
-            setState(() => error = 'Choose who this offer applies to.');
-            return;
-          }
-          Navigator.pop(context, <String, dynamic>{
-            'type': type,
-            'ref': ref.text.trim(),
-            if (label != null) 'label': label,
-          });
-        },
-        child: const Text('Add rule'),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _BundleSheet extends StatefulWidget {
@@ -1166,7 +1134,10 @@ class _BundleSheetState extends State<_BundleSheet> {
   late final quantity = TextEditingController(
     text: widget.record?['minimum_quantity']?.toString() ?? '1',
   );
-  late String? label = widget.record?['label'];
+  late String? label =
+      widget.record?['label'] ??
+      widget.record?['variant_label'] ??
+      widget.record?['item_label'];
   String? error;
   @override
   void dispose() {
@@ -1185,76 +1156,50 @@ class _BundleSheetState extends State<_BundleSheet> {
     if (result == null || !mounted) return;
     setState(() {
       item.text = result['item_ref'];
-      variant.text = result['variant_ref'];
+      variant.text = result['variant_ref'] ?? '';
       label = result['label'];
+      error = null;
     });
   }
 
   @override
   Widget build(BuildContext context) => _EditSheet(
-    title: 'Required bundle item',
+    title: 'Item in the bundle',
+    subtitle: 'Customers must buy this to get the bundle price.',
+    error: error,
+    action: 'Save item',
+    onAction: () {
+      final min = int.tryParse(quantity.text.trim());
+      if (item.text.trim().isEmpty || min == null || min < 1) {
+        setState(() => error = 'Choose an item and how many they need.');
+        return;
+      }
+      Navigator.pop(context, <String, dynamic>{
+        'item_ref': item.text.trim(),
+        'variant_ref': variant.text.trim(),
+        'minimum_quantity': min,
+        if (label != null) 'label': label,
+      });
+    },
     children: [
-      if (label != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            label!,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-      Wrap(
-        spacing: 8,
-        children: [
-          TextButton.icon(
-            onPressed: () => pick(false),
-            icon: const Icon(Icons.restaurant_outlined),
-            label: const Text('Choose item'),
-          ),
-          TextButton.icon(
-            onPressed: () => pick(true),
-            icon: const Icon(Icons.style_outlined),
-            label: const Text('Choose variant'),
-          ),
-        ],
+      GrowField(
+        label: 'Item',
+        value: label ?? (item.text.isEmpty ? null : 'Item chosen'),
+        icon: Icons.search_rounded,
+        onTap: () => pick(false),
       ),
-      if (label == null)
-        Text(
-          item.text.trim().isEmpty
-              ? 'Choose the item a customer must buy.'
-              : 'Item selected.',
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () => pick(true),
+          child: const Text('Pick a specific option instead'),
         ),
-      const SizedBox(height: 14),
+      ),
+      const SizedBox(height: 8),
       TextField(
         controller: quantity,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Required quantity'),
-      ),
-      if (error != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-      const SizedBox(height: 20),
-      FilledButton(
-        onPressed: () {
-          final min = int.tryParse(quantity.text.trim());
-          if (item.text.trim().isEmpty || min == null || min < 1) {
-            setState(
-              () => error = 'Choose an item and enter a positive quantity.',
-            );
-            return;
-          }
-          Navigator.pop(context, <String, dynamic>{
-            'item_ref': item.text.trim(),
-            'variant_ref': variant.text.trim(),
-            'minimum_quantity': min,
-            if (label != null) 'label': label,
-          });
-        },
-        child: const Text('Save item'),
+        decoration: const InputDecoration(labelText: 'How many they need'),
       ),
     ],
   );
@@ -1291,7 +1236,7 @@ class _TierSheetState extends State<_TierSheet> {
               : ''
         : promotionAmount(
             widget.record![percent ? 'percentage_bps' : 'fixed_amount_minor'],
-          ),
+          ).replaceFirst(RegExp(r'\.00$'), ''),
   );
   String? error;
   @override
@@ -1304,37 +1249,68 @@ class _TierSheetState extends State<_TierSheet> {
 
   @override
   Widget build(BuildContext context) => _EditSheet(
-    title: 'Quantity tier',
+    title: 'Buy more, save more',
+    subtitle: 'The discount when a customer buys this many.',
+    error: error,
+    action: 'Save',
+    onAction: () {
+      final lower = int.tryParse(min.text.trim()),
+          upper = int.tryParse(max.text.trim()),
+          amount = promotionDecimal(discount.text);
+      if (lower == null ||
+          lower < 1 ||
+          max.text.trim().isNotEmpty && (upper == null || upper < lower) ||
+          amount == null ||
+          amount <= 0 ||
+          percent && amount > 10000) {
+        setState(() => error = 'Check the quantities and the discount.');
+        return;
+      }
+      Navigator.pop(context, <String, dynamic>{
+        'minimum_quantity': lower,
+        'maximum_quantity': upper,
+        'percentage_bps': percent ? amount : 0,
+        'fixed_amount_minor': percent ? 0 : amount,
+      });
+    },
     children: [
-      TextField(
-        controller: min,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Minimum quantity'),
-      ),
-      const SizedBox(height: 14),
-      TextField(
-        controller: max,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Maximum quantity (optional)',
-        ),
-      ),
-      const SizedBox(height: 14),
-      Wrap(
-        spacing: 8,
+      Row(
         children: [
-          ChoiceChip(
-            label: const Text('Percentage'),
+          Expanded(
+            child: TextField(
+              controller: min,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'From'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: max,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'To',
+                hintText: 'No limit',
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      Row(
+        children: [
+          SettingsChip(
+            'Percent off',
             selected: percent,
-            onSelected: (_) => setState(() {
+            onTap: () => setState(() {
               percent = true;
               discount.clear();
             }),
           ),
-          ChoiceChip(
-            label: const Text('Fixed amount'),
+          SettingsChip(
+            'Amount off',
             selected: !percent,
-            onSelected: (_) => setState(() {
+            onTap: () => setState(() {
               percent = false;
               discount.clear();
             }),
@@ -1346,61 +1322,59 @@ class _TierSheetState extends State<_TierSheet> {
         controller: discount,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          labelText: percent ? 'Discount (%)' : 'Discount (${widget.currency})',
+          labelText: 'Discount',
+          prefixText: percent
+              ? null
+              : (widget.currency == 'NGN' ? '₦ ' : '${widget.currency} '),
+          suffixText: percent ? '%' : null,
         ),
-      ),
-      if (error != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-      const SizedBox(height: 20),
-      FilledButton(
-        onPressed: () {
-          final lower = int.tryParse(min.text.trim()),
-              upper = int.tryParse(max.text.trim()),
-              amount = promotionDecimal(discount.text);
-          if (lower == null ||
-              lower < 1 ||
-              max.text.trim().isNotEmpty && (upper == null || upper < lower) ||
-              amount == null ||
-              amount <= 0 ||
-              percent && amount > 10000) {
-            setState(() => error = 'Check the quantity range and discount.');
-            return;
-          }
-          Navigator.pop(context, <String, dynamic>{
-            'minimum_quantity': lower,
-            'maximum_quantity': upper,
-            'percentage_bps': percent ? amount : 0,
-            'fixed_amount_minor': percent ? 0 : amount,
-          });
-        },
-        child: const Text('Save tier'),
       ),
     ],
   );
 }
 
 class _EditSheet extends StatelessWidget {
-  const _EditSheet({required this.title, required this.children});
-  final String title;
+  const _EditSheet({
+    required this.title,
+    required this.children,
+    required this.action,
+    required this.onAction,
+    this.subtitle,
+    this.error,
+  });
+  final String title, action;
+  final String? subtitle, error;
   final List<Widget> children;
+  final VoidCallback onAction;
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      0,
-      20,
-      MediaQuery.viewInsetsOf(context).bottom + 24,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [SettingsHeading(title), ...children],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        0,
+        24,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: st.t(20, w: FontWeight.w700)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(subtitle!, style: st.t(14, c: st.muted).copyWith(height: 1.4)),
+          ],
+          const SizedBox(height: 20),
+          ...children,
+          if (error != null) ...[
+            const SizedBox(height: 12),
+            Text(error!, style: st.t(14, c: st.red)),
+          ],
+          const SizedBox(height: 24),
+          SettingsAction(action, onPressed: onAction),
+        ],
+      ),
+    );
+  }
 }

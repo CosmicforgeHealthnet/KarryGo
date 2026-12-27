@@ -303,6 +303,7 @@ func (s *Service) Get(ctx context.Context, actor production.Actor, id string) (C
 			return Campaign{}, ErrForbidden
 		}
 	}
+	s.attachLabels(ctx, s.db, &c)
 	return c, nil
 }
 

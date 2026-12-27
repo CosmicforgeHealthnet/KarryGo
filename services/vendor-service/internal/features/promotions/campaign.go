@@ -49,12 +49,17 @@ var (
 type Scope struct {
 	Type string `json:"type"`
 	Ref  string `json:"ref"`
+	// Label is the name shown to the vendor; read-only, filled on reads.
+	Label string `json:"label,omitempty"`
 }
 
 type BundleRequirement struct {
 	ItemRef         string `json:"item_ref"`
 	VariantRef      string `json:"variant_ref,omitempty"`
 	MinimumQuantity int64  `json:"minimum_quantity"`
+	// ItemLabel and VariantLabel are read-only names filled on reads.
+	ItemLabel    string `json:"item_label,omitempty"`
+	VariantLabel string `json:"variant_label,omitempty"`
 }
 
 type QuantityTier struct {

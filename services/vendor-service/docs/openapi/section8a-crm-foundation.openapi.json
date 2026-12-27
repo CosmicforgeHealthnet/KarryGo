@@ -452,6 +452,7 @@
           "privacy_state": { "$ref": "#/components/schemas/PrivacyState" },
           "merge_state": { "$ref": "#/components/schemas/MergeState" },
           "acquisition_source_type": { "type": "string", "nullable": true },
+          "photo_url": { "type": "string", "format": "uri", "description": "The customer's public profile photo, when they have one and their privacy allows it." },
           "created_at": { "type": "string", "format": "date-time" },
           "version": { "type": "integer", "format": "int64" }
         }

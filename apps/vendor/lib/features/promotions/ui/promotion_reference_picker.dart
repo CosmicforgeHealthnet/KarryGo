@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../catalogue/state/catalogue_resource.dart';
-import '../../dashboard/ui/dashboard_empty_state.dart';
 import '../../onboarding/ui/setup_design.dart';
 
 Future<JsonObject?> pickPromotionItem(
@@ -14,31 +14,33 @@ Future<JsonObject?> pickPromotionItem(
   VendorRuntime runtime, {
   bool variant = false,
 }) async {
-  final food = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (context) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      child: Column(
+  final food = await settingsSheet<bool>(
+    context,
+    Builder(
+      builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Choose a catalogue',
-            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Text(
+              'Where is it?',
+              style: SettingsStyle(context).t(20, w: FontWeight.w700),
+            ),
           ),
-          const SizedBox(height: 18),
-          ListTile(
-            leading: const Icon(Icons.restaurant_outlined),
-            title: const Text('Food menus'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.pop(context, true),
-          ),
-          ListTile(
-            leading: const Icon(Icons.shopping_bag_outlined),
-            title: const Text('Shop products'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.pop(context, false),
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Food menu',
+                icon: Icons.restaurant_outlined,
+                onTap: () => Navigator.pop(context, true),
+              ),
+              SettingsRow(
+                'Shop products',
+                icon: Icons.shopping_bag_outlined,
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ],
           ),
         ],
       ),
@@ -126,57 +128,51 @@ class _PromotionReferencePickerState extends State<PromotionReferencePicker> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: settingsTitledBar(context, widget.resource.title),
-    body: AnimatedBuilder(
-      animation: c,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (c.loading && c.rows.isEmpty)
-            const PremiumSkeleton()
-          else if (c.error != null)
-            DashboardEmptyState(
-              story: EmptyStory.unavailable,
-              title: 'Catalogue unavailable',
-              message: c.error!,
-              action: 'Try again',
-              onAction: c.load,
-            )
-          else if (c.rows.isEmpty)
-            const DashboardEmptyState(
-              story: EmptyStory.products,
-              title: 'Nothing to select yet',
-              message:
-                  'Add catalogue entries before including them in an offer.',
-            )
-          else ...[
-            for (final row in c.rows)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: c,
+    builder: (context, _) => GrowPage(
+      children: [
+        GrowTitle(
+          widget.resource.title,
+          subtitle: widget.item == null
+              ? 'Tap to choose.'
+              : 'For ${widget.item!['name']}.',
+        ),
+        if (c.loading && c.rows.isEmpty)
+          const PremiumSkeleton()
+        else if (c.error != null)
+          GrowEmpty(
+            icon: Icons.cloud_off_rounded,
+            title: 'Couldn’t load this list',
+            message: c.error!,
+            action: 'Try again',
+            onAction: c.load,
+          )
+        else if (c.rows.isEmpty)
+          const GrowEmpty(
+            icon: Icons.inventory_2_outlined,
+            title: 'Nothing here yet',
+            message: 'Add items to your catalogue first, then come back.',
+          )
+        else ...[
+          SettingsGroup(
+            children: [
+              for (final row in c.rows)
+                SettingsRow(
+                  (row['name'] ?? row['display_name'] ?? 'Item').toString(),
+                  onTap: () => choose(row),
                 ),
-                leading: Icon(
-                  widget.resource.food
-                      ? Icons.restaurant_outlined
-                      : Icons.inventory_2_outlined,
-                ),
-                title: Text(
-                  (row['name'] ?? row['display_name'] ?? 'Catalogue entry')
-                      .toString(),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => choose(row),
-              ),
-            if (c.hasMore)
-              TextButton(
-                onPressed: c.loading ? null : () => c.load(more: true),
-                child: const Text('Load more'),
-              ),
-          ],
+            ],
+          ),
+          if (c.hasMore)
+            SettingsAction(
+              'Show more',
+              secondary: true,
+              busy: c.loading,
+              onPressed: c.loading ? null : () => c.load(more: true),
+            ),
         ],
-      ),
+      ],
     ),
   );
 }

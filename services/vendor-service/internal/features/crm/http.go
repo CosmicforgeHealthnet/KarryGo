@@ -75,8 +75,15 @@ func (h *Handler) ListCustomers(c *gin.Context) {
 		return
 	}
 
+	views := make([]*ProfileView, len(profiles))
+	for i := range profiles {
+		view := ViewOf(profiles[i])
+		views[i] = &view
+	}
+	h.service.attachPhotos(c, profiles, views)
+
 	items := make([]gin.H, 0, len(profiles))
-	for _, profile := range profiles {
+	for i, profile := range profiles {
 		consent, consentErr := h.service.ConsentSummaryFor(c, actor, profile)
 		if consentErr != nil {
 			httpx.RespondError(c, consentErr)
@@ -101,7 +108,7 @@ func (h *Handler) ListCustomers(c *gin.Context) {
 			summary = h.service.commercialSummary(profile, visible, scope)
 		}
 		items = append(items, gin.H{
-			"profile":               ViewOf(profile),
+			"profile":               views[i],
 			"commercial":            summary,
 			"marketing_eligibility": marketingEligibilitySummary(consent),
 		})
@@ -133,6 +140,7 @@ func (h *Handler) GetCustomer360(c *gin.Context) {
 		httpx.RespondError(c, err)
 		return
 	}
+	h.service.attachPhotos(c, []Profile{profile}, []*ProfileView{&view.Profile})
 	ok(c, view)
 }
 

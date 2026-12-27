@@ -223,6 +223,9 @@ type Service struct {
 	exports      ExportConfig
 	artifacts    ArtifactStore
 	stepUp       StepUpConsumer
+
+	// photos shows each customer's public profile photo.
+	photos *photoCache
 }
 
 // Options configures a Service.

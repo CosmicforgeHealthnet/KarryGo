@@ -1,5 +1,4 @@
 import '../../../core/contracts/vendor_contract.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 
 const promotionBase = '/api/v1/vendor/promotions';
 const promotionTypes = {
@@ -43,13 +42,11 @@ String promotionAmount(Object? value) => value is int
 
 String promotionBenefit(JsonObject row) {
   if (row['promotion_type'] == 'FREE_DELIVERY') return 'Free delivery';
-  if (row['promotion_type'] == 'QUANTITY_BREAK') {
-    return '${(row['quantity_tiers'] as List?)?.length ?? 0} quantity tiers';
-  }
+  if (row['promotion_type'] == 'QUANTITY_BREAK') return 'Buy more, save more';
   final bps = row['percentage_bps'];
   final discount = bps is int && bps > 0
       ? '${promotionAmount(bps).replaceFirst(RegExp(r'\.00$'), '')}% off'
-      : '${dashboardMoney(row['fixed_amount_minor'], row['currency'])} off';
+      : '${_money(row['fixed_amount_minor'], row['currency'])} off';
   return row['promotion_type'].toString().startsWith('DELIVERY_')
       ? '$discount delivery'
       : discount;
@@ -167,4 +164,16 @@ String? validatePromotion(JsonObject body) {
     }
   }
   return null;
+}
+
+/// "₦500" — kobo only when there is some.
+String _money(Object? minor, Object? currency) {
+  if (minor is! int) return '';
+  final code = '${currency ?? 'NGN'}'.toUpperCase();
+  final whole = (minor.abs() ~/ 100).toString().replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+    (m) => '${m[1]},',
+  );
+  final kobo = minor.abs() % 100;
+  return '${code == 'NGN' ? '₦' : '$code '}$whole${kobo == 0 ? '' : '.${kobo.toString().padLeft(2, '0')}'}';
 }

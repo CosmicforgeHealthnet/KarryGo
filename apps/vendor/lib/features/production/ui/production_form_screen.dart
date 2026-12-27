@@ -4,6 +4,7 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 
 Future<JsonObject?> productionForm(
@@ -11,10 +12,18 @@ Future<JsonObject?> productionForm(
   String title,
   List<PurchaseField> fields, {
   String? Function(JsonObject)? validate,
+  String? subtitle,
+  String submitLabel = 'Save details',
 }) => Navigator.push<JsonObject>(
   context,
   setupRoute<JsonObject>(
-    ProductionFormScreen(title: title, fields: fields, validate: validate),
+    ProductionFormScreen(
+      title: title,
+      fields: fields,
+      validate: validate,
+      subtitle: subtitle,
+      submitLabel: submitLabel,
+    ),
   ),
 );
 
@@ -24,8 +33,11 @@ class ProductionFormScreen extends StatefulWidget {
     required this.title,
     required this.fields,
     this.validate,
+    this.subtitle,
+    this.submitLabel = 'Save details',
   });
-  final String title;
+  final String title, submitLabel;
+  final String? subtitle;
   final List<PurchaseField> fields;
   final String? Function(JsonObject)? validate;
   @override
@@ -49,6 +61,7 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
           : f.initial,
   };
   String? error;
+  final missing = <String>{};
   @override
   void dispose() {
     for (final c in text.values) {
@@ -134,7 +147,10 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
           (body[f.key] == null ||
               body[f.key] is List && (body[f.key] as List).isEmpty ||
               body[f.key] is Map && (body[f.key] as Map).isEmpty)) {
-        setState(() => error = 'Add ${f.label.toLowerCase()}.');
+        setState(() {
+          missing.add(f.key);
+          error = null;
+        });
         return;
       }
     }
@@ -146,215 +162,244 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
     Navigator.pop(context, body);
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+  String _label(PurchaseField f) =>
+      f.required || ['bool', 'days', 'object'].contains(f.kind)
+      ? f.label
+      : '${f.label} (optional)';
+
+  String _shown(PurchaseField f) {
+    final raw = text[f.key]?.text.trim() ?? '';
+    if (raw.isEmpty) return '';
+    if (f.kind == 'date') {
+      final d = growTime(raw);
+      return d == null ? raw : '${growDate(d)} · ${growClock(d)}';
+    }
+    if (f.kind == 'calendar') return growDate(raw);
+    if (f.kind == 'clock') {
+      final p = raw.split(':');
+      final h = int.tryParse(p.first),
+          m = int.tryParse(p.length > 1 ? p[1] : '');
+      return h == null || m == null
+          ? raw
+          : growClock(DateTime(2000, 1, 1, h, m));
+    }
+    return raw;
+  }
+
+  Widget _field(PurchaseField f) {
+    final st = SettingsStyle(context);
+    if (f.kind == 'days') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Text(f.label, style: st.t(15, w: FontWeight.w600)),
+          ),
+          Row(
             children: [
-              if (error != null) SettingsNote(error!, warning: true),
-              Form(
-                key: form,
-                child: Column(
-                  children: [
-                    for (final f in widget.fields)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: f.kind == 'days'
-                            ? SettingsCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      f.label,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        for (var day = 1; day <= 7; day++)
-                                          FilterChip(
-                                            label: Text(
-                                              [
-                                                'Mon',
-                                                'Tue',
-                                                'Wed',
-                                                'Thu',
-                                                'Fri',
-                                                'Sat',
-                                                'Sun',
-                                              ][day - 1],
-                                            ),
-                                            selected: (values[f.key] as List)
-                                                .contains(day),
-                                            onSelected: (selected) => setState(
-                                              () {
-                                                final days =
-                                                    values[f.key] as List<int>;
-                                                if (selected) {
-                                                  days.add(day);
-                                                } else {
-                                                  days.remove(day);
-                                                }
-                                                days.sort();
-                                              },
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ],
+              for (var day = 1; day <= 7; day++)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: day == 7 ? 0 : 6),
+                    child: Builder(
+                      builder: (context) {
+                        final on = (values[f.key] as List).contains(day);
+                        return Material(
+                          color: on ? st.tint : st.card,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(
+                              color: on
+                                  ? st.teal.withValues(alpha: .4)
+                                  : st.line,
+                            ),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => setState(() {
+                              final days = values[f.key] as List<int>;
+                              on ? days.remove(day) : days.add(day);
+                              days.sort();
+                            }),
+                            child: SizedBox(
+                              height: 44,
+                              child: Center(
+                                child: Text(
+                                  const [
+                                    'Mon',
+                                    'Tue',
+                                    'Wed',
+                                    'Thu',
+                                    'Fri',
+                                    'Sat',
+                                    'Sun',
+                                  ][day - 1].substring(0, 1),
+                                  semanticsLabel: const [
+                                    'Monday',
+                                    'Tuesday',
+                                    'Wednesday',
+                                    'Thursday',
+                                    'Friday',
+                                    'Saturday',
+                                    'Sunday',
+                                  ][day - 1],
+                                  style: st.t(
+                                    14,
+                                    w: FontWeight.w600,
+                                    c: on ? st.teal : st.ink,
+                                  ),
                                 ),
-                              )
-                            : f.kind == 'object'
-                            ? SettingsCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      f.label,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    if (values[f.key] is Map)
-                                      for (final e
-                                          in (values[f.key] as Map).entries)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 8,
-                                          ),
-                                          child: Text(
-                                            '${dashboardLabel('${e.key}')}: ${e.value}',
-                                          ),
-                                        ),
-                                    SettingsAction(
-                                      values[f.key] is Map &&
-                                              (values[f.key] as Map).isNotEmpty
-                                          ? 'Edit details'
-                                          : 'Add details',
-                                      secondary: true,
-                                      icon: Icons.fact_check_outlined,
-                                      onPressed: () => editObject(f),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : f.kind == 'bool'
-                            ? SwitchListTile.adaptive(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(f.label),
-                                value: values[f.key] == true,
-                                onChanged: (v) =>
-                                    setState(() => values[f.key] = v),
-                              )
-                            : f.kind == 'select'
-                            ? DropdownButtonFormField<String>(
-                                initialValue:
-                                    f.options.containsKey(values[f.key])
-                                    ? values[f.key]
-                                    : null,
-                                isExpanded: true,
-                                decoration: InputDecoration(labelText: f.label),
-                                items: [
-                                  if (!f.required)
-                                    const DropdownMenuItem(
-                                      value: '',
-                                      child: Text('None'),
-                                    ),
-                                  for (final e in f.options.entries)
-                                    DropdownMenuItem(
-                                      value: e.key,
-                                      child: Text(
-                                        e.value,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                ],
-                                onChanged: (v) =>
-                                    values[f.key] = v == '' ? null : v,
-                                validator: (v) =>
-                                    f.required && (v == null || v.isEmpty)
-                                    ? 'Choose ${f.label.toLowerCase()}.'
-                                    : null,
-                              )
-                            : TextFormField(
-                                controller: text[f.key],
-                                readOnly: [
-                                  'clock',
-                                  'calendar',
-                                  'date',
-                                ].contains(f.kind),
-                                onTap:
-                                    [
-                                      'clock',
-                                      'calendar',
-                                      'date',
-                                    ].contains(f.kind)
-                                    ? () => pick(f)
-                                    : null,
-                                keyboardType: f.kind == 'number'
-                                    ? TextInputType.number
-                                    : TextInputType.text,
-                                minLines: f.kind == 'notes' ? 2 : 1,
-                                maxLines: f.kind == 'notes' ? 4 : 1,
-                                decoration: InputDecoration(
-                                  labelText: f.label,
-                                  suffixIcon:
-                                      [
-                                        'clock',
-                                        'calendar',
-                                        'date',
-                                      ].contains(f.kind)
-                                      ? Icon(
-                                          f.kind == 'clock'
-                                              ? Icons.schedule_rounded
-                                              : Icons.calendar_month_rounded,
-                                        )
-                                      : null,
-                                ),
-                                validator: (value) {
-                                  final v = (value ?? '').trim();
-                                  if (v.isEmpty) {
-                                    return f.required
-                                        ? 'Enter ${f.label.toLowerCase()}.'
-                                        : null;
-                                  }
-                                  if (f.kind == 'number') {
-                                    final n = int.tryParse(v);
-                                    if (n == null ||
-                                        n < f.min ||
-                                        f.max != null && n > f.max!) {
-                                      return 'Enter a whole number in the allowed range.';
-                                    }
-                                  }
-                                  return null;
-                                },
                               ),
-                      ),
-                  ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              SettingsAction(
-                'Save details',
-                icon: Icons.check_rounded,
-                onPressed: submit,
-              ),
             ],
           ),
+        ],
+      );
+    }
+    if (f.kind == 'object') {
+      final map = values[f.key] is Map ? values[f.key] as Map : const {};
+      return SettingsGroup(
+        title: f.label,
+        children: [
+          for (final e in map.entries)
+            SettingsRow(dashboardLabel('${e.key}'), trailing: '${e.value}'),
+          SettingsRow(
+            map.isEmpty ? 'Add details' : 'Edit details',
+            onTap: () => editObject(f),
+          ),
+        ],
+      );
+    }
+    if (f.kind == 'bool') {
+      return Container(
+        decoration: st.box(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(f.label, style: st.t(15, w: FontWeight.w500)),
+                  if (f.hint != null) ...[
+                    const SizedBox(height: 2),
+                    Text(f.hint!, style: st.t(13, c: st.muted)),
+                  ],
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: values[f.key] == true,
+              onChanged: (v) => setState(() => values[f.key] = v),
+            ),
+          ],
+        ),
+      );
+    }
+    if (f.kind == 'select') {
+      final current = values[f.key];
+      return GrowField(
+        label: _label(f),
+        helper: f.hint,
+        value: f.options[current] ?? '',
+        error: missing.contains(f.key)
+            ? 'Choose ${f.label.toLowerCase()}.'
+            : null,
+        onTap: () async {
+          final picked = await growPick(
+            context,
+            f.label,
+            f.options,
+            selected: current is String ? current : null,
+            allowNone: !f.required,
+          );
+          if (picked == null || !mounted) return;
+          setState(() {
+            values[f.key] = picked.isEmpty ? null : picked;
+            missing.remove(f.key);
+          });
+        },
+      );
+    }
+    if (['clock', 'calendar', 'date'].contains(f.kind)) {
+      return GrowField(
+        label: _label(f),
+        helper: f.hint,
+        value: _shown(f),
+        icon: f.kind == 'clock'
+            ? Icons.schedule_rounded
+            : Icons.calendar_today_outlined,
+        error: missing.contains(f.key)
+            ? 'Choose ${f.label.toLowerCase()}.'
+            : null,
+        onTap: () async {
+          await pick(f);
+          if (mounted) setState(() => missing.remove(f.key));
+        },
+      );
+    }
+    return TextFormField(
+      controller: text[f.key],
+      keyboardType: f.kind == 'number'
+          ? TextInputType.number
+          : f.kind == 'notes'
+          ? TextInputType.multiline
+          : TextInputType.text,
+      textCapitalization: f.kind == 'number'
+          ? TextCapitalization.none
+          : TextCapitalization.sentences,
+      minLines: f.kind == 'notes' ? 3 : 1,
+      maxLines: f.kind == 'notes' ? 6 : 1,
+      style: st.t(16),
+      decoration: InputDecoration(
+        labelText: _label(f),
+        helperText: f.hint,
+        helperMaxLines: 3,
+        alignLabelWithHint: f.kind == 'notes',
+      ),
+      validator: (value) {
+        final v = (value ?? '').trim();
+        if (v.isEmpty) {
+          return f.required ? 'Enter ${f.label.toLowerCase()}.' : null;
+        }
+        if (f.kind == 'number') {
+          final n = int.tryParse(v);
+          if (n == null) return 'Enter a whole number.';
+          if (n < f.min) return 'Enter ${f.min} or more.';
+          if (f.max != null && n > f.max!) return 'Enter ${f.max} or less.';
+        }
+        return null;
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => GrowPage(
+    bottom: SettingsAction(widget.submitLabel, onPressed: submit),
+    children: [
+      GrowTitle(widget.title, subtitle: widget.subtitle),
+      if (error != null) GrowNotice(error!, tone: GrowTone.danger),
+      Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final f in widget.fields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: _field(f),
+              ),
+          ],
         ),
       ),
-    ),
+    ],
   );
 }
 

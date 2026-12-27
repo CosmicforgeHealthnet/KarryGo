@@ -14,8 +14,12 @@ class PurchaseField {
     this.initial,
     this.min = 0,
     this.max,
+    this.hint,
   });
   final String key, label, kind;
+
+  /// One short line under the field that says what to put in it.
+  final String? hint;
   final bool required;
   final Map<String, String> options;
   final Object? initial;

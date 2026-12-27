@@ -58,6 +58,7 @@ import (
 	staffrepositories "cosmicforge/logistics/services/vendor-service/internal/features/staff/repositories"
 	staffusecases "cosmicforge/logistics/services/vendor-service/internal/features/staff/usecases"
 	vendors "cosmicforge/logistics/services/vendor-service/internal/features/vendors"
+	customerintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/customer"
 	mediaintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/media"
 	verificationintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/verification"
 	walletintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/wallet"
@@ -290,6 +291,9 @@ func main() {
 		// skipping the check.
 		StepUp: authService,
 	})
+	if cfg.CustomerURL != "" && cfg.CustomerSecret != "" {
+		crmService.SetCustomerPhotos(customerintegration.NewClient(cfg.CustomerURL, []byte(cfg.CustomerSecret), cfg.InternalServiceCallTimeout))
+	}
 	crmHandler := crm.NewHandler(crmService)
 	crmInternalHandler := crm.NewInternalHandler(crmService)
 	// Section 8B commands reuse the same Idempotency-Key store as Sections 6/7,
