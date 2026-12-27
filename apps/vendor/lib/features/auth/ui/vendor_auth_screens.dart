@@ -165,17 +165,6 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
               },
               onFieldSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 10),
-            Text(
-              _useEmail
-                  ? 'We’ll send a code to this email.'
-                  : 'With or without the first zero.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: KarryamColors.gray.forInk(context),
-              ),
-            ),
             if (runtime.error != null) ...[
               const SizedBox(height: 20),
               InlineNotice(
