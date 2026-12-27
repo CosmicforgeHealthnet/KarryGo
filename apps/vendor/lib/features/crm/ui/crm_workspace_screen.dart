@@ -1041,7 +1041,9 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
     final tiers = c.collection(r?['tiers']);
     final result = await Navigator.push<List<JsonObject>>(
       context,
-      setupRoute<List<JsonObject>>(CrmTiersScreen(initial: tiers)),
+      setupRoute<List<JsonObject>>(
+        CrmTiersScreen(initial: tiers, startAdding: tiers.isEmpty),
+      ),
     );
     if (result == null || !mounted) return;
     for (final tier in result) {
@@ -2453,6 +2455,15 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
     final on = status == 'ACTIVE';
     final one = '${row['points_name_singular'] ?? 'point'}';
     final many = '${row['points_name_plural'] ?? 'points'}';
+    void toggle(bool v) => v
+        ? setProgram('ACTIVE')
+        : confirmSettings(
+            context,
+            'Pause rewards?',
+            'Customers keep the $many they have, but won’t earn new ones until you turn rewards back on.',
+          ).then((yes) {
+            if (yes && mounted) setProgram('PAUSED');
+          });
     return [
       const GrowTitle(
         'Loyalty rewards',
@@ -2460,9 +2471,14 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
             'Customers earn points when they order and spend them with you next time.',
       ),
       Container(
-        decoration: st.box(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
-        margin: const EdgeInsets.only(bottom: 24),
+        margin: const EdgeInsets.only(bottom: 28),
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+        decoration: on
+            ? BoxDecoration(
+                color: st.tint,
+                borderRadius: BorderRadius.circular(22),
+              )
+            : st.box(),
         child: Row(
           children: [
             Expanded(
@@ -2484,63 +2500,58 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
                         : status == 'PAUSED'
                         ? 'Customers keep their $many but don’t earn new ones.'
                         : 'Turn on to start rewarding repeat customers.',
-                    style: st.t(14, c: st.muted),
+                    style: st.t(14, c: on ? st.ink : st.muted),
                   ),
                 ],
               ),
             ),
-            Switch.adaptive(
-              value: on,
-              onChanged: c.writable
-                  ? (v) => v
-                        ? setProgram('ACTIVE')
-                        : confirmSettings(
-                            context,
-                            'Pause rewards?',
-                            'Customers keep the $many they have, but won’t earn new ones until you turn rewards back on.',
-                          ).then((yes) {
-                            if (yes && mounted) setProgram('PAUSED');
-                          })
-                  : null,
-            ),
+            const SizedBox(width: 12),
+            Switch.adaptive(value: on, onChanged: c.writable ? toggle : null),
           ],
         ),
       ),
-      GrowFacts(title: 'How it works', [
-        ('Points are called', one == 'point' ? 'Points' : '$one / $many'),
-        (
-          'Points expire',
-          row['expiry_policy'] == 'FIXED_DAYS' && row['expiry_days'] != null
-              ? 'After ${row['expiry_days']} days'
-              : 'Never',
-        ),
-        (
-          'Fewest to spend',
-          '${growNumber(row['minimum_redemption_points'] ?? 0)} $many',
-        ),
-        (
-          'Spent in steps of',
-          '${growNumber(row['redemption_increment_points'] ?? 1)} $many',
-        ),
-        (
-          'Most staff can add',
-          '${growNumber(row['manual_adjustment_limit'] ?? 0)} at once',
-        ),
-      ]),
       SettingsGroup(
+        title: 'How it works',
         children: [
           SettingsRow(
-            'Reward levels',
-            subtitle: 'Silver, Gold and more for your best customers',
-            onTap: () => open(CrmArea.tiers),
+            'Points are called',
+            trailing: one == 'point' ? 'Points' : '$one / $many',
+          ),
+          SettingsRow(
+            'Points expire',
+            trailing:
+                row['expiry_policy'] == 'FIXED_DAYS' &&
+                    row['expiry_days'] != null
+                ? 'After ${row['expiry_days']} days'
+                : 'Never',
+          ),
+          SettingsRow(
+            'Fewest to spend',
+            trailing: growNumber(row['minimum_redemption_points'] ?? 0),
+          ),
+          SettingsRow(
+            'Spent in steps of',
+            trailing: growNumber(row['redemption_increment_points'] ?? 1),
+          ),
+          SettingsRow(
+            'Most staff can add',
+            trailing: growNumber(row['manual_adjustment_limit'] ?? 0),
+          ),
+          SettingsRow(
+            'Change these',
+            onTap: c.writable && !preparing ? () => edit() : null,
           ),
         ],
       ),
-      SettingsAction(
-        'Change settings',
-        secondary: true,
-        busy: preparing,
-        onPressed: c.writable ? () => edit() : null,
+      SettingsGroup(
+        title: 'Your best customers',
+        children: [
+          SettingsRow(
+            'Reward levels',
+            subtitle: 'Silver, Gold and more as they collect points',
+            onTap: () => open(CrmArea.tiers),
+          ),
+        ],
       ),
     ];
   }

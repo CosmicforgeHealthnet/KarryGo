@@ -216,33 +216,36 @@ class GrowFacts extends StatelessWidget {
       title: title,
       children: [
         for (final r in shown)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: r.$2.length > 26 || r.$2.contains('\n')
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(r.$1, style: st.t(13, c: st.muted)),
-                      const SizedBox(height: 4),
-                      Text(r.$2, style: st.t(15).copyWith(height: 1.45)),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(
-                        child: Text(r.$1, style: st.t(14, c: st.muted)),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        flex: 2,
-                        child: Text(
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+              child: r.$2.length > 26 || r.$2.contains('\n')
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(r.$1, style: st.t(15)),
+                        const SizedBox(height: 4),
+                        Text(
                           r.$2,
-                          textAlign: TextAlign.end,
-                          style: st.t(15, w: FontWeight.w500),
+                          style: st.t(14, c: st.muted).copyWith(height: 1.45),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: Text(r.$1, style: st.t(15))),
+                        const SizedBox(width: 16),
+                        Flexible(
+                          child: Text(
+                            r.$2,
+                            textAlign: TextAlign.end,
+                            style: st.t(15, c: st.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
           ),
       ],
     );

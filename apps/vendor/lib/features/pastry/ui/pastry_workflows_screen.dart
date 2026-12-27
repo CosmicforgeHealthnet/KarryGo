@@ -14,7 +14,6 @@ import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_verification_screen.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/pastry_workspace_controller.dart';
 
 enum PastryWork { quotes, changes, milestones, standard }
@@ -581,33 +580,29 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
       await Navigator.push(
         context,
         setupRoute<void>(
-          Scaffold(
-            appBar: AppBar(title: Text(title)),
-            body: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if (rows.isEmpty)
-                  const SettingsNote('No recorded changes yet.'),
-                for (final h in rows)
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${crmLabel(h['from_state'] ?? h['from_status'] ?? 'Created')} to ${crmLabel(h['to_state'] ?? h['to_status'])}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 17,
-                          ),
-                        ),
-                        if ('${h['note'] ?? ''}'.isNotEmpty)
-                          Text('${h['note']}'),
-                        Text(supportDate(h['changed_at'] ?? h['occurred_at'])),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+          GrowPage(
+            children: [
+              GrowTitle(title, subtitle: 'Each change, newest last.'),
+              if (rows.isEmpty)
+                const GrowEmpty(
+                  icon: Icons.history_rounded,
+                  title: 'Nothing yet',
+                  message: 'Changes will show here.',
+                )
+              else
+                SettingsGroup(
+                  children: [
+                    for (final h in rows)
+                      SettingsRow(
+                        state(h['to_state'] ?? h['to_status']).$1,
+                        subtitle: [
+                          growWhen(h['changed_at'] ?? h['occurred_at']),
+                          if ('${h['note'] ?? ''}'.isNotEmpty) '${h['note']}',
+                        ].where((x) => x.isNotEmpty).join(' · '),
+                      ),
+                  ],
+                ),
+            ],
           ),
         ),
       );
@@ -734,52 +729,47 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
       await Navigator.push(
         context,
         setupRoute<void>(
-          Scaffold(
-            appBar: AppBar(title: const Text('Design changes')),
-            body: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: ListView(
-                    padding: const EdgeInsets.all(20),
-                    children: [
-                      Text(
-                        '${change['reason']}',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
+          GrowPage(
+            children: [
+              GrowTitle('What changed', subtitle: '${change['reason'] ?? ''}'),
+              if (rows.isEmpty)
+                const GrowEmpty(
+                  icon: Icons.compare_arrows_rounded,
+                  title: 'No differences',
+                  message: 'The design is the same as before.',
+                )
+              else
+                for (final row in rows) ...[
+                  GrowSectionTitle(crmLabel(row['field'])),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 20),
+                    padding: const EdgeInsets.all(18),
+                    decoration: SettingsStyle(context).box(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Before',
+                          style: SettingsStyle(
+                            context,
+                          ).t(13, c: SettingsStyle(context).muted),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (rows.isEmpty)
-                        const SettingsNote('No specification fields changed.'),
-                      for (final row in rows)
-                        SettingsCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SettingsHeading(crmLabel(row['field'])),
-                              const Text(
-                                'Previous',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 6),
-                              designValue(row['before']),
-                              const Divider(height: 28),
-                              const Text(
-                                'Proposed',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 6),
-                              designValue(row['after']),
-                            ],
-                          ),
+                        const SizedBox(height: 4),
+                        designValue(row['before']),
+                        Divider(height: 28, color: SettingsStyle(context).line),
+                        Text(
+                          'Now',
+                          style: SettingsStyle(
+                            context,
+                          ).t(13, c: SettingsStyle(context).teal),
                         ),
-                    ],
+                        const SizedBox(height: 4),
+                        designValue(row['after']),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            ),
+                ],
+            ],
           ),
         ),
       );

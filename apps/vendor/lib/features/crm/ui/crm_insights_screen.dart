@@ -182,69 +182,108 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
     _ => 'Pull down to check.',
   };
 
+  Widget strip(List<(Object?, String)> items) {
+    final st = SettingsStyle(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        color: st.canvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) VerticalDivider(width: 1, color: st.line),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      growNumber(items[i].$1 ?? 0),
+                      style: st
+                          .t(22, w: FontWeight.w700)
+                          .copyWith(letterSpacing: -.3),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      items[i].$2,
+                      textAlign: TextAlign.center,
+                      style: st.t(12, c: st.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget availability(JsonObject row, {bool link = false}) {
     final st = SettingsStyle(context);
     final (word, level) = status(row);
     final model = '${row['model_key']}';
+    final canRefresh =
+        c.allowed('POST', '$crmBase/intelligence/rebuild') &&
+        !['QUEUED', 'RUNNING'].contains(row['status']);
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      margin: const EdgeInsets.only(bottom: 24),
+      clipBehavior: Clip.antiAlias,
       decoration: st.box(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  models[model] ?? 'Insights',
-                  style: st.t(17, w: FontWeight.w700),
-                ),
-              ),
-              GrowTag(word, level: level),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            model == 'CHURN_V1'
-                ? 'Customers whose ordering has slowed down.'
-                : 'How recently, how often and how much each customer orders.',
-            style: st.t(14, c: st.muted),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              for (final m in [
-                (row['profile_count'] ?? 0, 'Customers'),
-                (row['available_count'] ?? 0, 'Worked out'),
-                (row['unavailable_count'] ?? 0, 'Too new'),
-              ])
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        growNumber(m.$1),
-                        style: st
-                            .t(22, w: FontWeight.w700)
-                            .copyWith(letterSpacing: -.3),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(m.$2, style: st.t(13, c: st.muted)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(explain(row), style: st.t(14).copyWith(height: 1.4)),
-          const SizedBox(height: 16),
-          if (link)
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: SettingsAction(
+              padding: const EdgeInsets.fromLTRB(20, 20, 16, 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          models[model] ?? 'Insights',
+                          style: st.t(17, w: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          model == 'CHURN_V1'
+                              ? 'Customers whose ordering has slowed down.'
+                              : 'Who orders recently, often and the most.',
+                          style: st.t(14, c: st.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GrowTag(word, level: level),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+              child: strip([
+                (row['profile_count'], 'Customers'),
+                (row['available_count'], 'Worked out'),
+                (row['unavailable_count'], 'Too new'),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+              child: Text(
+                explain(row),
+                style: st.t(13, c: st.muted).copyWith(height: 1.4),
+              ),
+            ),
+            Divider(height: 1, color: st.line),
+            if (link) ...[
+              SettingsRow(
                 'See the breakdown',
-                onPressed: () async {
+                onTap: () async {
                   await Navigator.push(
                     context,
                     setupRoute<void>(
@@ -258,18 +297,24 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
                   if (mounted) await load();
                 },
               ),
+              Divider(height: 1, indent: 16, color: st.line),
+            ],
+            SettingsRow(
+              'Refresh insights',
+              subtitle: ['QUEUED', 'RUNNING'].contains(row['status'])
+                  ? 'Already updating'
+                  : null,
+              trailingWidget: c.busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(Icons.refresh_rounded, size: 20, color: st.muted),
+              onTap: canRefresh && !c.busy ? () => rebuild(model) : null,
             ),
-          SettingsAction(
-            'Refresh insights',
-            secondary: true,
-            busy: c.busy,
-            onPressed:
-                c.allowed('POST', '$crmBase/intelligence/rebuild') &&
-                    !['QUEUED', 'RUNNING'].contains(row['status'])
-                ? () => rebuild(model)
-                : null,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -281,59 +326,83 @@ class _CrmInsightsScreenState extends State<CrmInsightsScreen> {
       0,
       (sum, r) => sum + ((r['count'] as num?)?.toInt() ?? 0),
     );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(20),
-      decoration: st.box(),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: st.t(17, w: FontWeight.w700)),
-          if (blurb != null) ...[
-            const SizedBox(height: 4),
-            Text(blurb, style: st.t(14, c: st.muted)),
-          ],
-          const SizedBox(height: 16),
-          if (rows.isEmpty || total == 0)
-            Text('No customers to show here yet.', style: st.t(14, c: st.muted))
-          else
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(bucket(row['key']), style: st.t(15)),
-                        ),
-                        Text(
-                          growNumber(row['count']),
-                          style: st.t(15, w: FontWeight.w600),
-                        ),
-                      ],
+          GrowSectionTitle(title),
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 4),
+            decoration: st.box(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (blurb != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(blurb, style: st.t(13, c: st.muted)),
+                  ),
+                if (rows.isEmpty || total == 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Text(
+                      'No customers to show here yet.',
+                      style: st.t(14, c: st.muted),
                     ),
-                    const SizedBox(height: 8),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
-                        begin: 0,
-                        end: ((row['count'] as num?) ?? 0) / total,
-                      ),
-                      duration: const Duration(milliseconds: 450),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, value, _) => ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          minHeight: 8,
-                          color: tone(row['key']),
-                          backgroundColor: st.line,
-                        ),
+                  )
+                else
+                  for (final row in rows)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  bucket(row['key']),
+                                  style: st.t(15),
+                                ),
+                              ),
+                              Text(
+                                growNumber(row['count']),
+                                style: st.t(15, w: FontWeight.w600),
+                              ),
+                              SizedBox(
+                                width: 48,
+                                child: Text(
+                                  '${(((row['count'] as num?) ?? 0) * 100 / total).round()}%',
+                                  textAlign: TextAlign.end,
+                                  style: st.t(13, c: st.muted),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(
+                              begin: 0,
+                              end: ((row['count'] as num?) ?? 0) / total,
+                            ),
+                            duration: const Duration(milliseconds: 450),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, value, _) => ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: value,
+                                minHeight: 10,
+                                color: tone(row['key']),
+                                backgroundColor: st.canvas,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
+              ],
+            ),
+          ),
         ],
       ),
     );

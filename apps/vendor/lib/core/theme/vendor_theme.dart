@@ -294,9 +294,18 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.selected) ? KarryamColors.teal : null,
+        (states) => states.contains(WidgetState.disabled)
+            ? (dark ? const Color(0xFF5A5D63) : const Color(0xFFF1F3F4))
+            : Colors.white,
       ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? const Color(0xFF00A3A3)
+            : (dark ? const Color(0xFF43464D) : const Color(0xFFD5D9DD)),
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      thumbIcon: const WidgetStatePropertyAll(null),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: accentInk,

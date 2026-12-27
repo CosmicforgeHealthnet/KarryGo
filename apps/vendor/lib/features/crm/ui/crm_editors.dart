@@ -382,14 +382,34 @@ class _CrmRuleScreenState extends State<CrmRuleScreen> {
 
 /// The reward level ladder: name and points needed, lowest first.
 class CrmTiersScreen extends StatefulWidget {
-  const CrmTiersScreen({super.key, required this.initial});
+  const CrmTiersScreen({
+    super.key,
+    required this.initial,
+    this.startAdding = false,
+  });
   final List<JsonObject> initial;
+
+  /// Opens the "new level" form straight away (no empty page first).
+  final bool startAdding;
   @override
   State<CrmTiersScreen> createState() => _CrmTiersScreenState();
 }
 
 class _CrmTiersScreenState extends State<CrmTiersScreen> {
   late final tiers = widget.initial.map((r) => JsonObject.from(r)).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.startAdding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await edit();
+        // Backing out of the very first level leaves nothing to save.
+        if (mounted && tiers.isEmpty) Navigator.pop(context);
+      });
+    }
+  }
 
   void _sort() => tiers.sort(
     (a, b) => ((a['minimum_lifetime_points'] as num?) ?? 0).compareTo(
