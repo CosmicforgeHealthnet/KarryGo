@@ -2,18 +2,16 @@ import 'pastry_configuration_screen.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../crm/ui/crm_design.dart' show crmLabel;
 import '../../crm/ui/crm_editors.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../production/ui/production_operations_screen.dart';
 import '../../production/ui/production_reservation_screen.dart';
 import '../../production/ui/production_capacity_controls_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_verification_screen.dart';
 import '../../support/ui/order_support_screen.dart' show supportDate;
@@ -24,9 +22,9 @@ enum PastryWork { quotes, changes, milestones, standard }
 extension PastryWorkInfo on PastryWork {
   String get title => switch (this) {
     PastryWork.quotes => 'Quotes',
-    PastryWork.changes => 'Design reviews',
-    PastryWork.milestones => 'Production milestones',
-    PastryWork.standard => 'Plan pastry production',
+    PastryWork.changes => 'Design changes',
+    PastryWork.milestones => 'Progress',
+    PastryWork.standard => 'Plan baking',
   };
   IconData get icon => switch (this) {
     PastryWork.quotes => Icons.request_quote_outlined,
@@ -179,10 +177,10 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
   }
 
   Future<void> feedback(String message, {bool success = false}) =>
-      showOrderFeedback(
+      settingsFeedback(
         context,
-        title: success ? 'Confirmed' : 'Review required',
-        message: message,
+        title: success ? 'Saved' : 'Please check',
+        message: success ? '' : message,
         success: success,
         warning: !success,
       );
@@ -987,37 +985,28 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
     }
   }
 
+  (String, int) state(Object? raw) => switch ('${raw ?? ''}') {
+    'DRAFT' => ('Draft', 1),
+    'PENDING_APPROVAL' => ('Needs approval', 1),
+    'APPROVED' => ('Approved', 0),
+    'ACCEPTED' => ('Accepted', 0),
+    'DECLINED' => ('Declined', 2),
+    'EXPIRED' => ('Expired', 1),
+    'OPEN' => ('To review', 1),
+    'PENDING' => ('Not started', 1),
+    'IN_PROGRESS' => ('In progress', 1),
+    'READY' => ('Ready', 0),
+    'COMPLETED' => ('Done', 0),
+    'BLOCKED' => ('Stuck', 2),
+    'CANCELLED' => ('Cancelled', 1),
+    'REJECTED' => ('Rejected', 2),
+    'ACTIVE' => ('On sale', 0),
+    _ => (crmLabel(raw), 1),
+  };
+
   Widget badge(Object? raw) {
-    final value = '${raw ?? 'UNKNOWN'}',
-        color =
-            (['APPROVED', 'COMPLETED', 'READY', 'ACCEPTED'].contains(value)
-                    ? KarryamColors.tealInk
-                    : [
-                        'BLOCKED',
-                        'CANCELLED',
-                        'DECLINED',
-                        'EXPIRED',
-                      ].contains(value)
-                    ? const Color(0xFFBC575B)
-                    : ['PENDING_APPROVAL', 'PENDING', 'OPEN'].contains(value)
-                    ? const Color(0xFFB98232)
-                    : const Color(0xFF697A8D))
-                .forInk(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        crmLabel(value),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-        ),
-      ),
-    );
+    final (w, l) = state(raw);
+    return GrowTag(w, level: l);
   }
 
   Widget button(
@@ -1026,7 +1015,7 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
     bool secondary = false,
     bool danger = false,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.only(bottom: 12),
     child: SettingsAction(
       label,
       onPressed: callback,
@@ -1035,104 +1024,81 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
       danger: danger,
     ),
   );
-  Widget empty(String message) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32),
-    child: Column(
-      children: [
-        Icon(
-          work.icon,
-          size: 64,
-          color: const Color(0xFF8B65B9).forInk(context),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-      ],
-    ),
+
+  Widget empty(String message) => GrowEmpty(
+    icon: work.icon,
+    title: switch (work) {
+      PastryWork.quotes => 'No quotes yet',
+      PastryWork.changes => 'No design changes',
+      PastryWork.milestones => 'No progress steps yet',
+      PastryWork.standard => 'Nothing yet',
+    },
+    message: message,
   );
+
   List<Widget> content() {
     if (standard) {
       return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${subject['name']}',
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 12),
-              badge(subject['status']),
-              SettingsFact(
-                'Capacity pool',
-                matchingPools()[subject['capacity_pool_id']] ??
-                    'Not configured',
-              ),
-              SettingsFact(
-                'Capacity per item',
-                '${subject['workload_units_per_item']} units',
-              ),
-            ],
-          ),
+        GrowTitle(
+          'Plan baking',
+          subtitle: 'Make a batch of ${subject['name']} for the shop.',
         ),
-        button('Set capacity pool', writable ? pool : null, secondary: true),
-        SettingsLink(
-          'Capacity controls',
-          Icons.donut_large_rounded,
-          onTap: () => Navigator.push(
-            context,
-            setupRoute<void>(ProductionControlsHub(runtime: widget.runtime)),
+        if (subject['status'] != 'ACTIVE')
+          const GrowNotice(
+            'Put this product on sale before planning a batch.',
+            tone: GrowTone.attention,
           ),
-        ),
+        GrowFacts([
+          (
+            'Kitchen limit',
+            matchingPools()[subject['capacity_pool_id']] ?? 'Not set yet',
+          ),
+          (
+            'Kitchen work for each one',
+            '${subject['workload_units_per_item'] ?? 1}',
+          ),
+        ]),
+        if (preview != null)
+          GrowNotice(
+            preview!['available'] == true
+                ? '${previewBody?['quantity']} can be made from ${growWhen(previewBody?['window_start']).toLowerCase()}.'
+                : '${preview!['blocking_reason'] ?? 'The kitchen is already full for that time.'}',
+            title: preview!['available'] == true
+                ? 'There’s room'
+                : 'Not enough room',
+            tone: preview!['available'] == true
+                ? GrowTone.info
+                : GrowTone.attention,
+          ),
+        if (preview != null && preview!['available'] == true)
+          button('Create the batch', writable ? createBatch : null),
         if (subject['status'] == 'ACTIVE' &&
             subject['capacity_pool_id'] != null)
-          button('Check capacity', writable ? capacityPreview : null),
-        if (preview != null)
-          SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  preview!['available'] == true
-                      ? 'Capacity available'
-                      : 'Capacity unavailable',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color:
-                        (preview!['available'] == true
-                                ? KarryamColors.tealInk
-                                : const Color(0xFFBC575B))
-                            .forInk(context),
-                  ),
-                ),
-                SettingsFact('Quantity', '${previewBody?['quantity']} items'),
-                SettingsFact(
-                  'Starts',
-                  supportDate(previewBody?['window_start']),
-                ),
-                SettingsFact('Ends', supportDate(previewBody?['window_end'])),
-                if (preview!['blocking_reason'] != null)
-                  SettingsNote('${preview!['blocking_reason']}', warning: true),
-              ],
-            ),
-          ),
-        if (preview != null)
           button(
-            'Create production batch',
-            writable && preview!['available'] == true ? createBatch : null,
+            preview == null ? 'Check there’s room' : 'Check another time',
+            writable ? capacityPreview : null,
+            secondary: preview != null,
           ),
-        if (subject['status'] != 'ACTIVE')
-          const SettingsNote(
-            'Standard production requires an active product.',
-            warning: true,
-          ),
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              subject['capacity_pool_id'] == null
+                  ? 'Choose a kitchen limit'
+                  : 'Change kitchen limit',
+              onTap: writable ? pool : null,
+            ),
+            SettingsRow(
+              'Set up capacity',
+              onTap: () => Navigator.push(
+                context,
+                setupRoute<void>(
+                  ProductionControlsHub(runtime: widget.runtime),
+                ),
+              ),
+            ),
+          ],
+        ),
       ];
     }
     if (work == PastryWork.quotes && widget.quoteId != null) {
@@ -1150,90 +1116,42 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
             'APPROVED',
           ].contains(q['status']);
       return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    'Quote ${q['revision']}',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const Spacer(),
-                  badge(q['status']),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                dashboardMoney(q['amount_minor'], '${q['currency']}'),
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              SettingsFact('Expires', supportDate(q['expires_at'])),
-              if (q['production_start'] != null)
-                SettingsFact(
-                  'Production starts',
-                  supportDate(q['production_start']),
-                ),
-              if (q['production_end'] != null)
-                SettingsFact(
-                  'Production ends',
-                  supportDate(q['production_end']),
-                ),
-              if ('${q['vendor_terms'] ?? ''}'.isNotEmpty) ...[
-                const SettingsHeading('Terms'),
-                Text('${q['vendor_terms']}'),
-              ],
-              if (q['approved_at'] != null)
-                SettingsFact('Approved', supportDate(q['approved_at'])),
-              if (q['accepted_at'] != null)
-                SettingsFact('Accepted', supportDate(q['accepted_at'])),
-            ],
-          ),
+        GrowTitle(
+          'Quote ${q['revision']}',
+          subtitle: '${subject['title'] ?? ''}',
+          trailing: badge(q['status']),
         ),
         if (!fresh && active)
-          const SettingsNote(
-            'This quote has expired. Revise it before continuing.',
-            warning: true,
+          const GrowNotice(
+            'This quote has run out. Update it before sending.',
+            tone: GrowTone.attention,
           ),
         if (!current && active)
-          const SettingsNote(
-            'The design specification has changed. Revise the quote to use the latest approved design.',
-            warning: true,
+          const GrowNotice(
+            'The design changed since this quote. Update it to match.',
+            tone: GrowTone.attention,
           ),
-        if (q['reservation_id'] != null)
-          SettingsLink(
-            'Reserved capacity',
-            Icons.donut_large_rounded,
-            onTap: () => Navigator.push(
-              context,
-              setupRoute<void>(
-                ProductionReservationScreen(
-                  runtime: widget.runtime,
-                  reservationId: '${q['reservation_id']}',
-                ),
-              ),
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowStats(
+            [(growMoney(q['amount_minor'], q['currency']), 'Price')],
+            footer: q['expires_at'] == null
+                ? null
+                : 'Valid until ${growWhen(q['expires_at']).toLowerCase()}',
           ),
-        for (final a in (q['capacity_requirements'] as List? ?? []).map(
-          jsonObject,
-        ))
-          SettingsFact(
-            'Capacity allocation',
-            '${a['quantity']} units / ${a['capacity_pool_id']}',
-          ),
-        if (active)
-          button(
-            'Revise quote',
-            writable ? () => quoteEditor(revise: true) : null,
-            secondary: true,
-          ),
+        ),
+        GrowFacts([
+          if (q['production_start'] != null)
+            ('Baking starts', growWhen(q['production_start'])),
+          if (q['production_end'] != null)
+            ('Ready by', growWhen(q['production_end'])),
+          if (q['approved_at'] != null)
+            ('Approved', growWhen(q['approved_at'])),
+          if (q['accepted_at'] != null)
+            ('Accepted', growWhen(q['accepted_at'])),
+          if ('${q['vendor_terms'] ?? ''}'.isNotEmpty)
+            ('Your terms', '${q['vendor_terms']}'),
+        ]),
         if (['DRAFT', 'PENDING_APPROVAL'].contains(q['status']))
           button(
             'Approve quote',
@@ -1241,205 +1159,203 @@ class _PastryWorkflowsScreenState extends State<PastryWorkflowsScreen> {
           ),
         if (q['status'] == 'APPROVED')
           button(
-            'Accept quote',
+            'Customer accepted',
             writable && fresh && current ? () => quoteAction('accept') : null,
           ),
-        if (active)
-          button(
-            'Decline quote',
-            writable ? () => quoteAction('decline') : null,
-            danger: true,
-          ),
         if (q['status'] == 'ACCEPTED')
-          const SettingsNote(
-            'Production has been planned. Customer order conversion is handled by the order service.',
+          const GrowNotice(
+            'Baking is planned. The customer’s order is created for you.',
+          ),
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            if (active)
+              SettingsRow(
+                'Update quote',
+                onTap: writable ? () => quoteEditor(revise: true) : null,
+              ),
+            if (q['reservation_id'] != null)
+              SettingsRow(
+                'Booked kitchen time',
+                onTap: () => Navigator.push(
+                  context,
+                  setupRoute<void>(
+                    ProductionReservationScreen(
+                      runtime: widget.runtime,
+                      reservationId: '${q['reservation_id']}',
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (active)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Decline quote',
+                danger: true,
+                onTap: writable ? () => quoteAction('decline') : null,
+              ),
+            ],
           ),
       ];
     }
+    final canQuote =
+        writable &&
+        effectiveSpecs.isNotEmpty &&
+        !c.rows.any(
+          (q) =>
+              ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].contains(q['status']),
+        ) &&
+        ![
+          'CANCELLED',
+          'CONVERTED',
+          'COMPLETED',
+          'ACCEPTED_PENDING_ORDER',
+        ].contains(subject['status']);
+    final canPropose =
+        writable && effectiveSpecs.isNotEmpty && eligibility['allowed'] == true;
     return [
-      Text(
-        '${subject['title']}',
-        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 20),
+      GrowTitle(work.title, subtitle: '${subject['title'] ?? ''}'),
+      if (work == PastryWork.quotes && c.rows.isNotEmpty && canQuote)
+        button('New quote', quoteEditor),
+      if (work == PastryWork.changes && c.rows.isNotEmpty && canPropose)
+        button('Suggest a change', propose),
       if (c.rows.isEmpty)
-        empty(
-          work == PastryWork.quotes
-              ? 'Your quotes will appear here.'
-              : work == PastryWork.milestones
-              ? 'Milestones appear after quote acceptance.'
-              : 'Design changes will appear here.',
-        ),
-      for (final r in c.rows)
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      work == PastryWork.quotes
-                          ? 'Quote ${r['revision']}'
-                          : work == PastryWork.milestones
-                          ? crmLabel(r['type'])
-                          : 'Revision ${r['from_revision']} to ${r['to_revision']}',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  badge(r['status'] ?? r['state']),
-                ],
-              ),
-              if (work == PastryWork.quotes) ...[
-                const SizedBox(height: 12),
-                Text(
-                  dashboardMoney(r['amount_minor'], '${r['currency']}'),
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                button('View quote', () => openQuote(r), secondary: true),
-              ],
-              if (work == PastryWork.milestones) ...[
-                button(
-                  'Update ${crmLabel(r['type']).toLowerCase()}',
-                  writable && r['state'] != 'COMPLETED'
-                      ? () => milestone(r)
-                      : null,
-                  secondary: true,
-                ),
-                SettingsLink(
-                  'History',
-                  Icons.history_rounded,
-                  onTap: () => history(
-                    '${crmLabel(r['type'])} history',
-                    '$root/milestones/{milestoneType}/history',
-                    path: {...params, 'milestoneType': '${r['type']}'},
-                  ),
-                ),
-              ],
-              if (work == PastryWork.changes) ...[
-                const SizedBox(height: 10),
-                Text('${r['reason']}'),
-                if ('${r['decision_note'] ?? ''}'.isNotEmpty)
-                  Text('${r['decision_note']}'),
-                button(
-                  'View design changes',
-                  !reading && !preparing && !c.busy ? () => compare(r) : null,
-                  secondary: true,
-                ),
-                if (r['status'] == 'OPEN')
-                  button(
-                    'Review change',
-                    writable ? () => decide(r) : null,
-                    secondary: true,
-                  ),
-                SettingsLink(
-                  'Decision history',
-                  Icons.history_rounded,
-                  onTap: () => history(
-                    'Decision history',
-                    '$pastryBase/changes/{changeId}/history',
-                    path: {'changeId': '${r['id']}'},
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      if (work == PastryWork.quotes)
-        button(
-          'Create quote',
-          writable &&
-                  effectiveSpecs.isNotEmpty &&
-                  !c.rows.any(
-                    (q) => [
-                      'DRAFT',
-                      'PENDING_APPROVAL',
-                      'APPROVED',
-                    ].contains(q['status']),
-                  ) &&
-                  ![
-                    'CANCELLED',
-                    'CONVERTED',
-                    'COMPLETED',
-                    'ACCEPTED_PENDING_ORDER',
-                  ].contains(subject['status'])
-              ? quoteEditor
+        GrowEmpty(
+          icon: work.icon,
+          title: switch (work) {
+            PastryWork.quotes => 'No quotes yet',
+            PastryWork.changes => 'No design changes',
+            _ => 'No progress steps yet',
+          },
+          message: switch (work) {
+            PastryWork.quotes =>
+              effectiveSpecs.isEmpty
+                  ? 'Save the design first, then price it here.'
+                  : 'Price this order and send it for approval.',
+            PastryWork.changes =>
+              'Changes to the design show here for you to approve.',
+            _ =>
+              'Steps like baking and decorating show here once a quote is accepted.',
+          },
+          action: work == PastryWork.quotes
+              ? 'New quote'
+              : work == PastryWork.changes
+              ? 'Suggest a change'
               : null,
-        ),
-      if (work == PastryWork.changes)
-        button(
-          'Propose change',
-          writable &&
-                  effectiveSpecs.isNotEmpty &&
-                  eligibility['allowed'] == true
-              ? propose
+          onAction: work == PastryWork.quotes
+              ? (canQuote ? quoteEditor : null)
+              : work == PastryWork.changes
+              ? (canPropose ? propose : null)
               : null,
+        )
+      else
+        SettingsGroup(
+          children: [
+            for (final r in c.rows)
+              switch (work) {
+                PastryWork.quotes => SettingsRow(
+                  'Quote ${r['revision']}',
+                  subtitle: growMoney(r['amount_minor'], r['currency']),
+                  trailingWidget: badge(r['status']),
+                  onTap: () => openQuote(r),
+                ),
+                PastryWork.milestones => SettingsRow(
+                  crmLabel(r['type']),
+                  subtitle: r['state'] == 'COMPLETED'
+                      ? 'Done'
+                      : 'Tap to update',
+                  trailingWidget: badge(r['state']),
+                  onTap: () => milestoneMenu(r),
+                ),
+                _ => SettingsRow(
+                  'Version ${r['from_revision']} to ${r['to_revision']}',
+                  subtitle: '${r['reason'] ?? ''}',
+                  oneLine: true,
+                  trailingWidget: badge(r['status']),
+                  onTap: () => changeMenu(r),
+                ),
+              },
+          ],
         ),
       if (work == PastryWork.milestones)
-        SettingsLink(
-          'Production queue',
-          Icons.precision_manufacturing_outlined,
-          onTap: () => Navigator.push(
-            context,
-            setupRoute<void>(
-              ProductionOperationsScreen(runtime: widget.runtime),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Kitchen preparation',
+              subtitle: 'See what the kitchen is making',
+              onTap: () => Navigator.push(
+                context,
+                setupRoute<void>(
+                  ProductionOperationsScreen(runtime: widget.runtime),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
     ];
+  }
+
+  Future<void> milestoneMenu(JsonObject r) async {
+    final pick = await growPick(context, crmLabel(r['type']), {
+      if (writable && r['state'] != 'COMPLETED') 'update': 'Update progress',
+      'history': 'What happened',
+    });
+    if (pick == 'update') {
+      await milestone(r);
+    } else if (pick == 'history') {
+      await history(
+        crmLabel(r['type']),
+        '$root/milestones/{milestoneType}/history',
+        path: {...params, 'milestoneType': '${r['type']}'},
+      );
+    }
+  }
+
+  Future<void> changeMenu(JsonObject r) async {
+    final pick = await growPick(context, 'Design change', {
+      'compare': 'See what changed',
+      if (r['status'] == 'OPEN' && writable) 'decide': 'Approve or reject',
+      'history': 'What happened',
+    });
+    if (pick == 'compare') {
+      if (!reading && !preparing && !c.busy) await compare(r);
+    } else if (pick == 'decide') {
+      await decide(r);
+    } else if (pick == 'history') {
+      await history(
+        'What happened',
+        '$pastryBase/changes/{changeId}/history',
+        path: {'changeId': '${r['id']}'},
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(widget.quoteId != null ? 'Quote details' : work.title),
-        actions: [
-          IconButton(
-            onPressed: reading || c.busy ? null : load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if ((reading || c.loading) && subject.isEmpty)
-                  const PremiumSkeleton(detail: true)
-                else ...[
-                  if (readError != null || c.error != null)
-                    SettingsNote(readError ?? c.error!),
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A saved change has an unconfirmed outcome. Retry it before making another change.',
-                      warning: true,
-                    ),
-                    button(
-                      'Retry saved change',
-                      c.busy || reading ? null : retry,
-                    ),
-                  ],
-                  if (subject.isNotEmpty &&
-                      (widget.quoteId == null || c.record != null))
-                    ...content(),
-                ],
-                const SizedBox(height: 24),
-              ],
+    builder: (_, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        if ((reading || c.loading) && subject.isEmpty)
+          const PremiumSkeleton(detail: true)
+        else ...[
+          if (readError != null || c.error != null)
+            GrowNotice(readError ?? c.error!, tone: GrowTone.danger),
+          if (c.pending != null)
+            GrowNotice(
+              'Your last change hasn’t been confirmed yet.',
+              tone: GrowTone.attention,
+              action: c.busy || reading ? null : 'Try again',
+              onAction: retry,
             ),
-          ),
-        ),
-      ),
+          if (subject.isNotEmpty &&
+              (widget.quoteId == null || c.record != null))
+            ...content(),
+        ],
+      ],
     ),
   );
 }

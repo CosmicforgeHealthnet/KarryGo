@@ -3,13 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../crm/ui/crm_design.dart' show crmLabel;
 import '../../crm/ui/crm_editors.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/pastry_workspace_controller.dart';
 
@@ -35,7 +34,7 @@ List<PurchaseField> pastryHandlingFields(JsonObject old) => [
     kind: 'select',
     initial: old['temperature_class'],
     options: const {
-      'AMBIENT': 'Ambient',
+      'AMBIENT': 'Room temperature',
       'CHILLED': 'Chilled',
       'FROZEN': 'Frozen',
     },
@@ -69,7 +68,7 @@ List<PurchaseField> pastryHandlingFields(JsonObject old) => [
   for (final f in {
     'fragile': 'Fragile',
     'upright_required': 'Keep upright',
-    'cold_chain_required': 'Cold chain required',
+    'cold_chain_required': 'Must stay cold all the way',
   }.entries)
     PurchaseField(f.key, f.value, kind: 'bool', initial: old[f.key] ?? false),
 ];
@@ -120,32 +119,30 @@ class _PastryConfigurationScreenState extends State<PastryConfigurationScreen> {
     final keys = cancel
         ? {
             'review_minutes_before_required_at':
-                'Review required before delivery (minutes)',
+                'Needs a manager’s OK this many hours before',
             'restrict_minutes_before_required_at':
-                'Cancellation restricted before delivery (minutes)',
+                'Can’t cancel this many hours before',
           }
-        : {
-            'minutes_before_required_at':
-                'Changes close before delivery (minutes)',
-          };
+        : {'minutes_before_required_at': 'Stop changes this many hours before'};
     final milestones = cancel
         ? {
-            'review_after_milestone': 'Review required from milestone',
-            'restrict_after_milestone':
-                'Cancellation restricted from milestone',
+            'review_after_milestone': 'Or once this step starts',
+            'restrict_after_milestone': 'Can’t cancel once this step starts',
           }
-        : {'disallowed_after_milestone': 'Changes close from milestone'};
-    final values = await productionForm(
+        : {'disallowed_after_milestone': 'Or once this step starts'};
+    final picked = await productionForm(
       context,
-      cancel ? 'Cancellation policy' : 'Design change policy',
+      cancel ? 'Cancelling' : 'Design changes',
       [
         for (final e in keys.entries)
           PurchaseField(
             e.key,
             e.value,
             kind: 'number',
-            initial: old[e.key],
-            max: 129600,
+            initial: old[e.key] is num
+                ? ((old[e.key] as num) / 60).round()
+                : null,
+            max: 2160,
           ),
         for (final e in milestones.entries)
           PurchaseField(
@@ -156,8 +153,18 @@ class _PastryConfigurationScreenState extends State<PastryConfigurationScreen> {
             options: {for (final m in pastryMilestones) m: crmLabel(m)},
           ),
       ],
+      subtitle: cancel
+          ? 'When customers can still cancel.'
+          : 'When customers can still change the design.',
+      submitLabel: 'Save',
     );
-    if (values == null || !mounted) return;
+    if (picked == null || !mounted) return;
+    final values = {
+      for (final e in picked.entries)
+        e.key: keys.containsKey(e.key) && e.value is int
+            ? (e.value as int) * 60
+            : e.value,
+    };
     setState(() {
       if (cancel) {
         cancellation = values;
@@ -176,102 +183,81 @@ class _PastryConfigurationScreenState extends State<PastryConfigurationScreen> {
     if (values != null && mounted) setState(() => handling = values);
   }
 
+  String hours(Object? minutes) =>
+      minutes is num ? '${(minutes / 60).round()} hours before' : '';
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Request configuration')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text(
-                'Protect the details',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Set the change window, cancellation rules and delivery handling before creating this request.',
-              ),
-              const SizedBox(height: 24),
-              SettingsCard(
-                child: SettingsLink(
-                  'Design changes',
-                  Icons.edit_calendar_outlined,
-                  color: const Color(0xFF8B65B9).forInk(context),
-                  subtitle: change.isEmpty
-                      ? 'Use server defaults'
-                      : '${change['minutes_before_required_at'] ?? 0} minutes before delivery / ${crmLabel(change['disallowed_after_milestone'] ?? 'DECORATION')}',
-                  onTap: () => policy(false),
-                ),
-              ),
-              SettingsCard(
-                child: SettingsLink(
-                  'Cancellation policy',
-                  Icons.event_busy_outlined,
-                  color: const Color(0xFFB97C35).forInk(context),
-                  subtitle: cancellation.isEmpty
-                      ? 'Use server defaults'
-                      : 'Review and restriction rules configured',
-                  onTap: () => policy(true),
-                ),
-              ),
-              SettingsCard(
-                child: SettingsLink(
-                  'Delivery handling',
-                  Icons.inventory_2_outlined,
-                  subtitle: handling.isEmpty
-                      ? 'No additional handling requirements'
-                      : crmLabel(
-                          handling['temperature_class'] ??
-                              'Handling configured',
-                        ),
-                  onTap: delivery,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const SettingsHeading('Risk flags'),
-              const Text('Select only the risks that apply to this request.'),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final flag in pastryRisks)
-                    FilterChip(
-                      label: Text(crmLabel(flag)),
-                      selected: flags.contains(flag),
-                      selectedColor: const Color(
-                        0xFFB97C35,
-                      ).forInk(context).withValues(alpha: .14),
-                      checkmarkColor: const Color(0xFFB97C35).forInk(context),
-                      onSelected: (selected) => setState(() {
-                        if (selected) {
-                          flags.add(flag);
-                        } else {
-                          flags.remove(flag);
-                        }
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              SettingsAction(
-                'Use configuration',
-                onPressed: () => Navigator.pop(context, {
-                  'change_policy': change,
-                  'cancellation_policy': cancellation,
-                  'logistics': handling,
-                  'risk_flags': flags,
-                }),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) => GrowPage(
+    bottom: SettingsAction(
+      'Use these rules',
+      onPressed: () => Navigator.pop(context, {
+        'change_policy': change,
+        'cancellation_policy': cancellation,
+        'logistics': handling,
+        'risk_flags': flags,
+      }),
     ),
+    children: [
+      const GrowTitle(
+        'Rules for this order',
+        subtitle:
+            'When the design can change, when it can be cancelled, and how to deliver it.',
+      ),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Design changes',
+            subtitle: change.isEmpty
+                ? 'Usual rules'
+                : [
+                    hours(change['minutes_before_required_at']),
+                    if (change['disallowed_after_milestone'] != null)
+                      'or from ${crmLabel(change['disallowed_after_milestone']).toLowerCase()}',
+                  ].where((x) => x.isNotEmpty).join(' '),
+            onTap: () => policy(false),
+          ),
+          SettingsRow(
+            'Cancelling',
+            subtitle: cancellation.isEmpty
+                ? 'Usual rules'
+                : 'Can’t cancel ${hours(cancellation['restrict_minutes_before_required_at'])}',
+            onTap: () => policy(true),
+          ),
+          SettingsRow(
+            'Delivery handling',
+            subtitle: handling.isEmpty
+                ? 'Nothing special'
+                : [
+                    if (handling['temperature_class'] != null)
+                      crmLabel(handling['temperature_class']),
+                    if (handling['fragile'] == true) 'Fragile',
+                    if (handling['upright_required'] == true) 'Keep upright',
+                  ].join(' · '),
+            onTap: delivery,
+          ),
+        ],
+      ),
+      const GrowSectionTitle('Anything to watch out for?'),
+      Wrap(
+        runSpacing: 8,
+        children: [
+          for (final flag in pastryRisks)
+            SettingsChip(
+              switch (flag) {
+                'LATE_START' => 'Starting late',
+                'CAPACITY_AT_RISK' => 'Kitchen is busy',
+                'CUSTOMER_CHANGE_PENDING' => 'Customer may change it',
+                'MATERIAL_DEPENDENCY' => 'Waiting on ingredients',
+                _ => 'Needs a quality check',
+              },
+              selected: flags.contains(flag),
+              onTap: () => setState(() {
+                flags.contains(flag) ? flags.remove(flag) : flags.add(flag);
+              }),
+            ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -288,7 +274,7 @@ Future<List<String>?> pastryListEditor(
     [
       PurchaseField(
         'entries',
-        'One entry per line',
+        'One per line',
         kind: 'notes',
         initial: initial.join('\n'),
       ),
@@ -299,12 +285,12 @@ Future<List<String>?> pastryListEditor(
           .map((s) => s.trim())
           .where((s) => s.isNotEmpty)
           .toList();
-      if (list.length > max) return 'Use at most $max entries.';
+      if (list.length > max) return 'Add up to $max.';
       if (list.any((s) => s.length > itemMax)) {
-        return 'Each entry must be at most $itemMax characters.';
+        return 'Keep each one under $itemMax letters.';
       }
       if (list.toSet().length != list.length) {
-        return 'Remove duplicate entries.';
+        return 'Some are listed twice.';
       }
       return null;
     },
@@ -388,13 +374,13 @@ class _PastryDesignScreenState extends State<PastryDesignScreen> {
   Future<void> details() async {
     final values = await productionForm(
       context,
-      'Design details',
+      'The cake',
       [
         for (final e in {
           'occasion': 'Occasion',
-          'theme': 'Theme',
-          'inscription': 'Inscription',
-          'notes': 'Design notes',
+          'theme': 'Theme or style',
+          'inscription': 'Words on the cake',
+          'notes': 'Other details',
         }.entries)
           PurchaseField(
             e.key,
@@ -422,13 +408,14 @@ class _PastryDesignScreenState extends State<PastryDesignScreen> {
         ),
         PurchaseField(
           'required_at',
-          'Required date & time',
+          'Needed by',
           kind: 'date',
           initial: design['required_at'],
         ),
       ],
+      submitLabel: 'Save',
       validate: (v) => '${v['notes'] ?? ''}'.length > 4000
-          ? 'Keep design notes within 4,000 characters.'
+          ? 'Keep the details under 4,000 letters.'
           : null,
     );
     if (values != null && mounted) setState(() => design.addAll(values));
@@ -479,26 +466,27 @@ class _PastryDesignScreenState extends State<PastryDesignScreen> {
       if (!mounted) return;
       final saved = List<String>.from(design['selected_options'] ?? []);
       for (final id in saved) {
-        choices.putIfAbsent(id, () => '$id (saved option)');
+        choices.putIfAbsent(id, () => 'A choice no longer offered');
       }
       final selected = await crmChoose(
         context,
-        'Design options',
+        'Choices',
         choices,
         multiple: true,
         optional: true,
         initial: saved,
+        subtitle: 'Flavours, sizes and finishes for this cake.',
+        action: 'Save choices',
       );
       if (selected != null && mounted) {
         setState(() => design['selected_options'] = selected);
       }
     } catch (_) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Options unavailable',
-          message:
-              'Option choices could not be loaded. Try again before changing the saved selection.',
+          title: 'Couldn’t load the choices',
+          message: 'Try again in a moment.',
           warning: true,
         );
       }
@@ -563,137 +551,88 @@ class _PastryDesignScreenState extends State<PastryDesignScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Design specification')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text(
-                'Make it personal',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Shape the design and keep the important details together.',
-              ),
-              const SizedBox(height: 24),
-              SettingsCard(
-                child: SettingsLink(
-                  'Design details',
-                  Icons.cake_outlined,
-                  color: const Color(0xFFB97C35).forInk(context),
-                  subtitle: design['servings'] == null
-                      ? 'Occasion, servings, theme and inscription'
-                      : '${design['servings']} servings / ${design['theme'] ?? design['occasion'] ?? 'Design configured'}',
-                  onTap: reading ? null : details,
-                ),
-              ),
-              SettingsCard(
-                child: SettingsLink(
-                  'Colours',
-                  Icons.palette_outlined,
-                  color: const Color(0xFF8B65B9).forInk(context),
-                  subtitle: compatible('colours')
-                      ? (design['colours'] as List? ?? []).join(', ')
-                      : 'Saved colour details',
-                  onTap: reading || !compatible('colours')
-                      ? null
-                      : () => list('colours', 'Design colours'),
-                ),
-              ),
-              SettingsCard(
-                child: SettingsLink(
-                  'Design options',
-                  Icons.auto_awesome_outlined,
-                  subtitle: compatible('selected_options')
-                      ? '${(design['selected_options'] as List? ?? []).length} selected'
-                      : 'Saved selection details',
-                  onTap: reading || !compatible('selected_options')
-                      ? null
-                      : selections,
-                ),
-              ),
-              SettingsCard(
-                child: SettingsLink(
-                  'Reference media',
-                  Icons.photo_library_outlined,
-                  color: const Color(0xFF557FAC).forInk(context),
-                  subtitle: compatible('reference_media')
-                      ? '${(design['reference_media'] as List? ?? []).length} references'
-                      : 'Saved media details',
-                  onTap: reading || !compatible('reference_media')
-                      ? null
-                      : media,
-                ),
-              ),
-              for (final key in [
-                'production_requirements',
-                'logistics_requirements',
-              ])
-                if (design[key] != null)
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SettingsHeading(crmLabel(key)),
-                        saved(design[key]),
-                        if (design[key] is Map) ...[
-                          const SizedBox(height: 16),
-                          SettingsAction(
-                            'Edit saved requirements',
-                            secondary: true,
-                            icon: Icons.tune_rounded,
-                            onPressed: reading ? null : () => requirements(key),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-              for (final key in [
-                'colours',
-                'selected_options',
-                'reference_media',
-              ])
-                if (!compatible(key))
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SettingsHeading(crmLabel(key)),
-                        saved(design[key]),
-                        if (design[key] is Map) ...[
-                          const SizedBox(height: 16),
-                          SettingsAction(
-                            'Edit saved requirements',
-                            secondary: true,
-                            icon: Icons.tune_rounded,
-                            onPressed: reading ? null : () => requirements(key),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        const Text(
-                          'These saved details will be kept with the design.',
-                        ),
-                      ],
-                    ),
-                  ),
-              const SizedBox(height: 16),
-              SettingsAction(
-                'Use this design',
-                onPressed: reading ? null : finish,
-                busy: reading,
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final colours = compatible('colours')
+        ? (design['colours'] as List? ?? const []).join(', ')
+        : 'Saved';
+    final options = compatible('selected_options')
+        ? (design['selected_options'] as List? ?? const []).length
+        : null;
+    final photos = compatible('reference_media')
+        ? (design['reference_media'] as List? ?? const []).length
+        : null;
+    return GrowPage(
+      bottom: SettingsAction(
+        'Save design',
+        onPressed: reading ? null : finish,
+        busy: reading,
       ),
-    ),
-  );
+      children: [
+        const GrowTitle(
+          'The design',
+          subtitle: 'What the customer wants, all in one place.',
+        ),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'The cake',
+              icon: Icons.cake_outlined,
+              subtitle: design['servings'] == null
+                  ? 'Occasion, servings and words on it'
+                  : [
+                      '${design['servings']} servings',
+                      '${design['theme'] ?? design['occasion'] ?? ''}',
+                    ].where((x) => x.isNotEmpty).join(' · '),
+              onTap: reading ? null : details,
+            ),
+            SettingsRow(
+              'Colours',
+              icon: Icons.palette_outlined,
+              subtitle: colours.isEmpty ? 'None yet' : colours,
+              onTap: reading || !compatible('colours')
+                  ? null
+                  : () => list('colours', 'Colours'),
+            ),
+            SettingsRow(
+              'Choices',
+              icon: Icons.auto_awesome_outlined,
+              subtitle: options == null
+                  ? 'Saved'
+                  : options == 0
+                  ? 'None picked'
+                  : '$options picked',
+              onTap: reading || !compatible('selected_options')
+                  ? null
+                  : selections,
+            ),
+            SettingsRow(
+              'Photos for reference',
+              icon: Icons.photo_library_outlined,
+              subtitle: photos == null
+                  ? 'Saved'
+                  : photos == 0
+                  ? 'None added'
+                  : growCount(photos, 'photo'),
+              onTap: reading || !compatible('reference_media') ? null : media,
+            ),
+          ],
+        ),
+        for (final key in ['production_requirements', 'logistics_requirements'])
+          if (design[key] is Map)
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  key == 'production_requirements'
+                      ? 'Kitchen notes'
+                      : 'Delivery notes',
+                  subtitle: '${(design[key] as Map).length} saved',
+                  onTap: reading ? null : () => requirements(key),
+                ),
+              ],
+            ),
+      ],
+    );
+  }
 }
 
 class PastrySavedRequirementsScreen extends StatefulWidget {
@@ -701,9 +640,8 @@ class PastrySavedRequirementsScreen extends StatefulWidget {
     super.key,
     required this.title,
     required this.initial,
-    this.description =
-        'Edit the requirements already saved for this design. Other saved details are retained.',
-    this.saveLabel = 'Save requirements',
+    this.description = 'Change the details saved with this design.',
+    this.saveLabel = 'Save',
   });
   final String title, description, saveLabel;
   final JsonObject initial;
@@ -749,7 +687,7 @@ class _PastrySavedRequirementsScreenState
             if (number == null ||
                 !number.isFinite ||
                 old is int && number != number.roundToDouble()) {
-              return 'Enter a valid ${old is int ? 'whole number' : 'number'}.';
+              return 'Enter a ${old is int ? 'whole number' : 'number'}.';
             }
           }
           return null;
@@ -768,60 +706,44 @@ class _PastrySavedRequirementsScreenState
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              SettingsNote(widget.description, warning: true),
-              if (values.isEmpty)
-                const SettingsCard(
-                  child: Text('No requirements have been supplied.'),
-                ),
-              for (final entry in values.entries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: SettingsCard(
-                    child: SettingsLink(
-                      crmLabel(entry.key),
-                      entry.value is Map
-                          ? Icons.tune_rounded
-                          : entry.value is bool
-                          ? Icons.toggle_on_outlined
-                          : entry.value is num
-                          ? Icons.numbers_rounded
-                          : Icons.notes_rounded,
-                      subtitle: entry.value is Map
-                          ? '${(entry.value as Map).length} saved details'
-                          : entry.value is List
-                          ? '${(entry.value as List).length} saved entries'
-                          : entry.value == null
-                          ? 'Not specified'
-                          : '${entry.value}',
-                      onTap:
-                          entry.value is Map ||
-                              entry.value is String ||
-                              entry.value is bool ||
-                              entry.value is num
-                          ? () => edit(entry.key)
-                          : null,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              SettingsAction(
-                widget.saveLabel,
-                icon: Icons.check_rounded,
-                onPressed: () => Navigator.pop(context, values),
-              ),
-            ],
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) => GrowPage(
+    bottom: SettingsAction(
+      widget.saveLabel,
+      onPressed: () => Navigator.pop(context, values),
     ),
+    children: [
+      GrowTitle(widget.title, subtitle: widget.description),
+      if (values.isEmpty)
+        const GrowEmpty(
+          icon: Icons.notes_rounded,
+          title: 'Nothing saved',
+          message: 'There are no details here yet.',
+        )
+      else
+        SettingsGroup(
+          children: [
+            for (final entry in values.entries)
+              SettingsRow(
+                crmLabel(entry.key),
+                subtitle: entry.value is Map
+                    ? '${(entry.value as Map).length} details'
+                    : entry.value is List
+                    ? growCount((entry.value as List).length, 'item')
+                    : entry.value == null
+                    ? 'Not set'
+                    : entry.value is bool
+                    ? (entry.value == true ? 'Yes' : 'No')
+                    : '${entry.value}',
+                onTap:
+                    entry.value is Map ||
+                        entry.value is String ||
+                        entry.value is bool ||
+                        entry.value is num
+                    ? () => edit(entry.key)
+                    : null,
+              ),
+          ],
+        ),
+    ],
   );
 }

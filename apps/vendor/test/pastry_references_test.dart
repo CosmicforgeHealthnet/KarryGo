@@ -48,8 +48,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), '30');
       await tester.tap(find.text('Save details'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Save requirements'), 200);
-      await tester.tap(find.text('Save requirements'));
+      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(saved, {
         'servings': 30,

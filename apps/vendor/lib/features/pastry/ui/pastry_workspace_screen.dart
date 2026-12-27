@@ -5,26 +5,23 @@ import 'pastry_workflows_screen.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../crm/ui/crm_design.dart' show crmLabel;
 import '../../crm/ui/crm_editors.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/pastry_workspace_controller.dart';
 
 enum PastryArea { products, groups, requests }
 
 extension PastryAreaInfo on PastryArea {
   String get title => switch (this) {
-    PastryArea.products => 'Pastry products',
-    PastryArea.groups => 'Customisation options',
+    PastryArea.products => 'Products',
+    PastryArea.groups => 'Choices',
     PastryArea.requests => 'Custom requests',
   };
   String get collection => switch (this) {
@@ -48,58 +45,43 @@ class PastryHub extends StatelessWidget {
   const PastryHub({super.key, required this.runtime});
   final VendorRuntime runtime;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Pastry & bakery')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text(
-                'Made for the occasion',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Your bakery range, custom designs and customer requests.',
-              ),
-              const SizedBox(height: 24),
-              for (final area in PastryArea.values)
-                SettingsCard(
-                  child: SettingsLink(
-                    area.title,
-                    area.icon,
-                    color:
-                        (area == PastryArea.products
-                                ? const Color(0xFFB97C35)
-                                : area == PastryArea.groups
-                                ? const Color(0xFF8B65B9)
-                                : KarryamColors.tealInk)
-                            .forInk(context),
-                    subtitle: switch (area) {
-                      PastryArea.products =>
-                        'Prices, preparation and delivery handling',
-                      PastryArea.groups =>
-                        'Reusable flavours, finishes and extras',
-                      PastryArea.requests =>
-                        'Specifications and request history',
-                    },
-                    onTap: () => Navigator.push(
-                      context,
-                      setupRoute<void>(
-                        PastryWorkspaceScreen(runtime: runtime, area: area),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    void go(PastryArea a) => Navigator.push(
+      context,
+      setupRoute<void>(PastryWorkspaceScreen(runtime: runtime, area: a)),
+    );
+    return GrowPage(
+      children: [
+        const GrowTitle(
+          'Pastry & bakery',
+          subtitle:
+              'Your cakes and treats, the choices customers make, and custom orders.',
         ),
-      ),
-    ),
-  );
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Products',
+              icon: Icons.bakery_dining_outlined,
+              subtitle: 'Cakes, breads and treats with prices',
+              onTap: () => go(PastryArea.products),
+            ),
+            SettingsRow(
+              'Choices',
+              icon: Icons.palette_outlined,
+              subtitle: 'Flavours, sizes and finishes',
+              onTap: () => go(PastryArea.groups),
+            ),
+            SettingsRow(
+              'Custom requests',
+              icon: Icons.cake_outlined,
+              subtitle: 'Special orders, quotes and designs',
+              onTap: () => go(PastryArea.requests),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class PastryWorkspaceScreen extends StatefulWidget {
@@ -223,10 +205,10 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
   }
 
   Future<void> feedback(String message, {bool success = false}) =>
-      showOrderFeedback(
+      settingsFeedback(
         context,
-        title: success ? 'Saved' : 'Review required',
-        message: message,
+        title: success ? 'Saved' : 'Please check',
+        message: success ? '' : message,
         success: success,
         warning: !success,
       );
@@ -414,7 +396,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'name',
-              'Product name',
+              'Name',
               required: true,
               sample: 'Chocolate celebration cake',
             ),
@@ -454,7 +436,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'base_price_minor',
-              'Base price',
+              'Starting price',
               kind: 'money',
               required: true,
               sample: 4200000,
@@ -474,15 +456,15 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'customizable',
-              'Accept customisation',
+              'Customers can customise it',
               kind: 'bool',
               sample: true,
             ),
-            field(old, 'production_class', 'Production class'),
+            field(old, 'production_class', 'Kitchen station'),
             field(
               old,
               'setup_buffer_minutes',
-              'Setup time (minutes)',
+              'Minutes to set up',
               kind: 'number',
               required: true,
               sample: 15,
@@ -491,7 +473,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'cleanup_buffer_minutes',
-              'Cleanup time (minutes)',
+              'Minutes to clean up',
               kind: 'number',
               required: true,
               sample: 10,
@@ -500,7 +482,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'workload_units_per_item',
-              'Capacity units per item',
+              'Kitchen work for each one',
               kind: 'number',
               required: true,
               sample: 1,
@@ -510,7 +492,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'position',
-              'Display position',
+              'Order in the list',
               kind: 'number',
               required: true,
               sample: 0,
@@ -518,18 +500,12 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
           ]);
         case PastryArea.groups:
           fields.addAll([
-            field(
-              old,
-              'name',
-              'Group name',
-              required: true,
-              sample: 'Cake finishes',
-            ),
+            field(old, 'name', 'Name', required: true, sample: 'Cake finishes'),
             if (creating)
               field(
                 old,
                 'group_type',
-                'Group type',
+                'Type',
                 kind: 'select',
                 required: true,
                 sample: 'ICING',
@@ -553,7 +529,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'min_select',
-              'Minimum selections',
+              'Fewest they must pick',
               kind: 'number',
               required: true,
               sample: 1,
@@ -561,7 +537,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'max_select',
-              'Maximum selections',
+              'Most they can pick',
               kind: 'number',
               required: true,
               sample: 1,
@@ -572,14 +548,14 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
             field(
               old,
               'title',
-              'Request title',
+              'What they want',
               required: true,
               sample: 'Anniversary celebration cake',
             ),
             field(
               old,
               'notes',
-              'Customer notes',
+              'Notes from the customer',
               kind: 'notes',
               sample: 'Elegant finish with a personalised inscription.',
             ),
@@ -664,12 +640,12 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
       context,
       old == null ? 'Add option' : 'Edit option',
       [
-        field(r, 'name', 'Option name', required: true, sample: 'Buttercream'),
-        field(r, 'code', 'Code', sample: 'BUTTERCREAM'),
+        field(r, 'name', 'Name', required: true, sample: 'Buttercream'),
+        field(r, 'code', 'Short code', sample: 'BUTTERCREAM'),
         field(
           r,
           'price_delta_minor',
-          'Additional price',
+          'Extra cost',
           kind: 'money',
           required: true,
           sample: 0,
@@ -677,7 +653,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
         field(
           r,
           'workload_weight',
-          'Workload weight',
+          'Extra kitchen work',
           kind: 'number',
           required: true,
           sample: 1,
@@ -686,7 +662,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
         field(
           r,
           'position',
-          'Display position',
+          'Order in the list',
           kind: 'number',
           required: true,
           sample: 0,
@@ -695,7 +671,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
         field(
           r,
           'capacity_class',
-          'Capacity class',
+          'Kitchen station',
           kind: 'select',
           options: {
             for (final t in [
@@ -712,7 +688,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
         ),
       ],
       validate: (v) => purchaseDecimal('${v['price_delta_minor']}') == null
-          ? 'Enter a valid additional price with up to two decimal places.'
+          ? 'Enter the extra cost, e.g. 500 or 1250.50.'
           : null,
     );
     if (values == null || !mounted) return;
@@ -827,12 +803,12 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
       final values = await productionForm(context, 'Attach option group', [
         PurchaseField(
           'position',
-          'Display position',
+          'Order in the list',
           kind: 'number',
           required: true,
           initial: mock ? 0 : null,
         ),
-        const PurchaseField('required', 'Selection required', kind: 'bool'),
+        const PurchaseField('required', 'Customers must choose', kind: 'bool'),
       ]);
       if (values == null || !mounted) return;
       await save('POST', '$detail/option-groups', {
@@ -911,7 +887,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
       field(
         logistics,
         'cold_chain_required',
-        'Cold chain required',
+        'Must stay cold all the way',
         kind: 'bool',
       ),
     ]);
@@ -934,7 +910,7 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
         [
           PurchaseField(
             'reason',
-            'Cancellation reason',
+            'Why',
             kind: 'notes',
             required: true,
             initial: mock ? 'Customer no longer needs this request.' : null,
@@ -942,19 +918,19 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
           if (needsReview)
             const PurchaseField(
               'review_approved',
-              'Cancellation review has been approved',
+              'A manager approved this cancellation',
               kind: 'bool',
             ),
         ],
         validate: (v) => needsReview && v['review_approved'] != true
-            ? 'Confirm review approval before cancelling.'
+            ? 'Tick that a manager approved it first.'
             : null,
       );
       if (values == null || !mounted) return;
       if (!await confirmSettings(
             context,
             'Cancel request?',
-            'This cancels the request and releases any eligible held capacity.',
+            'The request is closed and any kitchen time you held is freed.',
             danger: true,
           ) ||
           !mounted) {
@@ -997,79 +973,39 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
     if (mounted) await load();
   }
 
+  (String, int) state(Object? value) => switch ('${value ?? ''}') {
+    'ACTIVE' => ('On sale', 0),
+    'DRAFT' => ('Draft', 1),
+    'ARCHIVED' => ('Archived', 1),
+    'SUBMITTED' => ('New', 1),
+    'PENDING_APPROVAL' || 'REQUIRES_REVIEW' => ('Needs review', 1),
+    'QUOTE_PENDING' => ('Waiting for a quote', 1),
+    'QUOTED' => ('Quote sent', 0),
+    'ACCEPTED' || 'ACCEPTED_PENDING_ORDER' => ('Accepted', 0),
+    'CONVERTED' => ('Order placed', 0),
+    'APPROVED' => ('Approved', 0),
+    'COMPLETED' => ('Done', 0),
+    'DECLINED' => ('Declined', 2),
+    'CANCELLED' => ('Cancelled', 1),
+    'BLOCKED' || 'RESTRICTED' => ('Blocked', 2),
+    _ => (crmLabel(value), 1),
+  };
+
   Widget status(Object? value) {
-    final state = '${value ?? 'UNKNOWN'}';
-    final color =
-        (['ACTIVE', 'APPROVED', 'COMPLETED'].contains(state)
-                ? KarryamColors.tealInk
-                : [
-                    'CANCELLED',
-                    'ARCHIVED',
-                    'DECLINED',
-                    'BLOCKED',
-                    'RESTRICTED',
-                  ].contains(state)
-                ? const Color(0xFFB34F52)
-                : [
-                    'SUBMITTED',
-                    'PENDING_APPROVAL',
-                    'QUOTE_PENDING',
-                    'REQUIRES_REVIEW',
-                  ].contains(state)
-                ? const Color(0xFFAC792D)
-                : const Color(0xFF667587))
-            .forInk(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        crmLabel(state),
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
+    final (w, l) = state(value);
+    return GrowTag(w, level: l);
   }
 
-  Widget empty(String title, String message, IconData icon) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32),
-    child: Column(
-      children: [
-        Container(
-          width: 88,
-          height: 88,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Icon(
-            icon,
-            size: 42,
-            color: const Color(0xFFB97C35).forInk(context),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center),
-      ],
-    ),
-  );
+  Widget empty(String title, String message, IconData icon) =>
+      GrowEmpty(icon: icon, title: title, message: message);
+
   Widget button(
     String label,
     VoidCallback? callback, {
     bool secondary = false,
     bool danger = false,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.only(bottom: 12),
     child: SettingsAction(
       label,
       onPressed: callback == null
@@ -1083,422 +1019,392 @@ class _PastryWorkspaceScreenState extends State<PastryWorkspaceScreen> {
       danger: danger,
     ),
   );
+
+  String branchName(Object? id) =>
+      branches
+          .where((b) => b['id'] == id)
+          .map((b) => '${b['display_name'] ?? b['name'] ?? 'Branch'}')
+          .firstOrNull ??
+      'A branch';
+
+  String policyWord(Object? key, Object? value) {
+    final k = '$key';
+    if (value is bool) return value ? 'Yes' : 'No';
+    if (k.endsWith('_hours')) return '$value hours';
+    if (k.endsWith('_days')) return '$value days';
+    if (k.endsWith('_bps') && value is num) {
+      return '${(value / 100).toStringAsFixed(0)}%';
+    }
+    if (k.endsWith('_minor')) return growMoney(value, 'NGN');
+    return '$value'.contains('_') ? crmLabel(value) : '$value';
+  }
+
   List<Widget> detailWidgets() {
     final r = c.record!;
     final editable =
         area != PastryArea.requests ||
         ['DRAFT', 'SUBMITTED'].contains(r['status']);
+    final archived = r['status'] == 'ARCHIVED';
+    final st = SettingsStyle(context);
+    final (w, l) = state(r['status']);
     return [
-      SettingsCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      GrowTitle(
+        '${r['name'] ?? r['title']}',
+        subtitle: '${r['description'] ?? r['notes'] ?? ''}'.isEmpty
+            ? null
+            : '${r['description'] ?? r['notes']}',
+        trailing: GrowTag(w, level: l),
+      ),
+      if (area == PastryArea.products) ...[
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowStats([
+            (growMoney(r['base_price_minor'], r['currency']), 'Starting price'),
+            (r['customizable'] == true ? 'Yes' : 'No', 'Can be customised'),
+          ]),
+        ),
+        GrowFacts([
+          if (r['product_type'] != null) ('Type', crmLabel(r['product_type'])),
+          if (r['branch_id'] != null) ('Branch', branchName(r['branch_id'])),
+          (
+            'Kitchen time',
+            '${r['setup_buffer_minutes'] ?? 0} min to set up, ${r['cleanup_buffer_minutes'] ?? 0} min to clean',
+          ),
+        ]),
+        GrowSectionTitle(
+          'Choices customers can make',
+          action: !archived && writable ? 'Add' : null,
+          onAction: attachGroup,
+        ),
+        SettingsGroup(
           children: [
-            Row(
-              children: [
-                Icon(
-                  area.icon,
-                  size: 34,
-                  color: const Color(0xFFB97C35).forInk(context),
-                ),
-                const Spacer(),
-                status(r['status']),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              '${r['name'] ?? r['title']}',
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-            ),
-            if ('${r['description'] ?? r['notes'] ?? ''}'.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text('${r['description'] ?? r['notes']}'),
-            ],
-            if (r['branch_id'] != null)
-              SettingsFact(
-                'Branch',
-                branches
-                        .where((b) => b['id'] == r['branch_id'])
-                        .map(
-                          (b) => '${b['display_name'] ?? b['name'] ?? b['id']}',
-                        )
-                        .firstOrNull ??
-                    '${r['branch_id']}',
+            if (attached.isEmpty)
+              SettingsRow(
+                'No choices yet',
+                subtitle: 'E.g. flavour, size or finish',
+                onTap: !archived && writable ? attachGroup : null,
               ),
-            if (area == PastryArea.products) ...[
-              SettingsFact(
-                'Base price',
-                dashboardMoney(r['base_price_minor'], '${r['currency']}'),
+            for (final group in attached)
+              SettingsRow(
+                '${group['name']}',
+                subtitle: [
+                  group['required'] == true ? 'Must choose' : 'Optional',
+                  'Pick ${group['min_select']} to ${group['max_select']}',
+                  if (group['status'] == 'ARCHIVED') 'Archived',
+                ].join(' · '),
+                trailingWidget: !archived && writable
+                    ? IconButton(
+                        tooltip: 'Remove',
+                        onPressed: () => detachGroup(group),
+                        icon: Icon(Icons.close_rounded, color: st.muted),
+                      )
+                    : null,
               ),
-              SettingsFact(
-                'Customisation',
-                r['customizable'] == true ? 'Available' : 'Unavailable',
-              ),
-              SettingsFact(
-                'Preparation',
-                '${r['setup_buffer_minutes']} min setup /  ${r['cleanup_buffer_minutes']} min cleanup',
-              ),
-            ],
-            if (area == PastryArea.groups)
-              SettingsFact(
-                'Selections',
-                '${r['min_select']} to ${r['max_select']}',
-              ),
-            if (area == PastryArea.requests && r['required_at'] != null)
-              SettingsFact('Required', supportDate(r['required_at'])),
           ],
         ),
-      ),
-      if (editable && r['status'] != 'ARCHIVED')
-        button('Edit details', writable ? edit : null, secondary: true),
-      if (area == PastryArea.products) ...[
-        if (r['status'] != 'ARCHIVED')
-          button(
-            'Plan production',
-            writable ? () => workflow(PastryWork.standard) : null,
-            secondary: true,
-          ),
-        button(
-          'Delivery handling',
-          writable ? logistics : null,
-          secondary: true,
-        ),
-        if (r['status'] != 'ARCHIVED')
-          button(
-            'Attach option group',
-            writable ? attachGroup : null,
-            secondary: true,
-          ),
-        const SizedBox(height: 20),
-        const SettingsHeading('Attached option groups'),
-        if (attached.isEmpty)
-          const SettingsNote('No option groups are attached yet.'),
-        for (final group in attached)
-          SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${group['name']}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SettingsFact(
-                  'Selections',
-                  '${group['min_select']} to ${group['max_select']}',
-                ),
-                SettingsFact(
-                  'Selection required',
-                  group['required'] == true ? 'Yes' : 'No',
-                ),
-                if (group['status'] == 'ARCHIVED')
-                  SettingsNote('This option group is archived.', warning: true),
-                if (r['status'] != 'ARCHIVED')
-                  button(
-                    'Remove ${group['name']}',
-                    writable ? () => detachGroup(group) : null,
-                    danger: true,
-                  ),
-              ],
+        SettingsGroup(
+          children: [
+            if (editable && !archived)
+              SettingsRow('Edit details', onTap: writable ? edit : null),
+            if (!archived)
+              SettingsRow(
+                'Plan baking',
+                subtitle: 'Make a batch for the shop',
+                onTap: writable ? () => workflow(PastryWork.standard) : null,
+              ),
+            SettingsRow(
+              'Delivery handling',
+              subtitle: 'Fragile, upright, chilled',
+              onTap: writable ? logistics : null,
             ),
-          ),
-        if (r['capacity_pool_id'] != null)
-          SettingsFact('Capacity pool', '${r['capacity_pool_id']}'),
-        if (r['status'] != 'ARCHIVED')
-          button(
-            'Archive product',
-            writable ? () => lifecycle('archive') : null,
-            danger: true,
+          ],
+        ),
+        if (!archived)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Archive product',
+                danger: true,
+                onTap: writable ? () => lifecycle('archive') : null,
+              ),
+            ],
           ),
       ],
       if (area == PastryArea.groups) ...[
-        const SizedBox(height: 24),
-        const SettingsHeading('Options'),
+        GrowFacts([
+          if (r['group_type'] != null) ('Type', crmLabel(r['group_type'])),
+          ('Customers pick', '${r['min_select']} to ${r['max_select']}'),
+        ]),
+        GrowSectionTitle(
+          'Options',
+          action: !archived && writable ? 'Add' : null,
+          onAction: () => editOption(),
+        ),
         if (children.isEmpty)
-          empty(
-            'Make it their own',
-            'Add flavours, finishes or extras to this group.',
-            Icons.palette_outlined,
-          ),
-        for (final option in children)
-          SettingsCard(
-            child: SettingsLink(
-              '${option['name']}',
-              Icons.auto_awesome_outlined,
-              subtitle:
-                  '${((option['price_delta_minor'] as num) / 100).toStringAsFixed(2)} extra /  ${crmLabel(option['status'])}',
-              color: const Color(0xFF8B65B9).forInk(context),
-              onTap: writable ? () => optionActions(option) : null,
-            ),
-          ),
-        if (r['status'] != 'ARCHIVED')
-          button('Add option', writable ? () => editOption() : null),
-        if (r['status'] != 'ARCHIVED')
-          button(
-            'Archive group',
-            writable ? () => lifecycle('archive') : null,
-            danger: true,
-          ),
-      ],
-      if (area == PastryArea.requests) ...[
-        const SizedBox(height: 24),
-        for (final work in [
-          PastryWork.quotes,
-          PastryWork.changes,
-          PastryWork.milestones,
-        ])
-          SettingsCard(
-            child: SettingsLink(
-              work.title,
-              work.icon,
-              color: const Color(0xFF8B65B9).forInk(context),
-              onTap: () => workflow(work),
-            ),
-          ),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          GrowEmpty(
+            icon: Icons.palette_outlined,
+            title: 'No options yet',
+            message: 'Add flavours, finishes or extras customers can pick.',
+            action: archived ? null : 'Add an option',
+            onAction: !archived && writable ? () => editOption() : null,
+          )
+        else
+          SettingsGroup(
             children: [
-              const SettingsHeading('Request configuration'),
-              for (final key in [
-                'change_policy',
-                'cancellation_policy',
-                'logistics',
-              ])
-                if (r[key] is Map)
-                  for (final e in jsonObject(r[key]).entries)
-                    SettingsFact(
-                      crmLabel(e.key),
-                      e.value is bool ? (e.value ? 'Yes' : 'No') : '${e.value}',
-                    ),
-              if (r['risk_flags'] is List &&
-                  (r['risk_flags'] as List).isNotEmpty) ...[
-                const SettingsHeading('Risk flags'),
-                for (final flag in r['risk_flags'])
-                  SettingsNote(crmLabel(flag), warning: true),
-              ],
+              for (final option in children)
+                SettingsRow(
+                  '${option['name']}',
+                  subtitle: (option['price_delta_minor'] as num? ?? 0) > 0
+                      ? '+ ${growMoney(option['price_delta_minor'], r['currency'] ?? 'NGN')}'
+                      : 'No extra cost',
+                  trailingWidget:
+                      option['status'] == 'ACTIVE' || option['status'] == null
+                      ? null
+                      : status(option['status']),
+                  onTap: writable ? () => optionActions(option) : null,
+                ),
             ],
           ),
+        if (!archived) ...[
+          const SizedBox(height: 8),
+          SettingsGroup(
+            children: [
+              SettingsRow('Edit group', onTap: writable ? edit : null),
+            ],
+          ),
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Archive group',
+                danger: true,
+                onTap: writable ? () => lifecycle('archive') : null,
+              ),
+            ],
+          ),
+        ],
+      ],
+      if (area == PastryArea.requests) ...[
+        if (r['risk_flags'] is List && (r['risk_flags'] as List).isNotEmpty)
+          GrowNotice(
+            (r['risk_flags'] as List).map(crmLabel).join(' · '),
+            title: 'Check before you agree',
+            tone: GrowTone.attention,
+          ),
+        GrowFacts([
+          if (r['required_at'] != null)
+            ('Needed by', growWhen(r['required_at'])),
+          if (r['branch_id'] != null) ('Branch', branchName(r['branch_id'])),
+        ]),
+        SettingsGroup(
+          title: 'Next steps',
+          children: [
+            for (final work in [
+              PastryWork.quotes,
+              PastryWork.changes,
+              PastryWork.milestones,
+            ])
+              SettingsRow(
+                work.title,
+                icon: work.icon,
+                subtitle: switch (work) {
+                  PastryWork.quotes => 'Price it and send to the customer',
+                  PastryWork.changes => 'Design changes to approve',
+                  _ => 'Track baking and decorating',
+                },
+                onTap: () => workflow(work),
+              ),
+          ],
         ),
-        const SettingsHeading('Design history'),
+        GrowSectionTitle(
+          'Design',
+          action:
+              changeEligibility?['allowed'] == true &&
+                  ![
+                    'ACCEPTED',
+                    'ACCEPTED_PENDING_ORDER',
+                    'CONVERTED',
+                    'CANCELLED',
+                  ].contains(r['status']) &&
+                  writable
+              ? (children.isEmpty ? 'Add' : 'Update')
+              : null,
+          onAction: specification,
+        ),
         if (children.isEmpty)
-          empty(
-            'Start with the details',
-            'Save the design specification before preparing a quote.',
-            Icons.draw_outlined,
-          ),
-        for (final spec in children.reversed)
-          SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Revision ${spec['revision']}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final entry
-                    in jsonObject(spec['specification']).entries.where(
-                      (e) => e.value != null && '${e.value}'.isNotEmpty,
-                    ))
-                  SettingsFact(
-                    crmLabel(entry.key),
-                    entry.value is Map || entry.value is List
-                        ? 'Saved in specification'
-                        : '${entry.value}',
-                  ),
-              ],
-            ),
-          ),
-        if (changeEligibility?['allowed'] == true &&
-            ![
-              'ACCEPTED',
-              'ACCEPTED_PENDING_ORDER',
-              'CONVERTED',
-              'CANCELLED',
-            ].contains(r['status']))
-          button('Save design revision', writable ? specification : null),
+          const GrowEmpty(
+            icon: Icons.draw_outlined,
+            title: 'No design yet',
+            message: 'Write down what they want before you send a quote.',
+          )
+        else
+          for (final spec in children.reversed.take(1))
+            GrowFacts(title: null, [
+              ('Version', '${spec['revision']} of ${children.length}'),
+              for (final entry
+                  in jsonObject(spec['specification']).entries.where(
+                    (e) =>
+                        e.value != null &&
+                        '${e.value}'.isNotEmpty &&
+                        e.value is! Map &&
+                        e.value is! List,
+                  ))
+                (crmLabel(entry.key), '${entry.value}'),
+            ]),
         if (changeEligibility?['allowed'] == false)
-          SettingsNote(
-            'Changes unavailable: ${crmLabel(changeEligibility?['reason_code'])}',
-            warning: true,
+          GrowNotice(
+            'The design can’t be changed now: ${crmLabel(changeEligibility?['reason_code']).toLowerCase()}.',
           ),
+        if ([
+          'change_policy',
+          'cancellation_policy',
+          'logistics',
+        ].any((k) => r[k] is Map && (r[k] as Map).isNotEmpty))
+          GrowFacts(title: 'Rules for this order', [
+            for (final key in [
+              'change_policy',
+              'cancellation_policy',
+              'logistics',
+            ])
+              if (r[key] is Map)
+                for (final e in jsonObject(r[key]).entries)
+                  (crmLabel(e.key), policyWord(e.key, e.value)),
+          ]),
         if (r['status'] == 'DRAFT')
-          button('Submit request', writable ? () => lifecycle('submit') : null),
-        if (cancelEligibility?['state'] != 'RESTRICTED' &&
-            cancelEligibility != null)
-          button(
-            'Cancel request',
-            writable ? () => lifecycle('cancel') : null,
-            danger: true,
-          ),
+          button('Send request', writable ? () => lifecycle('submit') : null),
         if (cancelEligibility?['state'] == 'RESTRICTED')
-          SettingsNote(
-            'Cancellation unavailable: ${crmLabel(cancelEligibility?['reason_code'])}',
-            warning: true,
+          GrowNotice(
+            'This can’t be cancelled now: ${crmLabel(cancelEligibility?['reason_code']).toLowerCase()}.',
+          )
+        else if (cancelEligibility != null)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Cancel request',
+                danger: true,
+                onTap: writable ? () => lifecycle('cancel') : null,
+              ),
+            ],
           ),
       ],
     ];
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.id == null
-              ? area.title
-              : area == PastryArea.products
-              ? 'Product details'
-              : area == PastryArea.groups
-              ? 'Option group'
-              : 'Request details',
-        ),
-        actions: [
-          IconButton(
-            onPressed: reading || c.busy ? null : load,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
-          ),
+  Widget build(BuildContext context) {
+    final shown = c.rows
+        .where(
+          (r) => filter == 'ARCHIVED'
+              ? r['status'] == 'ARCHIVED'
+              : r['status'] != 'ARCHIVED',
+        )
+        .toList();
+    final (noun, many, blurb) = switch (area) {
+      PastryArea.products => (
+        'product',
+        'products',
+        'Cakes, breads and treats you sell.',
+      ),
+      PastryArea.groups => (
+        'choice',
+        'choices',
+        'Flavours, sizes and finishes customers pick from.',
+      ),
+      PastryArea.requests => (
+        'request',
+        'requests',
+        'Custom cakes and orders customers asked for.',
+      ),
+    };
+    final addLabel = switch (area) {
+      PastryArea.products => 'Add a product',
+      PastryArea.groups => 'Add a choice',
+      PastryArea.requests => 'New custom request',
+    };
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, _) => GrowPage(
+        onRefresh: load,
+        children: [
+          if ((reading || c.loading) && c.record == null && c.rows.isEmpty)
+            const PremiumSkeleton(detail: true)
+          else ...[
+            if (error != null || c.error != null)
+              GrowNotice(error ?? c.error!, tone: GrowTone.danger),
+            if (c.pending != null)
+              GrowNotice(
+                'Your last change hasn’t been confirmed yet.',
+                tone: GrowTone.attention,
+                action: c.busy || reading ? null : 'Try again',
+                onAction: recover,
+              ),
+            if (widget.id == null) ...[
+              GrowTitle(area.title, subtitle: blurb),
+              if (c.rows.isNotEmpty) ...[
+                button(addLabel, writable ? edit : null),
+                const SizedBox(height: 8),
+                GrowFilters(
+                  const {'CURRENT': 'Current', 'ARCHIVED': 'Archived'},
+                  selected: filter,
+                  onSelect: (v) => setState(() => filter = v),
+                ),
+              ],
+              if (shown.isEmpty)
+                filter == 'ARCHIVED'
+                    ? GrowEmpty(
+                        icon: Icons.archive_outlined,
+                        title: 'Nothing archived',
+                        message: 'Archived $many will show here.',
+                      )
+                    : GrowEmpty(
+                        icon: area.icon,
+                        title: 'No $many yet',
+                        message: switch (area) {
+                          PastryArea.products =>
+                            'Add the cakes and treats you sell, with a starting price.',
+                          PastryArea.groups =>
+                            'Make choices like Flavour or Size, then add them to products.',
+                          PastryArea.requests =>
+                            'When a customer asks for something special, it shows here.',
+                        },
+                        action: area == PastryArea.requests ? null : addLabel,
+                        onAction: writable ? edit : null,
+                      )
+              else
+                SettingsGroup(
+                  children: [
+                    for (final r in shown)
+                      SettingsRow(
+                        '${r['name'] ?? r['title']}',
+                        subtitle: switch (area) {
+                          PastryArea.products => [
+                            if (r['base_price_minor'] != null)
+                              'From ${growMoney(r['base_price_minor'], r['currency'])}',
+                            if (r['product_type'] != null)
+                              crmLabel(r['product_type']),
+                          ].join(' · '),
+                          PastryArea.groups =>
+                            'Pick ${r['min_select']} to ${r['max_select']}',
+                          PastryArea.requests =>
+                            r['required_at'] == null
+                                ? ''
+                                : 'Needed ${growWhen(r['required_at']).toLowerCase()}',
+                        },
+                        oneLine: true,
+                        trailingWidget:
+                            state(r['status']).$2 > 0 ||
+                                area == PastryArea.requests
+                            ? status(r['status'])
+                            : null,
+                        onTap: () => open(r),
+                      ),
+                  ],
+                ),
+              if (noun.isEmpty) const SizedBox.shrink(),
+            ] else if (c.record != null)
+              ...detailWidgets(),
+          ],
         ],
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                if ((reading || c.loading) &&
-                    c.record == null &&
-                    c.rows.isEmpty)
-                  const PremiumSkeleton(detail: true)
-                else ...[
-                  if (error != null || c.error != null)
-                    SettingsNote(error ?? c.error!),
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A previous change has an unconfirmed outcome. Retry it before making another change.',
-                      warning: true,
-                    ),
-                    button(
-                      'Retry saved change',
-                      c.busy || reading ? null : recover,
-                    ),
-                  ],
-                  if (widget.id == null) ...[
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final state in ['CURRENT', 'ARCHIVED'])
-                          ChoiceChip(
-                            label: Text(
-                              state == 'CURRENT' ? 'Current' : 'Archived',
-                            ),
-                            selected: filter == state,
-                            onSelected: (_) => setState(() => filter = state),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    if (c.rows
-                        .where(
-                          (r) => filter == 'ARCHIVED'
-                              ? r['status'] == 'ARCHIVED'
-                              : r['status'] != 'ARCHIVED',
-                        )
-                        .isEmpty)
-                      empty(
-                        'No ${area == PastryArea.requests
-                            ? 'requests'
-                            : area == PastryArea.groups
-                            ? 'option groups'
-                            : 'products'} here',
-                        filter == 'ARCHIVED'
-                            ? 'Archived records will appear here.'
-                            : 'Create your first ${area == PastryArea.requests
-                                  ? 'custom request'
-                                  : area == PastryArea.groups
-                                  ? 'option group'
-                                  : 'pastry product'}.',
-                        area.icon,
-                      ),
-                    for (final r in c.rows.where(
-                      (r) => filter == 'ARCHIVED'
-                          ? r['status'] == 'ARCHIVED'
-                          : r['status'] != 'ARCHIVED',
-                    ))
-                      SettingsCard(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: () => open(r),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Icon(
-                                    area.icon,
-                                    color: const Color(
-                                      0xFFB97C35,
-                                    ).forInk(context),
-                                    size: 28,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${r['name'] ?? r['title']}',
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      status(r['status']),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(Icons.chevron_right_rounded),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    button(
-                      area == PastryArea.products
-                          ? 'Add product'
-                          : area == PastryArea.groups
-                          ? 'Create option group'
-                          : 'New custom request',
-                      writable ? edit : null,
-                    ),
-                  ] else if (c.record != null)
-                    ...detailWidgets(),
-                ],
-                const SizedBox(height: 24),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+    );
+  }
 }

@@ -1,24 +1,22 @@
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/cost_workspace_controller.dart';
 
 const policiesPath = '/api/v1/vendor/cost/policies';
 const batchCostPath = '/api/v1/vendor/production-cost/batches/{batchId}';
 const costStrategies = {
-  'LATEST_ACCEPTED_PURCHASE_COST': 'Latest accepted purchase',
-  'WEIGHTED_AVERAGE_PURCHASE_COST': 'Weighted average purchase',
-  'MANUAL_CONFIGURED_COST': 'Manual unit cost',
+  'LATEST_ACCEPTED_PURCHASE_COST': 'Last price you paid',
+  'WEIGHTED_AVERAGE_PURCHASE_COST': 'Average of recent prices',
+  'MANUAL_CONFIGURED_COST': 'A price you set',
 };
 
 class CostWorkspaceScreen extends StatefulWidget {
@@ -150,12 +148,10 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
       headerVersion: version,
     );
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: result == null ? 'Change not confirmed' : 'Saved',
-      message: result == null
-          ? c.error ?? 'Try again.'
-          : 'Your cost records are up to date.',
+      title: result == null ? 'Couldn’t save' : 'Saved',
+      message: result == null ? c.error ?? 'Please try again.' : '',
       success: result != null,
       warning: result == null && c.pending != null,
     );
@@ -184,32 +180,37 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
         );
         discovery.dispose();
         if (!mounted) return;
-        final selected = await productionForm(context, 'Policy scope', [
-          PurchaseField(
-            'branch_id',
-            'Applies to',
-            kind: 'select',
-            required: true,
-            options: {
-              'BUSINESS': 'Whole business',
-              for (final b in branches) '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
-            },
-            initial: widget.runtime.mode == VendorDataMode.mock
-                ? 'BUSINESS'
-                : null,
-          ),
-          PurchaseField(
-            'subject_type',
-            'Material type',
-            kind: 'select',
-            required: true,
-            options: const {
-              'INGREDIENT': 'Ingredient',
-              'PACKAGING': 'Packaging',
-            },
-            initial: 'INGREDIENT',
-          ),
-        ]);
+        final selected = await productionForm(
+          context,
+          'New cost rule',
+          [
+            PurchaseField(
+              'branch_id',
+              'Where it applies',
+              kind: 'select',
+              required: true,
+              options: {
+                'BUSINESS': 'All branches',
+                for (final b in branches)
+                  '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
+              },
+              initial: 'BUSINESS',
+            ),
+            const PurchaseField(
+              'subject_type',
+              'For',
+              kind: 'select',
+              required: true,
+              options: {
+                'INGREDIENT': 'An ingredient',
+                'PACKAGING': 'Packaging',
+              },
+              initial: 'INGREDIENT',
+            ),
+          ],
+          subtitle: 'Choose how one item is priced when we work out costs.',
+          submitLabel: 'Next',
+        );
         if (selected == null) return;
         scope = selected;
         if (scope['branch_id'] == 'BUSINESS') scope['branch_id'] = '';
@@ -228,105 +229,84 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
         }
         if (!mounted) return;
         if (materials.isEmpty) {
-          await showOrderFeedback(
+          await settingsFeedback(
             context,
-            title: 'No materials yet',
+            title: 'Nothing to price yet',
             message:
-                'Add a production material before creating its cost policy.',
-            success: false,
+                'Add ingredients or packaging in Ingredients & supplies first.',
             warning: true,
           );
           return;
         }
-        final picked = await productionForm(context, 'Choose material', [
-          PurchaseField(
-            'subject_ref',
-            'Material',
-            kind: 'select',
-            required: true,
-            options: {for (final m in materials) '${m['id']}': '${m['name']}'},
-            initial: widget.runtime.mode == VendorDataMode.mock
-                ? materials.first['id']
-                : null,
-          ),
-        ]);
-        if (picked == null) return;
-        scope['subject_ref'] = picked['subject_ref'];
-        material = materials.firstWhere(
-          (m) => m['id'] == picked['subject_ref'],
-        );
+        final picked = await growPick(context, 'Which item', {
+          for (final m in materials) '${m['id']}': '${m['name']}',
+        });
+        if (picked == null || picked.isEmpty) return;
+        scope['subject_ref'] = picked;
+        material = materials.firstWhere((m) => m['id'] == picked);
       } else {
         scope['subject_ref'] = r['subject_ref'];
       }
       if (!mounted) return;
-      final strategy = await productionForm(context, 'Cost method', [
-        PurchaseField(
-          'strategy',
-          'Valuation method',
-          kind: 'select',
-          required: true,
-          options: costStrategies,
-          initial: r?['strategy'] ?? 'LATEST_ACCEPTED_PURCHASE_COST',
-        ),
-      ]);
-      if (strategy == null || !mounted) return;
-      final manual = strategy['strategy'] == 'MANUAL_CONFIGURED_COST';
-      final weighted = strategy['strategy'] == 'WEIGHTED_AVERAGE_PURCHASE_COST';
-      final body = await Navigator.push<JsonObject>(
+      final method = await growPick(
         context,
-        setupRoute<JsonObject>(
-          PurchaseForm(
-            title: edit ? 'Edit cost policy' : 'New cost policy',
-            fields: [
-              PurchaseField(
-                'currency',
-                'Currency',
-                required: true,
-                initial: r?['currency'] ?? 'NGN',
-              ),
-              if (weighted)
-                PurchaseField(
-                  'weighted_average_receipt_limit',
-                  'Accepted receipt limit',
-                  kind: 'number',
-                  required: true,
-                  max: 200,
-                  initial: r?['weighted_average_receipt_limit'] ?? 10,
-                ),
-              if (manual) ...[
-                PurchaseField(
-                  'manual_unit_cost_minor',
-                  'Cost per unit',
-                  kind: 'money',
-                  required: true,
-                  initial:
-                      r?['manual_unit_cost_minor'] ??
-                      (widget.runtime.mode == VendorDataMode.mock ? 180 : null),
-                ),
-                PurchaseField(
-                  'manual_unit_code',
-                  'Unit',
-                  required: true,
-                  initial:
-                      r?['manual_unit_code'] ?? material?['default_unit_code'],
-                ),
-                PurchaseField(
-                  'manual_cost_reason',
-                  'Manual cost note',
-                  kind: 'notes',
-                  initial: r?['manual_cost_reason'] ?? '',
-                ),
-              ],
-              const PurchaseField('reason', 'Change note', kind: 'notes'),
-            ],
-            validate: (b) => RegExp(r'^[A-Z]{3}$').hasMatch(
-              '${b['currency']}'.trim().toUpperCase(),
-            )
-                ? null
-                : 'Enter a currency such as NGN.',
-          ),
-        ),
+        'How should it be priced?',
+        costStrategies,
+        selected: '${r?['strategy'] ?? 'LATEST_ACCEPTED_PURCHASE_COST'}',
       );
+      if (method == null || method.isEmpty || !mounted) return;
+      final strategy = {'strategy': method};
+      final manual = method == 'MANUAL_CONFIGURED_COST';
+      final weighted = method == 'WEIGHTED_AVERAGE_PURCHASE_COST';
+      final body = await purchaseForm(
+        context,
+        costStrategies[method]!,
+        [
+          if (weighted)
+            PurchaseField(
+              'weighted_average_receipt_limit',
+              'Average of the last how many deliveries',
+              kind: 'number',
+              required: true,
+              max: 200,
+              initial: r?['weighted_average_receipt_limit'] ?? 10,
+            ),
+          if (manual) ...[
+            PurchaseField(
+              'manual_unit_cost_minor',
+              'Price',
+              kind: 'money',
+              required: true,
+              initial:
+                  r?['manual_unit_cost_minor'] ??
+                  (widget.runtime.mode == VendorDataMode.mock ? 180 : null),
+            ),
+            PurchaseField(
+              'manual_unit_code',
+              'Per',
+              required: true,
+              initial: r?['manual_unit_code'] ?? material?['default_unit_code'],
+              hint: 'E.g. kg, litre, piece.',
+            ),
+            PurchaseField(
+              'manual_cost_reason',
+              'Why this price',
+              kind: 'notes',
+              initial: r?['manual_cost_reason'] ?? '',
+            ),
+          ],
+          const PurchaseField('reason', 'Note for your team', kind: 'notes'),
+        ],
+        subtitle: switch (method) {
+          'LATEST_ACCEPTED_PURCHASE_COST' =>
+            'We use the price from your latest accepted delivery.',
+          'WEIGHTED_AVERAGE_PURCHASE_COST' =>
+            'We average the prices from your recent deliveries.',
+          _ => 'We always use the price you enter here.',
+        },
+        submitLabel: 'Save rule',
+      );
+      if (body != null) body['currency'] = r?['currency'] ?? 'NGN';
       if (body == null || !mounted) return;
       body['currency'] = '${body['currency']}'.trim().toUpperCase();
       body.addAll({
@@ -338,13 +318,6 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
         'manual_unit_code': body['manual_unit_code'] ?? '',
         'manual_cost_reason': body['manual_cost_reason'] ?? '',
       });
-      if (!await confirmSettings(
-        context,
-        'Save cost policy?',
-        'This method will apply to future calculations. Saved snapshots stay unchanged.',
-      )) {
-        return;
-      }
       await change(
         edit ? 'PUT' : 'POST',
         edit ? '$policiesPath/{policyId}' : policiesPath,
@@ -353,11 +326,10 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
       );
     } catch (_) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Details unavailable',
-          message: 'Refresh and try again. No cost change was submitted.',
-          success: false,
+          title: 'Couldn’t load what this needs',
+          message: 'Pull down to refresh and try again. Nothing was saved.',
         );
       }
     } finally {
@@ -380,45 +352,28 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
       }
       if (!mounted) return;
       if (rows.isEmpty) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'No production batches',
-          message:
-              'Create a batch from an active recipe to start tracking its costs.',
-          success: false,
+          title: 'No batches yet',
+          message: 'Plan a batch in Bulk food preparation to see its cost.',
           warning: true,
         );
         return;
       }
-      final selected = await productionForm(
-        context,
-        'Choose production batch',
-        [
-          PurchaseField(
-            'batchId',
-            'Batch',
-            kind: 'select',
-            required: true,
-            options: {
-              for (final b in rows)
-                '${b['id']}': '${b['id']} · ${dashboardLabel(b['status'])}',
-            },
-            initial: widget.runtime.mode == VendorDataMode.mock
-                ? rows.first['id']
-                : null,
-          ),
-        ],
-      );
-      if (selected != null && mounted) {
-        await open('batch', id: selected['batchId']);
+      final picked = await growPick(context, 'Which batch', {
+        for (final (i, b) in rows.indexed)
+          '${b['id']}':
+              '${b['name'] ?? b['batch_number'] ?? 'Batch ${rows.length - i}'} · ${growDate(b['planned_for'] ?? b['created_at'])} · ${dashboardLabel(b['status'])}',
+      });
+      if (picked != null && picked.isNotEmpty && mounted) {
+        await open('batch', id: picked);
       }
     } catch (_) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Batches unavailable',
-          message: 'Check your connection and branch access, then try again.',
-          success: false,
+          title: 'Couldn’t load your batches',
+          message: 'Check your connection, then try again.',
         );
       }
     } finally {
@@ -426,326 +381,360 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
     }
   }
 
-  Widget metric(String label, Object? value, Object? currency) => SettingsFact(
-    label,
-    value == null ? 'Unavailable' : dashboardMoney(value, '${currency ?? ''}'),
-  );
-  Widget snapshotCard(JsonObject r) => SettingsCard(
+  String money(Object? v, Object? cur) =>
+      v == null ? '–' : growMoney(v, cur ?? 'NGN');
+
+  String qty(Object? n, Object? d, [Object? unit]) {
+    final a = n is num ? n : 0;
+    final b = d is num && d != 0 ? d : 1;
+    final v = a / b;
+    final t = v == v.roundToDouble()
+        ? growNumber(v)
+        : v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    return '$t ${'${unit ?? ''}'.toLowerCase()}'.trim();
+  }
+
+  Widget snapshot(JsonObject r, String title) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          dashboardLabel(r['calculation_type']),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 12),
-        completeness(r['completeness']),
-        const SizedBox(height: 16),
-        metric('Total', r['total_cost_minor'], r['currency']),
-        for (final e in {
-          'Ingredients': 'ingredient_cost_minor',
-          'Packaging': 'packaging_cost_minor',
-          'Waste': 'waste_cost_minor',
-          'Per unit': 'cost_per_unit_minor',
-        }.entries)
-          metric(e.key, r[e.value], r['currency']),
-        SettingsFact('Calculated', supportDate(r['calculated_at'])),
-        if (r['id'] != null && r['id'] != '')
-          SettingsLink(
-            'Component breakdown',
-            Icons.receipt_long_outlined,
-            onTap: () => open('components', id: '${r['id']}', snapshot: r),
+        GrowSectionTitle(title),
+        if (r['completeness'] != 'COMPLETE')
+          const GrowNotice(
+            'Some items have no price yet, so the real cost is higher.',
+            tone: GrowTone.attention,
           ),
+        GrowStats(
+          [
+            (money(r['total_cost_minor'], r['currency']), 'Total'),
+            if (r['cost_per_unit_minor'] != null)
+              (money(r['cost_per_unit_minor'], r['currency']), 'Each'),
+          ],
+          footer: r['calculated_at'] == null
+              ? null
+              : 'Worked out ${growWhen(r['calculated_at']).toLowerCase()}',
+        ),
+        const SizedBox(height: 16),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Ingredients',
+              trailing: money(r['ingredient_cost_minor'], r['currency']),
+            ),
+            SettingsRow(
+              'Packaging',
+              trailing: money(r['packaging_cost_minor'], r['currency']),
+            ),
+            SettingsRow(
+              'Waste',
+              trailing: money(r['waste_cost_minor'], r['currency']),
+            ),
+            if (r['id'] != null && r['id'] != '')
+              SettingsRow(
+                'Item by item',
+                onTap: () => open('components', id: '${r['id']}', snapshot: r),
+              ),
+          ],
+        ),
       ],
     ),
   );
-  Widget completeness(Object? value) => Row(
-    children: [
-      Icon(
-        value == 'COMPLETE'
-            ? Icons.verified_outlined
-            : Icons.info_outline_rounded,
-        size: 19,
-        color:
-            (value == 'COMPLETE'
-                    ? KarryamColors.tealInk
-                    : const Color(0xFF986013))
-                .forInk(context),
-      ),
-      const SizedBox(width: 8),
-      Expanded(child: Text(dashboardLabel(value))),
-    ],
-  );
-  Widget componentCard(JsonObject r) => SettingsCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          names[r['subject_ref']] ?? '${r['subject_ref']}',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        SettingsFact('Material', dashboardLabel(r['subject_type'])),
-        SettingsFact(
-          'Quantity',
-          '${r['quantity_numerator']}/${r['quantity_denominator']} ${r['quantity_unit_code'] ?? ''}',
-        ),
-        metric('Unit cost', r['unit_cost_minor'], r['currency']),
-        metric('Component cost', r['component_cost_minor'], r['currency']),
-        metric('Waste cost', r['waste_cost_minor'], r['currency']),
-        SettingsFact('Source', dashboardLabel(r['cost_source'])),
-        if (r['source_evidence_ref'] != null)
-          SettingsFact('Evidence', '${r['source_evidence_ref']}'),
-        if (r['incomplete_reason'] != null)
-          SettingsNote(dashboardLabel(r['incomplete_reason']), warning: true),
-      ],
-    ),
-  );
+
   List<Widget> contents() {
     if (widget.view == 'hub') {
       return [
-        SettingsLink(
-          'Batch costs',
-          Icons.calculate_outlined,
-          subtitle: 'Expected, actual and variance',
-          onTap: preparing ? null : pickBatch,
+        const GrowTitle(
+          'Preparation costs',
+          subtitle: 'What your dishes and batches cost to make.',
         ),
-        SettingsLink(
-          'Cost policies',
-          Icons.tune_rounded,
-          subtitle: 'Ingredient and packaging valuation',
-          onTap: () => open('policies'),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Cost of a batch',
+              icon: Icons.calculate_outlined,
+              subtitle: 'Planned vs what it really cost',
+              onTap: preparing ? null : pickBatch,
+            ),
+            SettingsRow(
+              'Saved costs',
+              icon: Icons.history_rounded,
+              subtitle: 'Costs you saved over time',
+              onTap: () => open('history'),
+            ),
+            SettingsRow(
+              'Most expensive items',
+              icon: Icons.bar_chart_rounded,
+              subtitle: 'What costs you the most',
+              onTap: () => open('insights'),
+            ),
+          ],
         ),
-        SettingsLink(
-          'Saved history',
-          Icons.history_rounded,
-          onTap: () => open('history'),
+        SettingsGroup(
+          title: 'Settings',
+          children: [
+            SettingsRow(
+              'How items are priced',
+              icon: Icons.tune_rounded,
+              subtitle: 'Last price, average or your own',
+              onTap: () => open('policies'),
+            ),
+          ],
         ),
-        SettingsLink(
-          'Highest-cost materials',
-          Icons.bar_chart_rounded,
-          onTap: () => open('insights'),
-        ),
-        if (preparing)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+        if (preparing) const PremiumSkeleton(rows: 1),
       ];
     }
     if (widget.view == 'policies' && widget.id != null && c.record != null) {
       final r = c.record!;
+      final manual = r['strategy'] == 'MANUAL_CONFIGURED_COST';
       return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                names[r['subject_ref']] ?? '${r['subject_ref']}',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              SettingsStatus(r['status']),
-              SettingsFact(
-                'Scope',
-                r['branch_id'] == null || r['branch_id'] == ''
-                    ? 'Whole business'
-                    : '${r['branch_id']}',
-              ),
-              SettingsFact(
-                'Method',
-                costStrategies[r['strategy']] ?? dashboardLabel(r['strategy']),
-              ),
-              SettingsFact('Currency', '${r['currency']}'),
-              SettingsFact(
-                'Receipt limit',
-                '${r['weighted_average_receipt_limit']}',
-              ),
-              if (r['strategy'] == 'MANUAL_CONFIGURED_COST') ...[
-                metric(
-                  'Manual unit cost',
-                  r['manual_unit_cost_minor'],
-                  r['currency'],
-                ),
-                SettingsFact('Unit', '${r['manual_unit_code']}'),
-                if (r['manual_cost_reason'] != null)
-                  SettingsFact('Note', '${r['manual_cost_reason']}'),
-              ],
-            ],
-          ),
+        GrowTitle(
+          names[r['subject_ref']] ?? 'Item',
+          subtitle: r['subject_type'] == 'INGREDIENT'
+              ? 'Ingredient'
+              : 'Packaging',
+          trailing: r['status'] == 'ACTIVE' ? null : const GrowTag('Archived'),
         ),
+        GrowFacts([
+          (
+            'Priced by',
+            costStrategies[r['strategy']] ?? dashboardLabel(r['strategy']),
+          ),
+          if (manual)
+            (
+              'Price',
+              '${money(r['manual_unit_cost_minor'], r['currency'])} per ${'${r['manual_unit_code'] ?? ''}'.toLowerCase()}',
+            ),
+          if (r['strategy'] == 'WEIGHTED_AVERAGE_PURCHASE_COST')
+            (
+              'Averaged over',
+              '${r['weighted_average_receipt_limit']} deliveries',
+            ),
+          (
+            'Where',
+            r['branch_id'] == null || r['branch_id'] == ''
+                ? 'All branches'
+                : 'One branch',
+          ),
+          if (manual && '${r['manual_cost_reason'] ?? ''}'.isNotEmpty)
+            ('Why', '${r['manual_cost_reason']}'),
+        ]),
         SettingsAction(
-          'Edit policy',
-          icon: Icons.edit_outlined,
+          'Change',
+          secondary: true,
           busy: preparing,
           onPressed: c.allowed('PUT', '$policiesPath/{policyId}')
               ? editPolicy
               : null,
         ),
-        SettingsAction(
-          'Archive policy',
-          danger: true,
-          icon: Icons.archive_outlined,
-          onPressed:
-              r['status'] == 'ACTIVE' &&
-                  c.allowed('POST', '$policiesPath/{policyId}/archive')
-              ? () async {
-                  final b = await productionForm(context, 'Archive policy', [
-                    const PurchaseField('reason', 'Reason', kind: 'notes'),
-                  ]);
-                  if (b != null &&
-                      mounted &&
-                      await confirmSettings(
-                        context,
-                        'Archive this policy?',
-                        'Future calculations will use the next applicable policy. Existing evidence is preserved.',
-                        danger: true,
-                      )) {
-                    await change(
-                      'POST',
-                      '$policiesPath/{policyId}/archive',
-                      b,
-                      version: r['version'],
-                    );
-                  }
-                }
-              : null,
-        ),
+        const SizedBox(height: 24),
+        if (r['status'] == 'ACTIVE')
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Archive rule',
+                danger: true,
+                onTap: c.allowed('POST', '$policiesPath/{policyId}/archive')
+                    ? () async {
+                        if (!await confirmSettings(
+                              context,
+                              'Archive this rule?',
+                              'New costs will use your default pricing. Saved costs stay the same.',
+                              danger: true,
+                            ) ||
+                            !mounted) {
+                          return;
+                        }
+                        await change(
+                          'POST',
+                          '$policiesPath/{policyId}/archive',
+                          {'reason': 'Archived from the vendor app'},
+                          version: r['version'],
+                        );
+                      }
+                    : null,
+              ),
+            ],
+          ),
       ];
     }
     if (widget.view == 'batch') {
       return [
-        if (c.record == null)
-          empty(
-            'No saved costs yet',
-            'Save an expected or actual snapshot for this batch.',
-            Icons.calculate_outlined,
+        const GrowTitle(
+          'Cost of this batch',
+          subtitle:
+              'Save the planned cost before cooking and the real cost after.',
+        ),
+        if (c.record == null ||
+            c.record?['expected'] is! Map && c.record?['actual'] is! Map)
+          const GrowEmpty(
+            icon: Icons.calculate_outlined,
+            title: 'No costs saved yet',
+            message:
+                'Save the planned cost now, then the real cost when it’s cooked.',
           ),
-        for (final key in ['expected', 'actual'])
-          if (c.record?[key] is Map) snapshotCard(jsonObject(c.record![key])),
-        for (final action in ['expected', 'actual'])
+        if (c.record?['expected'] is Map)
+          snapshot(jsonObject(c.record!['expected']), 'Planned'),
+        if (c.record?['actual'] is Map)
+          snapshot(jsonObject(c.record!['actual']), 'Real'),
+        for (final (i, action) in ['expected', 'actual'].indexed) ...[
           SettingsAction(
-            'Save $action snapshot',
+            action == 'expected' ? 'Save planned cost' : 'Save real cost',
+            secondary: i > 0,
             busy: c.busy && activeRoute == '$batchCostPath/$action',
-            icon: Icons.add_chart_rounded,
             onPressed: c.allowed('POST', '$batchCostPath/$action')
-                ? () async {
-                    if (await confirmSettings(
-                      context,
-                      'Save $action costs?',
-                      'The server will freeze costs from this batch\'s ${action == 'expected' ? 'planned requirements' : 'recorded consumption and waste'}.',
-                    )) {
-                      await change('POST', '$batchCostPath/$action', {});
-                    }
-                  }
+                ? () => change('POST', '$batchCostPath/$action', {})
                 : null,
           ),
-        SettingsLink(
-          'Compare expected and actual',
-          Icons.compare_arrows_rounded,
-          onTap: c.stale ? null : () => open('variance', id: widget.id),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Compare planned and real',
+              onTap: c.stale ? null : () => open('variance', id: widget.id),
+            ),
+          ],
         ),
       ];
     }
     if (widget.view == 'variance' && c.record != null) {
       final r = c.record!;
+      final diff = r['variance_minor'] as num?;
+      final st = SettingsStyle(context);
       return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const GrowTitle(
+          'Planned vs real',
+          subtitle: 'Where the batch cost more or less than planned.',
+        ),
+        if (r['completeness'] != 'COMPLETE')
+          const GrowNotice(
+            'Save both the planned and real cost to see the full picture.',
+            tone: GrowTone.attention,
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowStats([
+            (money(r['expected_total_minor'], r['currency']), 'Planned'),
+            (money(r['actual_total_minor'], r['currency']), 'Real'),
+            (
+              diff == null
+                  ? '–'
+                  : '${diff > 0 ? '+' : ''}${money(diff, r['currency'])}',
+              'Difference',
+            ),
+          ]),
+        ),
+        if (c.collection(r['components']).isNotEmpty)
+          SettingsGroup(
+            title: 'Item by item',
             children: [
-              completeness(r['completeness']),
-              metric('Expected', r['expected_total_minor'], r['currency']),
-              metric('Actual', r['actual_total_minor'], r['currency']),
-              metric('Difference', r['variance_minor'], r['currency']),
-              if (r['completeness'] != 'COMPLETE')
-                const SettingsNote(
-                  'A complete comparison needs both snapshots and resolved costs.',
-                  warning: true,
+              for (final line in c.collection(r['components']))
+                SettingsRow(
+                  names[line['subject_ref']] ?? 'Item',
+                  subtitle:
+                      'Planned ${qty(line['expected_quantity_numerator'], line['expected_quantity_denominator'])} · used ${qty(line['actual_quantity_numerator'], line['actual_quantity_denominator'])}',
+                  trailingWidget: Text(
+                    line['variance_minor'] == null
+                        ? '–'
+                        : '${(line['variance_minor'] as num) > 0 ? '+' : ''}${money(line['variance_minor'], r['currency'])}',
+                    style: st.t(
+                      14,
+                      w: FontWeight.w600,
+                      c: (line['variance_minor'] as num? ?? 0) > 0
+                          ? st.red
+                          : st.teal,
+                    ),
+                  ),
                 ),
             ],
           ),
-        ),
-        for (final line in c.collection(r['components']))
-          SettingsCard(
-            child: Column(
-              children: [
-                SettingsFact(
-                  'Material',
-                  names[line['subject_ref']] ?? '${line['subject_ref']}',
-                ),
-                SettingsFact(
-                  'Planned quantity',
-                  '${line['expected_quantity_numerator']}/${line['expected_quantity_denominator']}',
-                ),
-                SettingsFact(
-                  'Actual quantity',
-                  '${line['actual_quantity_numerator']}/${line['actual_quantity_denominator']}',
-                ),
-                metric('Expected', line['expected_cost_minor'], r['currency']),
-                metric('Actual', line['actual_cost_minor'], r['currency']),
-                metric('Difference', line['variance_minor'], r['currency']),
-              ],
-            ),
-          ),
       ];
     }
+    final (title, sub) = switch (widget.view) {
+      'policies' => ('How items are priced', 'Rules for pricing single items.'),
+      'components' => ('Item by item', 'What each item added to the cost.'),
+      'insights' => (
+        'Most expensive items',
+        'What costs you the most to make with.',
+      ),
+      _ => ('Saved costs', 'Costs you saved, newest first.'),
+    };
     return [
-      if (widget.view == 'policies')
+      GrowTitle(title, subtitle: sub),
+      if (widget.view == 'policies' && c.rows.isNotEmpty) ...[
         SettingsAction(
-          'New cost policy',
-          icon: Icons.add_rounded,
+          'New pricing rule',
           busy: preparing,
           onPressed: c.allowed('POST', policiesPath) ? editPolicy : null,
         ),
+        const SizedBox(height: 20),
+      ],
       if (c.rows.isEmpty)
-        empty(
-          widget.view == 'policies'
-              ? 'No cost policies yet'
-              : widget.view == 'components'
-              ? 'No component evidence'
-              : 'No saved cost evidence',
-          widget.view == 'policies'
-              ? 'Choose how your materials are valued.'
-              : 'Evidence will appear here after costs are calculated.',
-          widget.view == 'policies'
-              ? Icons.tune_rounded
-              : Icons.receipt_long_outlined,
+        widget.view == 'policies'
+            ? GrowEmpty(
+                icon: Icons.tune_rounded,
+                title: 'Using the last price you paid',
+                message:
+                    'Add a rule if you want an item priced by an average, or by a price you set.',
+                action: 'Add a pricing rule',
+                onAction: c.allowed('POST', policiesPath) ? editPolicy : null,
+              )
+            : const GrowEmpty(
+                icon: Icons.receipt_long_outlined,
+                title: 'Nothing saved yet',
+                message:
+                    'Costs show here once you save them from a recipe or batch.',
+              )
+      else if (widget.view == 'history')
+        for (final r in c.rows)
+          snapshot(
+            r,
+            '${dashboardLabel(r['calculation_type'])} · ${growDate(r['calculated_at'])}',
+          )
+      else
+        SettingsGroup(
+          children: [
+            for (final r in c.rows)
+              switch (widget.view) {
+                'policies' => SettingsRow(
+                  names[r['subject_ref']] ?? 'Item',
+                  subtitle:
+                      costStrategies[r['strategy']] ??
+                      dashboardLabel(r['strategy']),
+                  trailingWidget: r['status'] == 'ACTIVE'
+                      ? null
+                      : const GrowTag('Archived'),
+                  onTap: () => open('policies', id: '${r['id']}'),
+                ),
+                'components' => SettingsRow(
+                  names[r['subject_ref']] ?? 'Item',
+                  subtitle: [
+                    qty(
+                      r['quantity_numerator'],
+                      r['quantity_denominator'],
+                      r['quantity_unit_code'],
+                    ),
+                    if (r['unit_cost_minor'] != null)
+                      '${money(r['unit_cost_minor'], r['currency'])} each',
+                    if (r['incomplete_reason'] != null) 'No price yet',
+                  ].join(' · '),
+                  trailing: money(r['component_cost_minor'], r['currency']),
+                ),
+                _ => SettingsRow(
+                  names[r['subject_ref']] ?? 'Item',
+                  subtitle: 'Used ${growCount(r['observations'] ?? 0, 'time')}',
+                  trailing: money(r['total_cost_minor'], r['currency']),
+                ),
+              },
+          ],
         ),
-      for (final r in c.rows)
-        switch (widget.view) {
-          'policies' => SettingsLink(
-            names[r['subject_ref']] ?? '${r['subject_ref']}',
-            r['subject_type'] == 'INGREDIENT'
-                ? Icons.grass_outlined
-                : Icons.takeout_dining_outlined,
-            subtitle:
-                '${costStrategies[r['strategy']] ?? dashboardLabel(r['strategy'])} · ${dashboardLabel(r['status'])}',
-            onTap: () => open('policies', id: '${r['id']}'),
-          ),
-          'components' => componentCard(r),
-          'insights' => SettingsCard(
-            child: Column(
-              children: [
-                SettingsFact(
-                  'Material',
-                  names[r['subject_ref']] ?? '${r['subject_ref']}',
-                ),
-                metric(
-                  'Contributed cost',
-                  r['total_cost_minor'],
-                  r['currency'],
-                ),
-                SettingsFact('Observations', '${r['observations']}'),
-              ],
-            ),
-          ),
-          _ => snapshotCard(r),
-        },
       if (c.hasMore &&
           ['history', 'policies'].contains(widget.view) &&
           widget.id == null)
         SettingsAction(
-          'Load more',
+          'Show more',
           secondary: true,
           onPressed: () {
             offset += 50;
@@ -755,74 +744,34 @@ class _CostWorkspaceScreenState extends State<CostWorkspaceScreen> {
     ];
   }
 
-  Widget empty(String title, String message, IconData icon) => SettingsCard(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Column(
-        children: [
-          Icon(icon, size: 52, color: KarryamColors.tealInk.forInk(context)),
-          const SizedBox(height: 18),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleLarge,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center),
-        ],
-      ),
-    ),
-  );
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A saved cost change is awaiting confirmation. Retry it before making another change.',
-                      warning: true,
-                    ),
-                    SettingsAction(
-                      'Retry saved change',
-                      busy: c.busy,
-                      onPressed: () async {
-                        final result = await c.save();
-                        if (result != null) await load();
-                      },
-                    ),
-                  ],
-                  if (c.error != null) ...[
-                    SettingsNote(c.error!, warning: true),
-                    SettingsAction(
-                      'Refresh',
-                      secondary: true,
-                      onPressed: c.loading || c.busy ? null : load,
-                    ),
-                  ],
-                  if (c.loading)
-                    const PremiumSkeleton(detail: true)
-                  else if (widget.view == 'hub' || !c.stale)
-                    for (final w in contents())
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: w,
-                      ),
-                ],
-              ),
-            ),
+    builder: (_, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        if (c.pending != null)
+          GrowNotice(
+            'Your last change hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: c.busy ? null : 'Try again',
+            onAction: () async {
+              final result = await c.save();
+              if (result != null) await load();
+            },
           ),
-        ),
-      ),
+        if (c.error != null)
+          GrowNotice(
+            c.error!,
+            tone: GrowTone.danger,
+            action: c.loading || c.busy ? null : 'Try again',
+            onAction: load,
+          ),
+        if (c.loading)
+          const PremiumSkeleton(detail: true)
+        else if (widget.view == 'hub' || !c.stale)
+          ...contents(),
+      ],
     ),
   );
 }

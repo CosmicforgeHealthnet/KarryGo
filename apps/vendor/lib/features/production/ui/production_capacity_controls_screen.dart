@@ -4,11 +4,10 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/production_operations_controller.dart';
 import 'production_form_screen.dart';
 import 'production_reservation_screen.dart';
@@ -27,13 +26,22 @@ extension ProductionControlInfo on ProductionControl {
   String get collection =>
       this == ProductionControl.templates ? 'slot-templates' : name;
   String get title => switch (this) {
-    ProductionControl.pools => 'Capacity pools',
-    ProductionControl.lines => 'Production lines',
-    ProductionControl.rules => 'Capacity rules',
-    ProductionControl.slots => 'Production slots',
-    ProductionControl.templates => 'Slot templates',
-    ProductionControl.blackouts => 'Blackouts',
-    ProductionControl.alerts => 'Operational alerts',
+    ProductionControl.pools => 'Kitchen limits',
+    ProductionControl.lines => 'Kitchen lines',
+    ProductionControl.rules => 'Limits by day and time',
+    ProductionControl.slots => 'Cooking slots',
+    ProductionControl.templates => 'Weekly slot plans',
+    ProductionControl.blackouts => 'Closed times',
+    ProductionControl.alerts => 'Kitchen alerts',
+  };
+  String get one => switch (this) {
+    ProductionControl.pools => 'limit',
+    ProductionControl.lines => 'line',
+    ProductionControl.rules => 'rule',
+    ProductionControl.slots => 'slot',
+    ProductionControl.templates => 'weekly plan',
+    ProductionControl.blackouts => 'closed time',
+    ProductionControl.alerts => 'alert',
   };
   String get idKey => switch (this) {
     ProductionControl.pools => 'poolId',
@@ -54,14 +62,13 @@ extension ProductionControlInfo on ProductionControl {
     ProductionControl.alerts => Icons.notification_important_outlined,
   };
   String get purpose => switch (this) {
-    ProductionControl.pools => 'Resources and production limits',
-    ProductionControl.lines => 'Stations, classes and preparation buffers',
-    ProductionControl.rules => 'Limits for specific days and times',
-    ProductionControl.slots => 'Open, close and manage production windows',
-    ProductionControl.templates => 'Reusable weekly production schedules',
-    ProductionControl.blackouts =>
-      'Unavailable time for closures and maintenance',
-    ProductionControl.alerts => 'Production issues that need attention',
+    ProductionControl.pools => 'How much each part of the kitchen can make',
+    ProductionControl.lines => 'Stations like grill, bakery or packing',
+    ProductionControl.rules => 'Lower or higher limits on certain days',
+    ProductionControl.slots => 'Times the kitchen takes jobs',
+    ProductionControl.templates => 'Repeat the same slots every week',
+    ProductionControl.blackouts => 'Holidays, repairs and closures',
+    ProductionControl.alerts => 'Problems that need a look',
   };
 }
 
@@ -76,36 +83,47 @@ class ProductionControlsHub extends StatelessWidget {
   const ProductionControlsHub({super.key, required this.runtime});
   final VendorRuntime runtime;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Capacity controls')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          for (final kind in ProductionControl.values)
-            SettingsLink(
-              kind.title,
-              kind.icon,
-              subtitle: kind.purpose,
-              onTap: () => Navigator.push(
-                context,
-                setupRoute<void>(
-                  ProductionControlsScreen(runtime: runtime, kind: kind),
-                ),
-              ),
+  Widget build(BuildContext context) {
+    void go(Widget w) => Navigator.push(context, setupRoute<void>(w));
+    SettingsRow row(ProductionControl k) => SettingsRow(
+      k.title,
+      icon: k.icon,
+      subtitle: k.purpose,
+      onTap: () => go(ProductionControlsScreen(runtime: runtime, kind: k)),
+    );
+    return GrowPage(
+      children: [
+        const GrowTitle(
+          'Set up capacity',
+          subtitle:
+              'Tell us what your kitchen can handle, so it never takes on too much.',
+        ),
+        SettingsGroup(
+          title: 'Your kitchen',
+          children: [
+            row(ProductionControl.pools),
+            row(ProductionControl.lines),
+            row(ProductionControl.rules),
+          ],
+        ),
+        SettingsGroup(
+          title: 'When it cooks',
+          children: [
+            row(ProductionControl.slots),
+            row(ProductionControl.templates),
+            row(ProductionControl.blackouts),
+            SettingsRow(
+              'Booked kitchen time',
+              icon: Icons.bookmarks_outlined,
+              subtitle: 'Time set aside for jobs',
+              onTap: () => go(ProductionReservationScreen(runtime: runtime)),
             ),
-          SettingsLink(
-            'Reservations',
-            Icons.bookmarks_outlined,
-            onTap: () => Navigator.push(
-              context,
-              setupRoute<void>(ProductionReservationScreen(runtime: runtime)),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+          ],
+        ),
+        SettingsGroup(children: [row(ProductionControl.alerts)]),
+      ],
+    );
+  }
 }
 
 class ProductionControlsScreen extends StatefulWidget {
@@ -177,12 +195,12 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
     );
     if (!mounted) return;
     if (result != null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: route.endsWith('/generate') ? 'Slots generated' : 'Saved',
-        message: route.endsWith('/generate')
-            ? '${result['created']} production slots created.'
-            : 'Your production settings have been updated.',
+        title: route.endsWith('/generate')
+            ? '${growCount(result['created'] ?? 0, 'slot')} added'
+            : 'Saved',
+        message: '',
         success: true,
       );
       await c.load();
@@ -205,24 +223,31 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
           discovery.scope,
         );
         if (!mounted) return;
-        final chosen = await purchaseForm(context, 'Choose production scope', [
-          PurchaseField(
-            'branch_id',
-            'Branch',
-            kind: 'select',
-            required: true,
-            options: {
-              for (final b in branches) '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
-            },
-          ),
-          PurchaseField(
-            'capability',
-            'Business type',
-            kind: 'select',
-            required: kind != ProductionControl.blackouts,
-            options: productionCapabilities,
-          ),
-        ]);
+        final chosen = await purchaseForm(
+          context,
+          'New ${kind.one}',
+          [
+            PurchaseField(
+              'branch_id',
+              'Which branch',
+              kind: 'select',
+              required: true,
+              options: {
+                for (final b in branches)
+                  '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
+              },
+            ),
+            PurchaseField(
+              'capability',
+              'Which kitchen',
+              kind: 'select',
+              required: kind != ProductionControl.blackouts,
+              options: productionCapabilities,
+            ),
+          ],
+          subtitle: kind.purpose,
+          submitLabel: 'Next',
+        );
         if (chosen == null) return;
         scope = chosen;
       }
@@ -254,10 +279,9 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
       final fields = fieldsFor(scope, row, pools, lines);
       final body = await productionForm(
         context,
-        row == null
-            ? 'New ${kind.title.toLowerCase()}'
-            : 'Edit ${kind.title.toLowerCase()}',
+        row == null ? 'New ${kind.one}' : 'Edit ${kind.one}',
         fields,
+        submitLabel: 'Save',
         validate: (b) => validateFields(b),
       );
       if (body == null) return;
@@ -297,7 +321,7 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
       if (mounted) {
         setState(
           () => c.error =
-              'Production references could not be loaded. Refresh and try again.',
+              'Couldn’t load what this needs. Pull down and try again.',
         );
       }
     } finally {
@@ -361,7 +385,7 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
     );
     final pool = PurchaseField(
       'capacity_pool_id',
-      'Capacity pool',
+      'Kitchen limit',
       kind: 'select',
       required: ![
         ProductionControl.lines,
@@ -372,66 +396,66 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
     );
     final line = PurchaseField(
       'production_line_id',
-      'Production line',
+      'Kitchen line',
       kind: 'select',
       initial: row?['production_line_id'],
       options: {for (final p in lines) '${p['id']}': '${p['name']}'},
     );
     final buffers = [
-      number('setup_buffer_minutes', 'Setup buffer (minutes)', max: 480),
-      number('cleanup_buffer_minutes', 'Cleanup buffer (minutes)', max: 480),
+      number('setup_buffer_minutes', 'Minutes to set up first', max: 480),
+      number('cleanup_buffer_minutes', 'Minutes to clean after', max: 480),
     ];
     final calendars = [
-      text('effective_start_date', 'Effective start date', type: 'calendar'),
-      text('effective_end_date', 'Effective end date', type: 'calendar'),
+      text('effective_start_date', 'Starting from', type: 'calendar'),
+      text('effective_end_date', 'Until', type: 'calendar'),
     ];
     switch (kind) {
       case ProductionControl.pools:
         return [
-          text('name', 'Pool name', required: true),
+          text('name', 'Name', required: true),
           if (row == null) ...[
-            text('code', 'Pool code', required: true),
+            const PurchaseField(
+              'unit_type',
+              'Counted in',
+              kind: 'select',
+              required: true,
+              initial: 'MEAL',
+              options: {
+                'MEAL': 'Meals',
+                'ITEM': 'Items',
+                'TRAY': 'Trays',
+                'PACKAGE': 'Packages',
+                'PRODUCTION_UNIT': 'Kitchen units',
+                'WORKLOAD_UNIT': 'Work units',
+              },
+            ),
             const PurchaseField(
               'scope_type',
-              'Scope',
+              'Covers',
               kind: 'select',
               required: true,
               initial: 'CAPABILITY',
               options: {
-                'BRANCH': 'Branch',
-                'CAPABILITY': 'Business type',
-                'PRODUCTION_LINE': 'Production line',
-                'ITEM_FAMILY': 'Item family',
-                'CUSTOM_CLASS': 'Custom class',
+                'CAPABILITY': 'This whole kitchen',
+                'BRANCH': 'The whole branch',
+                'PRODUCTION_LINE': 'One line',
+                'ITEM_FAMILY': 'One kind of item',
+                'CUSTOM_CLASS': 'Something else',
               },
             ),
-            text('scope_ref', 'Scope reference'),
-            const PurchaseField(
-              'unit_type',
-              'Unit',
-              kind: 'select',
-              required: true,
-              initial: 'PRODUCTION_UNIT',
-              options: {
-                'MEAL': 'Meal',
-                'ITEM': 'Item',
-                'TRAY': 'Tray',
-                'PACKAGE': 'Package',
-                'PRODUCTION_UNIT': 'Production unit',
-                'WORKLOAD_UNIT': 'Workload unit',
-              },
-            ),
+            text('scope_ref', 'Which one'),
+            text('code', 'Short code', required: true),
           ],
-          number('default_capacity', 'Default capacity'),
+          number('default_capacity', 'How many it can make at once'),
           ...buffers,
         ];
       case ProductionControl.lines:
         return [
-          text('name', 'Line name', required: true),
-          text('code', 'Line code', required: true),
+          text('name', 'Name', required: true),
+          text('code', 'Short code', required: true),
           PurchaseField(
             'production_class',
-            'Production class',
+            'Type of station',
             kind: 'select',
             required: true,
             initial: row?['production_class'] ?? 'GENERAL',
@@ -455,52 +479,42 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
         return [
           pool,
           line,
-          text('item_family', 'Item family'),
-          number('max_quantity', 'Maximum quantity'),
+          text('item_family', 'Kind of item'),
+          number('max_quantity', 'Most it can make'),
           PurchaseField(
             'days_of_week',
-            'Days of week',
+            'Days',
             kind: 'days',
             initial: row?['days_of_week'] ?? [],
           ),
-          text('start_local_time', 'Local start time', type: 'clock'),
-          text('end_local_time', 'Local end time', type: 'clock'),
+          text('start_local_time', 'From', type: 'clock'),
+          text('end_local_time', 'To', type: 'clock'),
           ...calendars,
-          number('specificity', 'Specificity', max: 100),
+          number('specificity', 'Priority over other rules', max: 100),
         ];
       case ProductionControl.templates:
         return [
-          text('label', 'Template name', required: true),
+          text('label', 'Name', required: true),
           if (row == null) ...[pool, line],
           PurchaseField(
             'days_of_week',
-            'Days of week',
+            'Days',
             kind: 'days',
             required: true,
             initial: row?['days_of_week'] ?? [1, 2, 3, 4, 5],
           ),
-          text(
-            'start_local_time',
-            'Local start time',
-            type: 'clock',
-            required: true,
-          ),
-          text(
-            'end_local_time',
-            'Local end time',
-            type: 'clock',
-            required: true,
-          ),
+          text('start_local_time', 'From', type: 'clock', required: true),
+          text('end_local_time', 'To', type: 'clock', required: true),
           number(
             'capacity_override',
-            'Capacity override',
+            'How many it can make (if different)',
             required: false,
             initial: null,
           ),
           ...calendars,
           PurchaseField(
             'generation_horizon_days',
-            'Generation horizon (days)',
+            'Plan how many days ahead',
             kind: 'number',
             min: 1,
             max: 366,
@@ -512,12 +526,12 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
         return [
           pool,
           line,
-          text('label', 'Slot name', required: true),
-          text('start_at', 'Start', type: 'date', required: true),
-          text('end_at', 'End', type: 'date', required: true),
+          text('label', 'Name', required: true),
+          text('start_at', 'Starts', type: 'date', required: true),
+          text('end_at', 'Ends', type: 'date', required: true),
           number(
             'capacity_override',
-            'Capacity override',
+            'How many it can make (if different)',
             required: false,
             initial: null,
           ),
@@ -526,17 +540,17 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
         return [
           pool,
           line,
-          text('start_at', 'Start', type: 'date', required: true),
-          text('end_at', 'End', type: 'date', required: true),
+          text('start_at', 'From', type: 'date', required: true),
+          text('end_at', 'To', type: 'date', required: true),
           const PurchaseField(
             'reason_code',
-            'Reason',
+            'Why',
             kind: 'select',
             required: true,
             options: {
               'MAINTENANCE': 'Maintenance',
               'STAFF_SHORTAGE': 'Staff shortage',
-              'PRIVATE_PRODUCTION': 'Private production',
+              'PRIVATE_PRODUCTION': 'Private event',
               'HOLIDAY': 'Holiday',
               'EQUIPMENT_FAILURE': 'Equipment failure',
               'CLOSURE': 'Closure',
@@ -553,21 +567,21 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
   String? validateFields(JsonObject body) {
     if (body['name'] != null &&
         ('${body['name']}'.length < 2 || '${body['name']}'.length > 160)) {
-      return 'Names must contain 2 to 160 characters.';
+      return 'Use a name of 2 to 160 letters.';
     }
     if (body['code'] != null &&
         !RegExp(r'^[A-Za-z0-9_]{2,60}$').hasMatch('${body['code']}')) {
-      return 'Use 2 to 60 letters, numbers or underscores.';
+      return 'Short codes use 2 to 60 letters or numbers, no spaces.';
     }
     if (body['start_at'] != null &&
         !DateTime.parse(
           body['end_at'],
         ).isAfter(DateTime.parse(body['start_at']))) {
-      return 'End must be after start.';
+      return 'The end must be after the start.';
     }
     final start = body['start_local_time'], end = body['end_local_time'];
     if ((start == null) != (end == null) || start != null && start == end) {
-      return 'Choose distinct start and end local times.';
+      return 'Choose a “From” and “To” time that are different.';
     }
     if (body['effective_start_date'] != null &&
         body['effective_end_date'] != null &&
@@ -575,7 +589,7 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
               '${body['effective_start_date']}',
             ) <
             0) {
-      return 'Effective end date must not precede start date.';
+      return '“Until” can’t be before “Starting from”.';
     }
     return null;
   }
@@ -585,20 +599,27 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
     if (kind == ProductionControl.alerts) {
       final note = await purchaseForm(
         context,
-        dashboardLabel(verb),
+        verb == 'acknowledge' ? 'I’ve seen it' : 'It’s sorted',
         [const PurchaseField('note', 'Note', kind: 'notes')],
+        submitLabel: 'Save',
         validate: (b) => '${b['note']}'.length > 280
-            ? 'Keep notes within 280 characters.'
+            ? 'Keep the note under 280 letters.'
             : null,
       );
       if (note == null) return;
       extra = note;
     } else if (!await confirmSettings(
       context,
-      '${dashboardLabel(verb)}?',
-      verb == 'generate'
-          ? 'Create slots from this template in its configured timezone and date range.'
-          : 'Update this production resource?',
+      '${verbLabel(verb)}?',
+      switch (verb) {
+        'generate' =>
+          'We’ll add cooking slots for the coming days from this plan.',
+        'archive' => 'It won’t be used any more.',
+        'close' => 'No new jobs will go into this slot.',
+        'blackout' => 'The kitchen will be treated as closed for this slot.',
+        'cancel' => 'The kitchen will be open again for this time.',
+        _ => 'Jobs can go into this slot again.',
+      },
       danger: ['archive', 'cancel', 'blackout', 'close'].contains(verb),
     )) {
       return;
@@ -641,278 +662,248 @@ class _ProductionControlsScreenState extends State<ProductionControlsScreen> {
     await c.load();
   }
 
+  String verbLabel(String v) => switch (v) {
+    'open' => 'Open slot',
+    'close' => 'Close slot',
+    'blackout' => 'Mark as closed',
+    'archive' => 'Archive',
+    'generate' => 'Add slots from this plan',
+    'cancel' => 'Cancel closed time',
+    'acknowledge' => 'I’ve seen it',
+    'resolve' => 'It’s sorted',
+    _ => dashboardLabel(v),
+  };
+
+  (String, int) state(Object? s) => switch ('$s') {
+    'ACTIVE' => ('Active', 0),
+    'OPEN' => kind == ProductionControl.alerts ? ('New', 1) : ('Open', 0),
+    'CLOSED' => ('Closed', 1),
+    'BLACKOUT' => ('Closed', 2),
+    'ARCHIVED' => ('Archived', 1),
+    'ACKNOWLEDGED' => ('Seen', 0),
+    'RESOLVED' => ('Sorted', 0),
+    'CANCELLED' => ('Cancelled', 1),
+    _ => (dashboardLabel(s), 1),
+  };
+
+  String days(Object? list) => list is List
+      ? list
+            .map(
+              (d) => const [
+                'Mon',
+                'Tue',
+                'Wed',
+                'Thu',
+                'Fri',
+                'Sat',
+                'Sun',
+              ][(d as int) - 1],
+            )
+            .join(', ')
+      : '';
+
+  String clock(Object? t) {
+    final p = '${t ?? ''}'.split(':');
+    final h = int.tryParse(p.first), m = int.tryParse(p.length > 1 ? p[1] : '');
+    return h == null || m == null
+        ? '${t ?? ''}'
+        : growClock(DateTime(2000, 1, 1, h, m));
+  }
+
   String rowTitle(JsonObject row) =>
       '${row['name'] ?? row['label'] ?? (kind == ProductionControl.alerts ? dashboardLabel('${row['alert_type']}') : dashboardLabel('${row['reason_code']}'))}';
+
+  String rowSubtitle(JsonObject r) => [
+    if (r['default_capacity'] != null)
+      'Up to ${r['default_capacity']} ${dashboardLabel('${r['unit_type']}').toLowerCase()}',
+    if (r['production_class'] != null) dashboardLabel(r['production_class']),
+    if (r['max_quantity'] != null) 'Up to ${r['max_quantity']}',
+    if (r['days_of_week'] is List && (r['days_of_week'] as List).isNotEmpty)
+      days(r['days_of_week']),
+    if (r['start_local_time'] != null)
+      '${clock(r['start_local_time'])}–${clock(r['end_local_time'])}',
+    if (r['start_at'] != null) growWhen(r['start_at']),
+    if (r['detected_at'] != null) growWhen(r['detected_at']),
+  ].join(' · ');
+
   @override
   Widget build(BuildContext context) {
     final row = record;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(kind.title),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: c.busy || c.loading ? null : () => c.load(),
-            icon: const Icon(Icons.refresh_rounded),
+    final canAdd = c.allowed('POST', base) && !preparing;
+    return GrowPage(
+      onRefresh: c.load,
+      children: [
+        if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+        if (c.pending != null)
+          GrowNotice(
+            'Your last change hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: c.busy || c.loading ? null : 'Try again',
+            onAction: () async {
+              await c.save();
+              await c.load();
+            },
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: c.load,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                children: [
-                  if (c.error != null) SettingsNote(c.error!, warning: true),
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A production change is unconfirmed. Retry it before making another change.',
-                      warning: true,
-                    ),
-                    SettingsAction(
-                      'Retry saved change',
-                      busy: c.busy,
-                      onPressed: c.busy || c.loading
-                          ? null
-                          : () async {
-                              await c.save();
-                              await c.load();
-                            },
-                    ),
-                  ],
-                  if (c.loading && c.data == null)
-                    const PremiumSkeleton(detail: true)
-                  else if (widget.id == null) ...[
-                    SettingsHeading(kind.title, subtitle: kind.purpose),
-                    if (kind != ProductionControl.alerts)
-                      SettingsAction(
-                        'Add ${kind.title.toLowerCase()}',
-                        icon: Icons.add_rounded,
-                        busy: preparing,
-                        onPressed: c.allowed('POST', base) && !preparing
-                            ? () => edit()
-                            : null,
-                      ),
-                    const SizedBox(height: 20),
-                    if (c.rows.isEmpty && !c.stale)
-                      SettingsCard(
-                        child: Column(
-                          children: [
-                            Icon(
-                              kind.icon,
-                              size: 58,
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              kind == ProductionControl.alerts
-                                  ? 'No alerts to review'
-                                  : 'No ${kind.title.toLowerCase()} yet',
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(kind.purpose, textAlign: TextAlign.center),
-                          ],
-                        ),
-                      ),
-                    for (final r in c.rows)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: SettingsCard(
-                          child: InkWell(
-                            onTap: () => open(r),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      kind.icon,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        rowTitle(r),
-                                        style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    SettingsStatus(r['status']),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                if (r['default_capacity'] != null)
-                                  Text(
-                                    '${r['default_capacity']} ${dashboardLabel('${r['unit_type']}')}',
-                                  ),
-                                if (r['max_quantity'] != null)
-                                  Text('${r['max_quantity']} maximum'),
-                                if (r['start_at'] != null)
-                                  Text(supportDate(r['start_at'])),
-                                if (r['start_local_time'] != null)
-                                  Text(
-                                    '${r['start_local_time']} - ${r['end_local_time']}',
-                                  ),
-                                if (r['capability'] != null)
-                                  Text(dashboardLabel('${r['capability']}')),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ] else if (row != null && !c.stale) ...[
-                    SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            kind.icon,
-                            size: 42,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            rowTitle(row),
-                            style: const TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -.6,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SettingsStatus(row['status']),
-                          const SizedBox(height: 16),
-                          for (final key in [
-                            'code',
-                            'capability',
-                            'production_class',
-                            'unit_type',
-                            'default_capacity',
-                            'setup_buffer_minutes',
-                            'cleanup_buffer_minutes',
-                            'max_quantity',
-                            'specificity',
-                            'timezone',
-                            'generation_horizon_days',
-                          ])
-                            if (row[key] != null)
-                              SettingsFact(dashboardLabel(key), row[key]),
-                          for (final key in [
-                            'start_at',
-                            'end_at',
-                            'detected_at',
-                            'acknowledged_at',
-                            'resolved_at',
-                            'effective_start_date',
-                            'effective_end_date',
-                          ])
-                            if (row[key] != null)
-                              SettingsFact(
-                                dashboardLabel(key),
-                                supportDate(row[key]),
-                              ),
-                          if (row['days_of_week'] is List)
-                            SettingsFact(
-                              'Days',
-                              (row['days_of_week'] as List)
-                                  .map(
-                                    (d) => [
-                                      'Mon',
-                                      'Tue',
-                                      'Wed',
-                                      'Thu',
-                                      'Fri',
-                                      'Sat',
-                                      'Sun',
-                                    ][(d as int) - 1],
-                                  )
-                                  .join(', '),
-                            ),
-                          if (row['start_local_time'] != null)
-                            SettingsFact(
-                              'Local window',
-                              '${row['start_local_time']} - ${row['end_local_time']}',
-                            ),
-                          if (row['note'] != null)
-                            SettingsFact('Note', row['note']),
-                          if (row['payload'] is Map)
-                            for (final e in (row['payload'] as Map).entries)
-                              SettingsFact(dashboardLabel('${e.key}'), e.value),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    if (![
-                          ProductionControl.alerts,
-                          ProductionControl.blackouts,
-                        ].contains(kind) &&
-                        row['status'] != 'ARCHIVED')
-                      SettingsAction(
-                        'Edit details',
-                        icon: Icons.edit_outlined,
-                        busy: preparing,
-                        onPressed: c.allowed('PATCH', detail) && !preparing
-                            ? () => edit(row)
-                            : null,
-                      ),
-                    if (kind == ProductionControl.pools &&
-                        row['status'] == 'ACTIVE')
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: SettingsAction(
-                          'Reserve capacity',
-                          icon: Icons.bookmark_add_outlined,
-                          secondary: true,
-                          onPressed: c.writable
-                              ? () => Navigator.push(
-                                  context,
-                                  setupRoute<void>(
-                                    ProductionReservationScreen(
-                                      runtime: widget.runtime,
-                                      pool: row,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    for (final verb in actions(row))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: SettingsAction(
-                          dashboardLabel(verb),
-                          secondary: true,
-                          danger: [
-                            'archive',
-                            'cancel',
-                            'blackout',
-                          ].contains(verb),
-                          busy: c.busy && action == '$detail/$verb',
-                          onPressed:
-                              c.allowed('POST', '$detail/$verb') && !preparing
-                              ? () => change(row, verb)
-                              : null,
-                        ),
-                      ),
-                  ] else if (!c.loading && !c.stale)
-                    const SettingsNote('This record is no longer available.'),
-                ],
-              ),
+        if (c.loading && c.data == null)
+          const PremiumSkeleton(detail: true)
+        else if (widget.id == null) ...[
+          GrowTitle(kind.title, subtitle: kind.purpose),
+          if (c.rows.isNotEmpty && kind != ProductionControl.alerts) ...[
+            SettingsAction(
+              'Add a ${kind.one}',
+              busy: preparing,
+              onPressed: canAdd ? () => edit() : null,
+            ),
+            const SizedBox(height: 20),
+          ],
+          if (c.rows.isEmpty && !c.stale)
+            kind == ProductionControl.alerts
+                ? const GrowEmpty(
+                    icon: Icons.notifications_none_rounded,
+                    title: 'All clear',
+                    message: 'No kitchen alerts right now.',
+                  )
+                : GrowEmpty(
+                    icon: kind.icon,
+                    title: 'No ${kind.title.toLowerCase()} yet',
+                    message: kind.purpose,
+                    action: 'Add a ${kind.one}',
+                    onAction: canAdd ? () => edit() : null,
+                  )
+          else if (c.rows.isNotEmpty)
+            SettingsGroup(
+              children: [
+                for (final r in c.rows)
+                  Builder(
+                    builder: (context) {
+                      final (w, l) = state(r['status']);
+                      return SettingsRow(
+                        rowTitle(r),
+                        subtitle: rowSubtitle(r),
+                        oneLine: true,
+                        trailingWidget: l > 0 ? GrowTag(w, level: l) : null,
+                        onTap: () => open(r),
+                      );
+                    },
+                  ),
+              ],
+            ),
+        ] else if (row != null && !c.stale) ...[
+          GrowTitle(
+            rowTitle(row),
+            subtitle: kind.purpose,
+            trailing: GrowTag(
+              state(row['status']).$1,
+              level: state(row['status']).$2,
             ),
           ),
-        ),
-      ),
+          GrowFacts([
+            if (row['capability'] != null)
+              (
+                'Kitchen',
+                productionCapabilities[row['capability']] ??
+                    dashboardLabel(row['capability']),
+              ),
+            if (row['default_capacity'] != null)
+              (
+                'Can make',
+                'Up to ${row['default_capacity']} ${dashboardLabel('${row['unit_type']}').toLowerCase()}',
+              ),
+            if (row['production_class'] != null)
+              ('Type of station', dashboardLabel(row['production_class'])),
+            if (row['max_quantity'] != null)
+              ('Most it can make', '${row['max_quantity']}'),
+            if (row['days_of_week'] is List)
+              ('Days', days(row['days_of_week'])),
+            if (row['start_local_time'] != null)
+              (
+                'Time',
+                '${clock(row['start_local_time'])} to ${clock(row['end_local_time'])}',
+              ),
+            if (row['start_at'] != null) ('Starts', growWhen(row['start_at'])),
+            if (row['end_at'] != null) ('Ends', growWhen(row['end_at'])),
+            if (row['effective_start_date'] != null)
+              ('Starting from', growDate(row['effective_start_date'])),
+            if (row['effective_end_date'] != null)
+              ('Until', growDate(row['effective_end_date'])),
+            if ((row['setup_buffer_minutes'] as num? ?? 0) > 0)
+              ('Set up first', '${row['setup_buffer_minutes']} min'),
+            if ((row['cleanup_buffer_minutes'] as num? ?? 0) > 0)
+              ('Clean after', '${row['cleanup_buffer_minutes']} min'),
+            if (row['generation_horizon_days'] != null)
+              ('Plans ahead', '${row['generation_horizon_days']} days'),
+            if (row['detected_at'] != null)
+              ('Noticed', growWhen(row['detected_at'])),
+            if (row['resolved_at'] != null)
+              ('Sorted', growWhen(row['resolved_at'])),
+            if ('${row['note'] ?? ''}'.isNotEmpty) ('Note', '${row['note']}'),
+            if (row['code'] != null) ('Short code', '${row['code']}'),
+          ]),
+          if (kind == ProductionControl.pools && row['status'] == 'ACTIVE') ...[
+            SettingsAction(
+              'Book kitchen time',
+              onPressed: c.writable
+                  ? () => Navigator.push(
+                      context,
+                      setupRoute<void>(
+                        ProductionReservationScreen(
+                          runtime: widget.runtime,
+                          pool: row,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 24),
+          ],
+          SettingsGroup(
+            children: [
+              if (![
+                    ProductionControl.alerts,
+                    ProductionControl.blackouts,
+                  ].contains(kind) &&
+                  row['status'] != 'ARCHIVED')
+                SettingsRow(
+                  'Edit details',
+                  onTap: c.allowed('PATCH', detail) && !preparing
+                      ? () => edit(row)
+                      : null,
+                ),
+              for (final verb in actions(
+                row,
+              ).where((v) => !['archive', 'cancel', 'blackout'].contains(v)))
+                SettingsRow(
+                  verbLabel(verb),
+                  onTap: c.allowed('POST', '$detail/$verb') && !preparing
+                      ? () => change(row, verb)
+                      : null,
+                ),
+            ],
+          ),
+          if (actions(
+            row,
+          ).any((v) => ['archive', 'cancel', 'blackout'].contains(v)))
+            SettingsGroup(
+              children: [
+                for (final verb in actions(
+                  row,
+                ).where((v) => ['archive', 'cancel', 'blackout'].contains(v)))
+                  SettingsRow(
+                    verbLabel(verb),
+                    danger: true,
+                    onTap: c.allowed('POST', '$detail/$verb') && !preparing
+                        ? () => change(row, verb)
+                        : null,
+                  ),
+              ],
+            ),
+        ] else if (!c.loading && !c.stale)
+          const GrowEmpty(
+            icon: Icons.inbox_outlined,
+            title: 'Not found',
+            message: 'This was removed or moved.',
+          ),
+      ],
     );
   }
 }

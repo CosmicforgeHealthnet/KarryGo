@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../settings/state/settings_controller.dart';
 import '../state/production_batches_workspace_controller.dart';
@@ -135,8 +134,7 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
         ]);
       }
     } catch (_) {
-      loadError =
-          'Production details could not be loaded. Refresh before making changes.';
+      loadError = 'load';
       c.stale = true;
     } finally {
       if (mounted) setState(() => preparing = false);
@@ -181,33 +179,22 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
       final rows = await recipes();
       if (!mounted) return;
       if (rows.isEmpty) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Create a recipe first',
-          message: 'Production setup starts with a catalogue recipe.',
-          success: false,
+          title: 'Add a recipe first',
+          message:
+              'Batches are cooked from a recipe. Add one in Kitchen tools › Recipes.',
           warning: true,
         );
         return;
       }
-      final selected = await purchaseForm(
+      final picked = await growPick(
         context,
-        stockPolicy ? 'Select recipe stock policy' : 'Select batch recipe',
-        [
-          PurchaseField(
-            'recipe_id',
-            'Recipe',
-            kind: 'select',
-            required: true,
-            options: purchaseChoices(rows),
-            initial: widget.runtime.mode == VendorDataMode.mock
-                ? rows.first['id']
-                : null,
-          ),
-        ],
+        stockPolicy ? 'Which dish?' : 'Which recipe?',
+        purchaseChoices(rows),
       );
-      if (selected == null || !mounted) return;
-      final r = rows.firstWhere((r) => r['id'] == selected['recipe_id']);
+      if (picked == null || picked.isEmpty || !mounted) return;
+      final r = rows.firstWhere((r) => r['id'] == picked);
       if (stockPolicy) {
         await open(recipe: r);
         return;
@@ -224,12 +211,11 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
           .toList();
       if (!mounted) return;
       if (versions.isEmpty) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Activate a recipe version',
+          title: 'Turn on a version first',
           message:
-              'Open Recipes, finish a draft and activate it before creating a production batch.',
-          success: false,
+              'Open this recipe, check its draft and turn it on, then plan a batch.',
           warning: true,
         );
         return;
@@ -239,26 +225,33 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
       if (version['recipe_id'] != r['id']) {
         throw const FormatException('Version scope mismatch');
       }
-      final body = await purchaseForm(context, 'Create production batch', [
-        PurchaseField(
-          'planned_output_numerator',
-          'How much to make (${version['output_unit_code'] ?? 'units'})',
-          kind: 'number',
-          required: true,
-          min: 1,
-          initial: widget.runtime.mode == VendorDataMode.mock
-              ? version['expected_output_numerator']
-              : null,
-        ),
-        PurchaseField(
-          'planned_output_denominator',
-          'Divided by (usually 1)',
-          kind: 'number',
-          required: true,
-          min: 1,
-          initial: 1,
-        ),
-      ]);
+      final body = await purchaseForm(
+        context,
+        '${r['name']}',
+        [
+          PurchaseField(
+            'planned_output_numerator',
+            'How much to make (${'${version['output_unit_code'] ?? 'units'}'.toLowerCase()})',
+            kind: 'number',
+            required: true,
+            min: 1,
+            initial: widget.runtime.mode == VendorDataMode.mock
+                ? version['expected_output_numerator']
+                : null,
+          ),
+          PurchaseField(
+            'planned_output_denominator',
+            'Divided by',
+            kind: 'number',
+            required: true,
+            min: 1,
+            initial: 1,
+            hint: 'Leave as 1.',
+          ),
+        ],
+        subtitle: 'Plan a batch. You set aside stock on the next screen.',
+        submitLabel: 'Create batch',
+      );
       if (body == null || !mounted) return;
       body.addAll({
         'branch_id': r['branch_id'],
@@ -269,12 +262,10 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
       if (result != null && mounted) await open(id: '${result['id']}');
     } catch (_) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Recipe selection unavailable',
-          message:
-              'The recipe or its active version could not be read. Refresh and check access.',
-          success: false,
+          title: 'Couldn’t load the recipe',
+          message: 'Pull down to refresh, then try again.',
           warning: true,
         );
       }
@@ -295,12 +286,24 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     if (confirm &&
         (!await confirmSettings(
               context,
-              danger
-                  ? 'Confirm production change?'
-                  : 'Continue with production?',
-              danger
-                  ? 'This action changes the saved batch.'
-                  : 'The server will apply this action to the batch and its inventory.',
+              switch (route.split('/').last) {
+                'plan' => 'Plan this batch?',
+                'start' => 'Start cooking?',
+                'complete' => 'Mark as done?',
+                'cancel' => 'Cancel this batch?',
+                'waste' => 'Record this waste?',
+                'inventory-adjustments' => 'Set aside more stock?',
+                'actual-consumption' => 'Record what you used?',
+                _ => 'Save stock settings?',
+              },
+              switch (route.split('/').last) {
+                'plan' => 'We set aside the stock this batch needs.',
+                'start' => 'The kitchen starts on it now.',
+                'complete' =>
+                  'What you made is recorded, and stock is updated.',
+                'cancel' => 'Set-aside stock goes back to your shelves.',
+                _ => 'Your stock is updated straight away.',
+              },
               danger: danger,
             ) ||
             !mounted)) {
@@ -316,10 +319,10 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     );
     if (!mounted) return result;
     setState(() => activeRoute = null);
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: result == null ? 'Change needs attention' : 'Production updated',
-      message: c.error ?? 'The latest production record is ready.',
+      title: result == null ? 'Couldn’t save' : 'Saved',
+      message: c.error ?? '',
       success: result != null,
       warning: result == null,
     );
@@ -336,49 +339,51 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     );
     if (!mounted) return;
     if (result == null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'Preview unavailable',
-        message: c.error ?? 'Refresh to try again.',
-        success: false,
+        title: 'Couldn’t check',
+        message: c.error ?? 'Please try again.',
         warning: true,
       );
       return;
     }
     await settingsSheet<void>(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SettingsHeading('Batch requirements'),
-          const Text('Planning reserves the controlled inventory shown here.'),
-          const SizedBox(height: 20),
-          for (final r in c.collection(result['requirements']))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      Builder(
+        builder: (context) {
+          final st = SettingsStyle(context);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('This batch needs', style: st.t(20, w: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(
+                'Tracked items are set aside when you plan it.',
+                style: st.t(14, c: st.muted),
+              ),
+              const SizedBox(height: 16),
+              SettingsGroup(
                 children: [
-                  Text(
-                    materialNames[r['reference_id']] ?? 'Material',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${r['quantity_numerator']} / ${r['quantity_denominator']} ${r['unit_code']}',
-                  ),
-                  Text(
-                    r['inventory_controlled'] == true
-                        ? 'Reserve ${r['reservation_quantity']} inventory units'
-                        : 'Untracked material',
-                  ),
+                  for (final r in c.collection(result['requirements']))
+                    SettingsRow(
+                      materialNames['${r['reference_id']}'] ?? 'Item',
+                      subtitle: r['inventory_controlled'] == true
+                          ? 'Sets aside ${r['reservation_quantity']} from stock'
+                          : 'Not tracked',
+                      trailing: qty(
+                        r['quantity_numerator'],
+                        r['quantity_denominator'],
+                        r['unit_code'],
+                      ),
+                    ),
                 ],
               ),
-            ),
-          SettingsAction('Done', onPressed: () => Navigator.pop(context)),
-        ],
+            ],
+          );
+        },
       ),
+      footer: SettingsAction('Done', onPressed: () => Navigator.pop(context)),
     );
   }
 
@@ -401,46 +406,31 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
   Future<void> record(String action) async {
     final refs = references(topUp: action == 'inventory-adjustments');
     if (refs.isEmpty) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'No eligible materials',
-        message: 'This batch has no materials eligible for this action.',
-        success: false,
+        title: 'Nothing to record',
+        message: 'None of this batch’s items can be recorded here.',
         warning: true,
       );
       return;
     }
-    final selected = await purchaseForm(context, 'Select material', [
-      PurchaseField(
-        'reference_id',
-        'Material',
-        kind: 'select',
-        required: true,
-        options: {
-          for (final entry in refs.entries)
-            entry.key: materialNames[entry.key] ?? entry.key,
-        },
-        initial: widget.runtime.mode == VendorDataMode.mock
-            ? refs.keys.first
-            : null,
-      ),
-    ]);
-    if (selected == null || !mounted) return;
-    final target = refs[selected['reference_id']]!;
+    final pickedRef = await growPick(context, 'Which item?', {
+      for (final entry in refs.entries)
+        entry.key: materialNames[entry.key] ?? 'Item',
+    });
+    if (pickedRef == null || pickedRef.isEmpty || !mounted) return;
+    final selected = {'reference_id': pickedRef};
+    final target = refs[pickedRef]!;
     final row = target.row;
     final mock = widget.runtime.mode == VendorDataMode.mock;
     final body = await purchaseForm(
       context,
-      action == 'waste'
-          ? 'Record waste'
-          : action == 'inventory-adjustments'
-          ? 'Reserve additional stock'
-          : 'Record actual consumption',
+      materialNames[pickedRef] ?? 'Item',
       [
         if (action == 'inventory-adjustments')
           PurchaseField(
             'quantity',
-            'Extra stock to set aside',
+            'How much more to set aside',
             kind: 'number',
             required: true,
             min: 1,
@@ -449,9 +439,7 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
         else ...[
           PurchaseField(
             'quantity_numerator',
-            action == 'waste'
-                ? 'Extra quantity wasted'
-                : 'Quantity used',
+            action == 'waste' ? 'How much was wasted' : 'How much you used',
             kind: 'number',
             required: true,
             min: action == 'waste' ? 1 : 0,
@@ -461,7 +449,7 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
           ),
           PurchaseField(
             'quantity_denominator',
-            'Divided by (usually 1)',
+            'Divided by',
             kind: 'number',
             required: true,
             min: 1,
@@ -476,22 +464,28 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
             'Why was it wasted?',
             kind: 'select',
             required: true,
-            options: purchaseEnums([
-              'PREPARATION_LOSS',
-              'SPOILED',
-              'SPILLED',
-              'BURNT',
-              'QUALITY_REJECT',
-              'OTHER',
-            ]),
+            options: const {
+              'PREPARATION_LOSS': 'Lost while preparing',
+              'SPOILED': 'Went off',
+              'SPILLED': 'Spilled',
+              'BURNT': 'Burnt',
+              'QUALITY_REJECT': 'Not good enough',
+              'OTHER': 'Other',
+            },
             initial: mock ? 'PREPARATION_LOSS' : null,
           ),
       ],
+      subtitle: action == 'waste'
+          ? 'Record food that was thrown away.'
+          : action == 'inventory-adjustments'
+          ? 'Take a little more out of stock for this batch.'
+          : 'How much of it went into the batch.',
+      submitLabel: 'Save',
       validate: (body) {
         if (row['inventory_controlled'] == true &&
             action != 'inventory-adjustments' &&
             body['quantity_denominator'] != 1) {
-          return 'Enter a whole quantity for stock-tracked materials.';
+          return 'Use a whole number for items you track in stock.';
         }
         return null;
       },
@@ -530,7 +524,7 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     final b = batch!;
     final body = await purchaseForm(
       context,
-      'Complete batch',
+      'Mark as done',
       [
         PurchaseField(
           'actual_output_numerator',
@@ -544,13 +538,15 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
         ),
         PurchaseField(
           'actual_output_denominator',
-          'Divided by (usually 1)',
+          'Divided by',
           kind: 'number',
           required: true,
           min: 1,
           initial: 1,
+          hint: 'Leave as 1.',
         ),
       ],
+      submitLabel: 'Done',
       validate: (body) {
         if (b['operating_model'] == 'BATCH_STOCK') {
           final n =
@@ -560,7 +556,7 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
               BigInt.from(body['actual_output_denominator']) *
               BigInt.from(b['output_inventory_denominator']);
           if (n % d != BigInt.zero) {
-            return 'Prepared output must convert to a whole inventory quantity.';
+            return 'That doesn’t make a whole number of stock units. Check the amount.';
           }
         }
         return null;
@@ -580,16 +576,10 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     final body = await purchaseForm(
       context,
       'Cancel batch',
-      [
-        PurchaseField(
-          'reason',
-          'Cancellation reason',
-          kind: 'notes',
-          required: true,
-        ),
-      ],
+      [PurchaseField('reason', 'Why', kind: 'notes', required: true)],
+      submitLabel: 'Continue',
       validate: (body) => '${body['reason']}'.length > 1000
-          ? 'Keep the reason within 1,000 characters.'
+          ? 'Keep it under 1,000 letters.'
           : null,
     );
     if (body == null || !mounted) return;
@@ -640,26 +630,29 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     }
     final body = await purchaseForm(
       context,
-      'Production stock policy',
+      'Fresh or in batches',
       [
         PurchaseField(
           'operating_model',
-          'How you produce',
+          'How you make it',
           kind: 'select',
           required: true,
-          options: purchaseEnums(['ON_DEMAND', 'BATCH_STOCK']),
+          options: const {
+            'ON_DEMAND': 'Fresh, when ordered',
+            'BATCH_STOCK': 'In batches, kept in stock',
+          },
           initial: row['operating_model'],
         ),
         PurchaseField(
           'prepared_inventory_item_id',
-          'Stock item for prepared output',
+          'Keep it in stock as',
           kind: 'select',
           options: choices,
           initial: row['prepared_inventory_item_id'],
         ),
         PurchaseField(
           'output_inventory_numerator',
-          'Stock units per output (quantity)',
+          'Stock units for each one made',
           kind: 'number',
           required: true,
           min: 1,
@@ -667,17 +660,18 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
         ),
         PurchaseField(
           'output_inventory_denominator',
-          'Divided by (usually 1)',
+          'Divided by',
           kind: 'number',
           required: true,
           min: 1,
           initial: row['output_inventory_denominator'],
         ),
       ],
+      submitLabel: 'Save',
       validate: (body) =>
           body['operating_model'] == 'BATCH_STOCK' &&
               body['prepared_inventory_item_id'] == null
-          ? 'Choose an active production-component inventory item.'
+          ? 'Choose the stock item to keep it as.'
           : null,
     );
     if (body == null || !mounted) return;
@@ -697,467 +691,429 @@ class _ProductionBatchesScreenState extends State<ProductionBatchesScreen> {
     );
   }
 
-  Widget metrics(Map<String, Object?> values) => Wrap(
-    spacing: 20,
-    runSpacing: 20,
-    children: [
-      for (final e in values.entries)
-        SizedBox(
-          width: 140,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(e.key, style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 6),
-              Text('${e.value}', style: Theme.of(context).textTheme.titleSmall),
-            ],
+  String qty(Object? n, Object? d, [Object? unit]) {
+    final a = n is num ? n : 0;
+    final b = d is num && d != 0 ? d : 1;
+    final v = a / b;
+    final t = v == v.roundToDouble()
+        ? growNumber(v)
+        : v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    final u = '${unit ?? ''}'.toLowerCase().replaceAll('_', ' ');
+    return '$t ${u == 'serving' ? 'servings' : u}'.trim();
+  }
+
+  (String, int) state(Object? s) => switch ('$s') {
+    'DRAFT' => ('Draft', 1),
+    'PLANNED' => ('Planned', 0),
+    'IN_PROGRESS' => ('Cooking', 1),
+    'COMPLETED' => ('Done', 0),
+    'CANCELLED' => ('Cancelled', 1),
+    'FAILED' => ('Failed', 2),
+    'ACTIVE' => ('Active', 0),
+    'RELEASED' => ('Released', 0),
+    'CONSUMED' => ('Used', 0),
+    _ => (dashboardLabel(s), 1),
+  };
+
+  Widget materialRows(bool packaging) {
+    final rows = c.collection(
+      c.record![packaging ? 'packaging' : 'components'],
+    );
+    final id = packaging ? 'packaging_material_id' : 'ingredient_id';
+    return SettingsGroup(
+      title: packaging ? 'Packaging' : 'Ingredients',
+      children: [
+        for (final r in rows)
+          SettingsRow(
+            materialNames['${r[id]}'] ??
+                (packaging ? 'Packaging item' : 'Ingredient'),
+            subtitle: [
+              'Needs ${qty(r['planned_quantity_numerator'], r['planned_quantity_denominator'], r['unit_code'])}',
+              if (r['actual_recorded'] == true)
+                'Used ${qty(r['actual_used_numerator'], r['actual_used_denominator'])}',
+              if ((r['actual_waste_numerator'] as num? ?? 0) > 0)
+                'Wasted ${qty(r['actual_waste_numerator'], r['actual_waste_denominator'])}',
+            ].join(' · '),
+            trailingWidget:
+                r['inventory_controlled'] == true &&
+                    r['actual_recorded'] != true &&
+                    batch?['status'] == 'IN_PROGRESS'
+                ? const GrowTag('Record use')
+                : null,
           ),
+      ],
+    );
+  }
+
+  List<Widget> policyPage(JsonObject row) => [
+    GrowTitle(
+      '${widget.recipe!['name']}',
+      subtitle: 'How this dish is prepared and stocked.',
+    ),
+    GrowFacts([
+      (
+        'How you make it',
+        row['operating_model'] == 'BATCH_STOCK'
+            ? 'In batches, kept in stock'
+            : 'Fresh, when ordered',
+      ),
+      if (row['operating_model'] == 'BATCH_STOCK')
+        (
+          'Each batch adds',
+          '${qty(row['output_inventory_numerator'], row['output_inventory_denominator'])} to stock',
         ),
-    ],
-  );
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(
-          policy
-              ? 'Production stock policy'
-              : widget.evidence == 'inventory'
-              ? 'Inventory reservations'
-              : widget.evidence == 'output'
-              ? 'Prepared output'
-              : 'Production batches',
+      if ('${row['prepared_inventory_item_id'] ?? ''}'.isNotEmpty)
+        ('Stocked as', 'Linked stock item'),
+    ]),
+    GrowNotice(
+      row['operating_model'] == 'ON_DEMAND'
+          ? 'Finishing a batch doesn’t add anything to stock.'
+          : 'Finishing a batch adds what was made to your stock.',
+    ),
+    SettingsAction(
+      'Change',
+      secondary: true,
+      busy: discovering || c.busy,
+      onPressed: c.writable && !discovering ? editPolicy : null,
+    ),
+  ];
+
+  List<Widget> evidencePage() {
+    if (widget.evidence == 'output') {
+      final r = c.record;
+      return [
+        const GrowTitle(
+          'Made and stocked',
+          subtitle: 'What this batch added to your stock.',
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: preparing || c.busy || discovering ? null : () => load(),
-            icon: const Icon(Icons.refresh_rounded),
+        if (r == null)
+          const GrowEmpty(
+            icon: Icons.outbox_outlined,
+            title: 'Nothing added yet',
+            message: 'Stock is added when the batch is marked as done.',
+          )
+        else
+          GrowStats(
+            [(growNumber(r['quantity']), 'Added to stock')],
+            footer: '${r['inventory_lot_id'] ?? ''}'.isEmpty
+                ? null
+                : 'Kept as its own lot',
+          ),
+      ];
+    }
+    return [
+      const GrowTitle(
+        'Set-aside stock',
+        subtitle: 'Stock kept aside so this batch can be cooked.',
+      ),
+      if (!c.stale && c.rows.isEmpty)
+        const GrowEmpty(
+          icon: Icons.inventory_2_outlined,
+          title: 'Nothing set aside',
+          message: 'Stock is set aside when you plan the batch.',
+        )
+      else
+        SettingsGroup(
+          children: [
+            for (final (i, r) in c.rows.indexed)
+              Builder(
+                builder: (context) {
+                  final (w, l) = state(r['status']);
+                  return SettingsRow(
+                    r['kind'] == 'PACKAGING' ? 'Packaging' : 'Ingredients',
+                    subtitle: 'Set aside ${i + 1}',
+                    trailingWidget: GrowTag(w, level: l),
+                  );
+                },
+              ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> listPage() {
+    final canAdd = c.writable && !discovering;
+    return [
+      const GrowTitle(
+        'Bulk food preparation',
+        subtitle: 'Cook big batches ahead of orders, from your recipes.',
+      ),
+      if (c.rows.isNotEmpty || status.isNotEmpty) ...[
+        SettingsAction(
+          'Plan a batch',
+          busy: discovering,
+          onPressed: canAdd ? () => chooseRecipe(stockPolicy: false) : null,
+        ),
+        const SizedBox(height: 20),
+        GrowFilters(
+          const {
+            '': 'All',
+            'PLANNED': 'Planned',
+            'IN_PROGRESS': 'Cooking',
+            'COMPLETED': 'Done',
+            'CANCELLED': 'Cancelled',
+          },
+          selected: status,
+          onSelect: (s) {
+            if (c.busy) return;
+            setState(() => status = s);
+            unawaited(load());
+          },
+        ),
+      ],
+      if (!c.stale && c.rows.isEmpty)
+        status.isEmpty
+            ? GrowEmpty(
+                icon: Icons.soup_kitchen_outlined,
+                title: 'No batches yet',
+                message:
+                    'Pick a recipe and how much to make. We set aside the ingredients for you.',
+                action: 'Plan a batch',
+                onAction: canAdd
+                    ? () => chooseRecipe(stockPolicy: false)
+                    : null,
+              )
+            : const GrowEmpty(
+                icon: Icons.filter_alt_off_outlined,
+                title: 'Nothing here',
+                message: 'No batches match this filter.',
+              )
+      else if (c.rows.isNotEmpty)
+        SettingsGroup(
+          children: [
+            for (final r in c.rows)
+              Builder(
+                builder: (context) {
+                  final (w, l) = state(r['status']);
+                  return SettingsRow(
+                    recipeNames['${r['recipe_id']}'] ?? 'Batch',
+                    subtitle: [
+                      qty(
+                        r['planned_output_numerator'],
+                        r['planned_output_denominator'],
+                        r['output_unit_code'],
+                      ),
+                      if (r['created_at'] != null) growDate(r['created_at']),
+                    ].join(' · '),
+                    trailingWidget: GrowTag(w, level: l),
+                    onTap: () => open(id: '${r['id']}'),
+                  );
+                },
+              ),
+          ],
+        ),
+      if (c.hasMore)
+        SettingsAction(
+          'Show more',
+          secondary: true,
+          onPressed: c.busy ? null : () => load(more: true),
+        ),
+      const SizedBox(height: 8),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Fresh or in batches',
+            icon: Icons.tune_rounded,
+            subtitle: 'Choose how each dish is made and stocked',
+            onTap: () => chooseRecipe(stockPolicy: true),
           ),
         ],
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (preparing || c.loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              if (loadError != null) SettingsNote(loadError!),
-              if (c.error != null) SettingsNote(c.error!),
-              if (c.pending != null) ...[
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      const Text(
-                        'A saved production action needs confirmation.',
-                      ),
-                      const SizedBox(height: 16),
-                      SettingsAction(
-                        'Retry saved action',
-                        busy: c.busy,
-                        onPressed: c.blocked
-                            ? null
-                            : () async {
-                                final result = await c.save();
-                                if (!context.mounted) return;
-                                await showOrderFeedback(
-                                  context,
-                                  title: result == null
-                                      ? 'Action needs attention'
-                                      : 'Action confirmed',
-                                  message:
-                                      c.error ??
-                                      'The original production action was confirmed.',
-                                  success: result != null,
-                                  warning: result == null,
-                                );
-                                if (result != null && mounted) await load();
-                              },
-                      ),
-                    ],
-                  ),
+    ];
+  }
+
+  List<Widget> batchPage(JsonObject b) {
+    final s = '${b['status']}';
+    final (w, l) = state(s);
+    final open = ['DRAFT', 'PLANNED', 'IN_PROGRESS'].contains(s);
+    return [
+      GrowTitle(
+        recipeNames['${b['recipe_id']}'] ?? 'Batch',
+        subtitle: 'Recipe version ${b['recipe_version_number']}',
+        trailing: GrowTag(w, level: l),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats(
+          [
+            (
+              qty(
+                b['planned_output_numerator'],
+                b['planned_output_denominator'],
+                b['output_unit_code'],
+              ),
+              'To make',
+            ),
+            if (s == 'COMPLETED')
+              (
+                qty(
+                  b['actual_output_numerator'],
+                  b['actual_output_denominator'],
+                  b['output_unit_code'],
                 ),
-                const SizedBox(height: 20),
-              ],
-              if (policy && c.record != null) ...[
-                SettingsHeading('${widget.recipe!['name']}'),
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.inventory_2_outlined,
-                        size: 48,
-                        color: KarryamColors.tealInk.forInk(context),
-                      ),
-                      const SizedBox(height: 20),
-                      metrics({
-                        'How you produce': dashboardLabel(
-                          c.record!['operating_model'],
-                        ),
-                        'Output conversion':
-                            '${c.record!['output_inventory_numerator']} / ${c.record!['output_inventory_denominator']}',
-                      }),
-                      const SizedBox(height: 16),
-                      Text(
-                        c.record!['operating_model'] == 'ON_DEMAND'
-                            ? 'Completion does not post prepared stock.'
-                            : 'Completion posts prepared stock through the saved output conversion.',
-                      ),
-                      if ('${c.record!['prepared_inventory_item_id'] ?? ''}'
-                          .isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        SelectableText(
-                          '${c.record!['prepared_inventory_item_id']}',
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SettingsAction(
-                  'Edit stock policy',
-                  busy: discovering || c.busy,
-                  onPressed: c.writable && !discovering ? editPolicy : null,
-                ),
-              ] else if (widget.evidence != null) ...[
-                if (widget.evidence == 'inventory' &&
-                    !c.stale &&
-                    c.rows.isEmpty)
-                  const SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(Icons.inventory_2_outlined, size: 56),
-                        SizedBox(height: 16),
-                        Text('No inventory reservations for this batch'),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          dashboardLabel(r['kind']),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 12),
-                        SettingsStatus(r['status']),
-                        const SizedBox(height: 16),
-                        SelectableText('${r['inventory_reservation_id']}'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (widget.evidence == 'output' && c.record != null)
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${c.record!['quantity']} inventory units',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 20),
-                        SelectableText('${c.record!['inventory_item_id']}'),
-                        if ('${c.record!['inventory_lot_id'] ?? ''}'
-                            .isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text('Lot: ${c.record!['inventory_lot_id']}'),
-                        ],
-                      ],
-                    ),
-                  ),
-              ] else if (widget.id == null) ...[
-                SettingsAction(
-                  'Create production batch',
-                  icon: Icons.add_rounded,
-                  busy: discovering,
-                  onPressed: c.writable && !discovering
-                      ? () => chooseRecipe(stockPolicy: false)
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                SettingsLink(
-                  'Production stock policies',
-                  Icons.tune_rounded,
-                  onTap: () => chooseRecipe(stockPolicy: true),
-                ),
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final s in [
-                      '',
-                      'DRAFT',
-                      'PLANNED',
-                      'IN_PROGRESS',
-                      'COMPLETED',
-                      'CANCELLED',
-                      'FAILED',
-                    ])
-                      ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : dashboardLabel(s)),
-                        selected: status == s,
-                        onSelected: c.busy
-                            ? null
-                            : (_) {
-                                setState(() => status = s);
-                                unawaited(load());
-                              },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (!c.stale && c.rows.isEmpty)
-                  const SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(Icons.soup_kitchen_outlined, size: 64),
-                        SizedBox(height: 20),
-                        Text('Ready for your next batch'),
-                        SizedBox(height: 8),
-                        Text(
-                          'Activate a recipe version, then plan its production.',
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows) ...[
-                  SettingsCard(
-                    child: InkWell(
-                      onTap: () => open(id: '${r['id']}'),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.soup_kitchen_outlined,
-                            color: KarryamColors.tealInk.forInk(context),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  recipeNames[r['recipe_id']] ??
-                                      '${r['recipe_id']}',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${r['planned_output_numerator']} / ${r['planned_output_denominator']} ${r['output_unit_code']}',
-                                ),
-                                const SizedBox(height: 10),
-                                SettingsStatus(r['status']),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (c.hasMore)
-                  SettingsAction(
-                    'Load more',
-                    secondary: true,
-                    onPressed: c.busy ? null : () => load(more: true),
-                  ),
-              ] else if (batch case final b?) ...[
-                SettingsHeading(
-                  recipeNames[b['recipe_id']] ?? 'Production batch',
-                  subtitle: 'Recipe version ${b['recipe_version_number']}',
-                ),
-                SettingsStatus(b['status']),
-                const SizedBox(height: 20),
-                SettingsCard(
-                  child: metrics({
-                    'Planned output':
-                        '${b['planned_output_numerator']} / ${b['planned_output_denominator']} ${b['output_unit_code']}',
-                    'How you produce': dashboardLabel(b['operating_model']),
-                    if (b['status'] == 'COMPLETED')
-                      'Actual output':
-                          '${b['actual_output_numerator']} / ${b['actual_output_denominator']} ${b['output_unit_code']}',
-                  }),
-                ),
-                const SizedBox(height: 20),
-                for (final packaging in [false, true])
-                  if (c
-                      .collection(
-                        c.record![packaging ? 'packaging' : 'components'],
-                      )
-                      .isNotEmpty) ...[
-                    SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            packaging ? 'Packaging' : 'Ingredients',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          for (final r in c.collection(
-                            c.record![packaging ? 'packaging' : 'components'],
-                          )) ...[
-                            const Divider(height: 32),
-                            Text(
-                              materialNames[r[packaging
-                                      ? 'packaging_material_id'
-                                      : 'ingredient_id']] ??
-                                  '${r[packaging ? 'packaging_material_id' : 'ingredient_id']}',
-                            ),
-                            const SizedBox(height: 12),
-                            metrics({
-                              'Planned':
-                                  '${r['planned_quantity_numerator']} / ${r['planned_quantity_denominator']} ${r['unit_code']}',
-                              'Reserved': r['reserved_quantity'],
-                              'Used':
-                                  '${r['actual_used_numerator']} / ${r['actual_used_denominator']}',
-                              'Waste':
-                                  '${r['actual_waste_numerator']} / ${r['actual_waste_denominator']}',
-                            }),
-                            const SizedBox(height: 10),
-                            Text(
-                              r['actual_recorded'] == true
-                                  ? 'Consumption recorded'
-                                  : r['inventory_controlled'] == true
-                                  ? 'Consumption required'
-                                  : 'Untracked material',
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                if (b['status'] == 'DRAFT') ...[
-                  SettingsAction(
-                    'Preview requirements',
-                    secondary: true,
-                    onPressed: allowed('preview') ? preview : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Plan batch',
-                    busy: c.busy && activeRoute == '$detail/plan',
-                    onPressed: allowed('plan')
-                        ? () => save(
-                            'POST',
-                            '$detail/plan',
-                            {},
-                            version: b['version'] as int,
-                            confirm: true,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (b['status'] == 'PLANNED') ...[
-                  SettingsAction(
-                    'Start production',
-                    busy: c.busy && activeRoute == '$detail/start',
-                    onPressed: allowed('start')
-                        ? () => save(
-                            'POST',
-                            '$detail/start',
-                            {},
-                            version: b['version'] as int,
-                            confirm: true,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (b['status'] == 'IN_PROGRESS') ...[
-                  SettingsAction(
-                    'Record consumption',
-                    secondary: true,
-                    onPressed: allowed('actual-consumption')
-                        ? () => record('actual-consumption')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Record waste',
-                    secondary: true,
-                    onPressed: allowed('waste') ? () => record('waste') : null,
-                  ),
-                  const SizedBox(height: 12),
-                  if (needsActual)
-                    const SettingsNote(
-                      'Record required controlled-material consumption before completing the batch.',
-                      warning: true,
-                    ),
-                  SettingsAction(
-                    'Complete batch',
-                    busy: c.busy && activeRoute == '$detail/complete',
-                    onPressed: allowed('complete') && !needsActual
-                        ? complete
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (['PLANNED', 'IN_PROGRESS'].contains(b['status'])) ...[
-                  SettingsAction(
-                    'Reserve additional stock',
-                    secondary: true,
-                    onPressed: allowed('inventory-adjustments')
-                        ? () => record('inventory-adjustments')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                SettingsLink(
-                  'Batch costs',
-                  Icons.calculate_outlined,
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      CostWorkspaceScreen(
-                        runtime: widget.runtime,
-                        view: 'batch',
-                        id: widget.id,
-                      ),
-                    ),
-                  ),
-                ),
-                SettingsLink(
-                  'Inventory reservations',
-                  Icons.inventory_2_outlined,
-                  onTap: () => open(id: widget.id, evidence: 'inventory'),
-                ),
-                if (b['status'] == 'COMPLETED' &&
-                    b['operating_model'] == 'BATCH_STOCK')
-                  SettingsLink(
-                    'Prepared output',
-                    Icons.outbox_outlined,
-                    onTap: () => open(id: widget.id, evidence: 'output'),
-                  ),
-                if ([
-                  'DRAFT',
-                  'PLANNED',
-                  'IN_PROGRESS',
-                ].contains(b['status'])) ...[
-                  const SizedBox(height: 20),
-                  SettingsAction(
-                    'Cancel batch',
-                    danger: true,
-                    onPressed: allowed('cancel') ? cancel : null,
-                  ),
-                ],
-              ],
-            ],
+                'Made',
+              ),
           ],
+          footer: b['operating_model'] == 'BATCH_STOCK'
+              ? 'Goes into stock when done'
+              : 'Made fresh, not stocked',
         ),
       ),
+      if (s == 'IN_PROGRESS' && needsActual)
+        const GrowNotice(
+          'Record how much of each tracked item you used before marking it done.',
+          tone: GrowTone.attention,
+        ),
+      if (c.collection(c.record!['components']).isNotEmpty) materialRows(false),
+      if (c.collection(c.record!['packaging']).isNotEmpty) materialRows(true),
+      if (s == 'DRAFT') ...[
+        SettingsAction(
+          'Plan it and set aside stock',
+          busy: c.busy && activeRoute == '$detail/plan',
+          onPressed: allowed('plan')
+              ? () => save(
+                  'POST',
+                  '$detail/plan',
+                  {},
+                  version: b['version'] as int,
+                  confirm: true,
+                )
+              : null,
+        ),
+        const SizedBox(height: 12),
+        SettingsAction(
+          'See what it needs',
+          secondary: true,
+          onPressed: allowed('preview') ? preview : null,
+        ),
+        const SizedBox(height: 24),
+      ],
+      if (s == 'PLANNED') ...[
+        SettingsAction(
+          'Start cooking',
+          busy: c.busy && activeRoute == '$detail/start',
+          onPressed: allowed('start')
+              ? () => save(
+                  'POST',
+                  '$detail/start',
+                  {},
+                  version: b['version'] as int,
+                  confirm: true,
+                )
+              : null,
+        ),
+        const SizedBox(height: 24),
+      ],
+      if (s == 'IN_PROGRESS') ...[
+        SettingsAction(
+          'Mark as done',
+          busy: c.busy && activeRoute == '$detail/complete',
+          onPressed: allowed('complete') && !needsActual ? complete : null,
+        ),
+        const SizedBox(height: 24),
+      ],
+      SettingsGroup(
+        children: [
+          if (s == 'IN_PROGRESS') ...[
+            SettingsRow(
+              'Record what you used',
+              onTap: allowed('actual-consumption')
+                  ? () => record('actual-consumption')
+                  : null,
+            ),
+            SettingsRow(
+              'Record waste',
+              onTap: allowed('waste') ? () => record('waste') : null,
+            ),
+          ],
+          if (['PLANNED', 'IN_PROGRESS'].contains(s))
+            SettingsRow(
+              'Set aside more stock',
+              onTap: allowed('inventory-adjustments')
+                  ? () => record('inventory-adjustments')
+                  : null,
+            ),
+          SettingsRow(
+            'Cost of this batch',
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(
+                CostWorkspaceScreen(
+                  runtime: widget.runtime,
+                  view: 'batch',
+                  id: widget.id,
+                ),
+              ),
+            ),
+          ),
+          SettingsRow(
+            'Set-aside stock',
+            onTap: () => this.open(id: widget.id, evidence: 'inventory'),
+          ),
+          if (s == 'COMPLETED' && b['operating_model'] == 'BATCH_STOCK')
+            SettingsRow(
+              'Made and stocked',
+              onTap: () => this.open(id: widget.id, evidence: 'output'),
+            ),
+        ],
+      ),
+      if (open)
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Cancel batch',
+              danger: true,
+              onTap: allowed('cancel') ? cancel : null,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: c,
+    builder: (_, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        if (preparing || c.loading)
+          const PremiumSkeleton(detail: true)
+        else ...[
+          if (loadError != null)
+            GrowNotice(
+              'Couldn’t load this. Pull down to try again.',
+              tone: GrowTone.danger,
+            ),
+          if (c.error != null && loadError == null)
+            GrowNotice(c.error!, tone: GrowTone.danger),
+          if (c.pending != null)
+            GrowNotice(
+              'Your last change hasn’t been confirmed yet.',
+              tone: GrowTone.attention,
+              action: c.blocked || c.busy ? null : 'Try again',
+              onAction: () async {
+                final result = await c.save();
+                if (!mounted) return;
+                await settingsFeedback(
+                  this.context,
+                  title: result == null ? 'Still not confirmed' : 'Confirmed',
+                  message: c.error ?? '',
+                  success: result != null,
+                  warning: result == null,
+                );
+                if (result != null && mounted) await load();
+              },
+            ),
+          if (policy && c.record != null)
+            ...policyPage(c.record!)
+          else if (widget.evidence != null)
+            ...evidencePage()
+          else if (widget.id == null)
+            ...listPage()
+          else if (batch case final b?)
+            ...batchPage(b),
+        ],
+      ],
     ),
   );
 }

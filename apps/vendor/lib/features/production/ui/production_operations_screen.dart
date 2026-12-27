@@ -10,11 +10,11 @@ import '../../../core/network/vendor_command.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
+import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/production_operations_controller.dart';
 
 class ProductionOperationsScreen extends StatefulWidget {
@@ -108,10 +108,10 @@ class _ProductionOperationsScreenState
     );
     if (!mounted) return;
     if (result != null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: 'Saved',
-        message: 'Production has been updated.',
+        message: '',
         success: true,
       );
       await load();
@@ -131,31 +131,39 @@ class _ProductionOperationsScreenState
         discovery.scope,
       );
       if (!mounted) return;
-      final scope = await purchaseForm(context, 'Choose production scope', [
-        PurchaseField(
-          'branch_id',
-          'Branch',
-          kind: 'select',
-          required: true,
-          options: {
-            for (final b in branches) '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
-          },
-          initial:
-              widget.runtime.mode == VendorDataMode.mock && branches.isNotEmpty
-              ? branches.first['id']
-              : null,
-        ),
-        PurchaseField(
-          'capability',
-          'Business type',
-          kind: 'select',
-          required: true,
-          options: productionCapabilities,
-          initial: widget.runtime.mode == VendorDataMode.mock
-              ? 'RESTAURANT'
-              : null,
-        ),
-      ]);
+      final scope = await purchaseForm(
+        context,
+        'New job',
+        [
+          PurchaseField(
+            'branch_id',
+            'Which branch',
+            kind: 'select',
+            required: true,
+            options: {
+              for (final b in branches)
+                '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Branch'}',
+            },
+            initial:
+                widget.runtime.mode == VendorDataMode.mock &&
+                    branches.isNotEmpty
+                ? branches.first['id']
+                : null,
+          ),
+          PurchaseField(
+            'capability',
+            'Which kitchen',
+            kind: 'select',
+            required: true,
+            options: productionCapabilities,
+            initial: widget.runtime.mode == VendorDataMode.mock
+                ? 'RESTAURANT'
+                : null,
+          ),
+        ],
+        subtitle: 'Something the kitchen needs to make.',
+        submitLabel: 'Next',
+      );
       if (scope == null) return;
       final lines = c
           .collection(await c.fetch('$productionBase/lines'))
@@ -185,7 +193,7 @@ class _ProductionOperationsScreenState
                 r['capability'] == scope['capability'] &&
                 r['consuming_capacity'] == true) {
               reservationChoices[ref] =
-                  '${supportDate(r['window_start'])} / ${dashboardLabel('${r['status']}')}';
+                  '${growWhen(r['window_start'])} · ${dashboardLabel('${r['status']}')}';
             }
           } catch (_) {}
         }
@@ -194,17 +202,17 @@ class _ProductionOperationsScreenState
       final mock = widget.runtime.mode == VendorDataMode.mock;
       final body = await productionForm(
         context,
-        'New production job',
+        'What are you making?',
         [
           PurchaseField(
             'title',
-            'Job name',
+            'Name',
             required: true,
             initial: mock ? 'Lunch preparation' : null,
           ),
           PurchaseField(
             'planned_quantity',
-            'Planned quantity',
+            'How many',
             kind: 'number',
             required: true,
             min: 1,
@@ -220,7 +228,7 @@ class _ProductionOperationsScreenState
           ),
           PurchaseField(
             'production_line_id',
-            'Production line',
+            'Kitchen line',
             kind: 'select',
             options: {
               for (final line in lines) '${line['id']}': '${line['name']}',
@@ -228,13 +236,13 @@ class _ProductionOperationsScreenState
           ),
           PurchaseField(
             'reservation_id',
-            'Saved capacity reservation',
+            'Booked kitchen time',
             kind: 'select',
             options: reservationChoices,
           ),
           PurchaseField(
             'scheduled_start',
-            'Scheduled start',
+            'Start',
             kind: 'date',
             initial: mock
                 ? DateTime.now()
@@ -245,7 +253,7 @@ class _ProductionOperationsScreenState
           ),
           PurchaseField(
             'scheduled_end',
-            'Scheduled end',
+            'Finish',
             kind: 'date',
             initial: mock
                 ? DateTime.now()
@@ -256,25 +264,26 @@ class _ProductionOperationsScreenState
           ),
           const PurchaseField(
             'expected_ready_window_start',
-            'Expected ready window start',
+            'Ready from',
             kind: 'date',
           ),
           const PurchaseField(
             'expected_ready_window_end',
-            'Expected ready window end',
+            'Ready by',
             kind: 'date',
           ),
         ],
+        submitLabel: 'Create job',
         validate: (b) =>
             windowError(b) ??
             ((b['expected_ready_window_start'] == null) !=
                     (b['expected_ready_window_end'] == null)
-                ? 'Choose both expected ready times.'
+                ? 'Choose both “Ready from” and “Ready by”.'
                 : b['expected_ready_window_start'] != null &&
                       DateTime.parse(b['expected_ready_window_end']).isBefore(
                         DateTime.parse(b['expected_ready_window_start']),
                       )
-                ? 'Expected ready end must not precede start.'
+                ? '“Ready by” must be after “Ready from”.'
                 : null),
       );
       if (body != null) {
@@ -283,8 +292,7 @@ class _ProductionOperationsScreenState
     } catch (_) {
       if (mounted) {
         setState(
-          () =>
-              c.error = 'Production references could not be loaded. Try again.',
+          () => c.error = 'Couldn’t load what a new job needs. Try again.',
         );
       }
     } finally {
@@ -295,10 +303,12 @@ class _ProductionOperationsScreenState
 
   String? windowError(JsonObject b) {
     final start = b['scheduled_start'], end = b['scheduled_end'];
-    if ((start == null) != (end == null)) return 'Select both scheduled times.';
+    if ((start == null) != (end == null)) {
+      return 'Choose both a start and a finish.';
+    }
     if (start != null &&
         !DateTime.parse('$end').isAfter(DateTime.parse('$start'))) {
-      return 'End must be after start.';
+      return 'Finish must be after start.';
     }
     return null;
   }
@@ -315,27 +325,26 @@ class _ProductionOperationsScreenState
     final job = c.record!;
     final body = await productionForm(
       context,
-      dashboardLabel(target),
+      step == null ? jobAction(target, job['status']) : '${step['name']}',
       [
-        PurchaseField('note', 'Note', kind: 'notes'),
         if (target == 'BLOCKED')
           const PurchaseField(
             'blocked_reason',
-            'What is blocking production?',
+            'What’s stopping it?',
             required: true,
             kind: 'notes',
           ),
         if (['READY', 'COMPLETED'].contains(target) && step == null) ...[
           PurchaseField(
             'produced_quantity',
-            'Produced quantity',
+            'How many were made',
             kind: 'number',
             required: true,
             max: job['planned_quantity'] as int,
           ),
           PurchaseField(
             'waste_quantity',
-            'Waste quantity',
+            'How many were wasted',
             kind: 'number',
             required: true,
             initial: 0,
@@ -345,7 +354,7 @@ class _ProductionOperationsScreenState
         if (target == 'READY' && step == null) ...[
           PurchaseField(
             'packaging_profile',
-            'Packaging profile',
+            'How it’s packed',
             kind: 'object',
             required: true,
             initial: widget.runtime.mode == VendorDataMode.mock
@@ -354,7 +363,7 @@ class _ProductionOperationsScreenState
           ),
           PurchaseField(
             'packaging_evidence',
-            'Recorded packaging evidence',
+            'Packing checks',
             kind: 'object',
             required: true,
             initial: widget.runtime.mode == VendorDataMode.mock
@@ -362,13 +371,17 @@ class _ProductionOperationsScreenState
                 : null,
           ),
         ],
+        const PurchaseField('note', 'Note', kind: 'notes'),
       ],
+      submitLabel: step == null
+          ? jobAction(target, job['status'])
+          : stepAction(target),
       validate: (b) =>
           step == null &&
               ['READY', 'COMPLETED'].contains(target) &&
               (b['produced_quantity'] as int) + (b['waste_quantity'] as int) >
                   (job['planned_quantity'] as int)
-          ? 'Produced and waste cannot exceed the planned quantity.'
+          ? 'Made and wasted can’t add up to more than ${job['planned_quantity']}.'
           : null,
     );
     if (body == null) return;
@@ -376,10 +389,10 @@ class _ProductionOperationsScreenState
     if (['CANCELLED', 'SKIPPED'].contains(target) &&
         !await confirmSettings(
           context,
-          '${dashboardLabel(target)}?',
+          step == null ? 'Cancel this job?' : '${stepAction(target)}?',
           step == null
-              ? 'This changes the production job only.'
-              : 'This changes this station step.',
+              ? 'The kitchen will stop working on it.'
+              : 'This step won’t be done.',
           danger: true,
         )) {
       return;
@@ -401,11 +414,11 @@ class _ProductionOperationsScreenState
   Future<void> reportDelay() async {
     final body = await purchaseForm(
       context,
-      'Report delay',
+      'Report a delay',
       [
         const PurchaseField(
           'reason_code',
-          'Reason',
+          'Why',
           kind: 'select',
           required: true,
           options: {
@@ -413,31 +426,32 @@ class _ProductionOperationsScreenState
             'EQUIPMENT_FAILURE': 'Equipment failure',
             'INGREDIENT_SHORTAGE': 'Ingredient shortage',
             'QUALITY_REWORK': 'Quality rework',
-            'CAPACITY_CONFLICT': 'Capacity conflict',
-            'LOGISTICS_CONSTRAINT': 'Logistics constraint',
+            'CAPACITY_CONFLICT': 'Kitchen too busy',
+            'LOGISTICS_CONSTRAINT': 'Delivery problem',
             'OTHER': 'Other',
           },
         ),
         const PurchaseField('note', 'Note', kind: 'notes'),
         const PurchaseField(
           'new_window_start',
-          'New ready window start',
+          'Now ready from',
           kind: 'date',
           required: true,
         ),
         const PurchaseField(
           'new_window_end',
-          'New ready window end',
+          'Now ready by',
           kind: 'date',
           required: true,
         ),
       ],
+      submitLabel: 'Save new time',
       validate: (b) => '${b['note']}'.length > 280
-          ? 'Keep the note within 280 characters.'
+          ? 'Keep the note under 280 letters.'
           : !DateTime.parse(
               b['new_window_end'],
             ).isAfter(DateTime.parse(b['new_window_start']))
-          ? 'End must be after start.'
+          ? '“Ready by” must be after “Ready from”.'
           : null,
     );
     if (body != null) {
@@ -451,29 +465,34 @@ class _ProductionOperationsScreenState
   }
 
   Future<void> addStep() async {
-    final body = await purchaseForm(context, 'Add station step', [
-      const PurchaseField('name', 'Step name', required: true),
+    final body = await purchaseForm(context, 'Add a step', [
+      const PurchaseField(
+        'name',
+        'Step',
+        required: true,
+        hint: 'E.g. Prep, Cook, Pack.',
+      ),
       PurchaseField(
         'sequence_no',
-        'Sequence',
+        'Order',
         kind: 'number',
         required: true,
         initial: steps.length,
       ),
       const PurchaseField(
         'phase',
-        'Phase',
+        'Stage',
         kind: 'number',
         required: true,
         initial: 0,
       ),
       const PurchaseField(
         'required',
-        'Required step',
+        'Must be done before it’s ready',
         kind: 'bool',
         initial: true,
       ),
-    ]);
+    ], submitLabel: 'Add step');
     if (body != null) {
       await submit(
         '$batchesBase/{jobId}/steps',
@@ -497,403 +516,360 @@ class _ProductionOperationsScreenState
     await load();
   }
 
-  Widget quantity(String label, Object? value, IconData icon) => Expanded(
-    child: Column(
-      children: [
-        Icon(icon, size: 24, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(height: 10),
-        Text(
-          '$value',
-          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+  String jobTitle(JsonObject r) {
+    final t = '${r['title'] ?? 'Job'}';
+    final m = RegExp(r'^(Order)\s+(\S{12,})$').firstMatch(t);
+    return m == null ? t : 'Order #${shortOrderId(m.group(2)!)}';
+  }
+
+  (String, int) jobState(Object? s) => switch ('$s') {
+    'PLANNED' => ('Planned', 0),
+    'QUEUED' => ('Waiting', 1),
+    'IN_PROGRESS' => ('Cooking', 1),
+    'BLOCKED' => ('Stuck', 2),
+    'READY' => ('Ready', 0),
+    'COMPLETED' => ('Done', 0),
+    'CANCELLED' => ('Cancelled', 1),
+    'PENDING' => ('Not started', 1),
+    'SKIPPED' => ('Skipped', 1),
+    _ => (dashboardLabel(s), 1),
+  };
+
+  String jobAction(String target, Object? from) => switch (target) {
+    'QUEUED' => 'Add to the queue',
+    'IN_PROGRESS' => from == 'BLOCKED' ? 'Carry on' : 'Start cooking',
+    'BLOCKED' => 'Mark as stuck',
+    'READY' => 'Mark as ready',
+    'COMPLETED' => 'Mark as done',
+    'CANCELLED' => 'Cancel job',
+    _ => dashboardLabel(target),
+  };
+
+  String stepAction(String target) => switch (target) {
+    'READY' => 'Ready to start',
+    'IN_PROGRESS' => 'Start',
+    'BLOCKED' => 'Stuck',
+    'COMPLETED' => 'Done',
+    'SKIPPED' => 'Skip',
+    'CANCELLED' => 'Cancel step',
+    _ => dashboardLabel(target),
+  };
+
+  Future<void> stepMenu(JsonObject step) async {
+    final targets = stationTransitions[step['status']] ?? const <String>[];
+    if (targets.isEmpty) return;
+    final pick = await growPick(context, '${step['name']}', {
+      for (final t in targets) t: stepAction(t),
+    });
+    if (pick == null || pick.isEmpty || !mounted) return;
+    await transition(pick, step: step);
+  }
+
+  bool get stepsDone => steps.every(
+    (step) =>
+        step['required'] != true ||
+        ['COMPLETED', 'SKIPPED'].contains(step['status']),
+  );
+
+  List<Widget> listPage() {
+    final canAdd = c.allowed('POST', batchesBase) && !preparingJob;
+    return [
+      const GrowTitle(
+        'Kitchen preparation',
+        subtitle: 'What the kitchen is making, most urgent first.',
+      ),
+      if (c.rows.isNotEmpty || status != 'ACTIVE') ...[
+        SettingsAction(
+          'New job',
+          onPressed: canAdd ? createJob : null,
+          busy: c.busy || preparingJob,
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall,
-          textAlign: TextAlign.center,
+        const SizedBox(height: 20),
+        GrowFilters(
+          const {
+            'ACTIVE': 'Active',
+            'READY': 'Ready',
+            'BLOCKED': 'Stuck',
+            'COMPLETED': 'Done',
+            'ALL': 'All',
+          },
+          selected: status,
+          onSelect: (v) {
+            if (c.loading) return;
+            setState(() => status = v);
+            load();
+          },
         ),
       ],
-    ),
-  );
+      if (c.rows.isEmpty && !c.stale)
+        status == 'ACTIVE'
+            ? GrowEmpty(
+                icon: Icons.soup_kitchen_outlined,
+                title: 'Nothing cooking right now',
+                message:
+                    'Jobs from orders show up here. You can also add one yourself.',
+                action: 'New job',
+                onAction: canAdd ? createJob : null,
+              )
+            : const GrowEmpty(
+                icon: Icons.filter_alt_off_outlined,
+                title: 'Nothing here',
+                message: 'No jobs match this filter.',
+              )
+      else if (c.rows.isNotEmpty)
+        SettingsGroup(
+          children: [
+            for (final r in c.rows)
+              Builder(
+                builder: (context) {
+                  final (word, level) = jobState(r['status']);
+                  final open = ![
+                    'COMPLETED',
+                    'CANCELLED',
+                  ].contains(r['status']);
+                  final (due, tone) = growDue(
+                    r['promised_ready_at'] ?? r['expected_ready_window_end'],
+                    open: open,
+                  );
+                  return SettingsRow(
+                    jobTitle(r),
+                    subtitle: [
+                      '${r['planned_quantity']} to make',
+                      if (r['promised_ready_at'] != null ||
+                          r['expected_ready_window_end'] != null)
+                        due,
+                      if ((r['step_count'] as num? ?? 0) > 0)
+                        '${r['completed_step_count'] ?? 0} of ${r['step_count']} steps',
+                    ].join(' · '),
+                    oneLine: true,
+                    trailingWidget: tone == GrowTone.danger && open
+                        ? const GrowTag('Late', level: 2)
+                        : ['HIGH', 'URGENT'].contains(r['priority']) && open
+                        ? GrowTag(dashboardLabel('${r['priority']}'))
+                        : GrowTag(word, level: level),
+                    onTap: () => openJob(r),
+                  );
+                },
+              ),
+          ],
+        ),
+      if (c.hasMore)
+        SettingsAction(
+          'Show more',
+          secondary: true,
+          onPressed: c.loading ? null : () => load(append: true),
+        ),
+      const SizedBox(height: 8),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Capacity',
+            icon: Icons.donut_large_rounded,
+            subtitle: 'How much your kitchen can make',
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(
+                ProductionCapacityScreen(runtime: widget.runtime),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> jobPage(JsonObject job) {
+    final s = '${job['status']}';
+    final (word, level) = jobState(s);
+    final targets = jobTransitions[s] ?? const <String>[];
+    final forward = targets.where((t) => t != 'CANCELLED').toList();
+    final open = !['COMPLETED', 'CANCELLED'].contains(s);
+    bool allowed(String t) =>
+        c.allowed('POST', jobActionRoute(t)) &&
+        (t != 'READY' ||
+            !evidenceLoading && evidenceError == null && stepsDone);
+    return [
+      GrowTitle(
+        jobTitle(job),
+        subtitle: [
+          if (['HIGH', 'URGENT'].contains(job['priority']))
+            '${dashboardLabel('${job['priority']}')} priority',
+          if (job['expected_ready_window_end'] != null)
+            'Ready by ${growWhen(job['expected_ready_window_end']).toLowerCase()}',
+        ].join(' · '),
+        trailing: GrowTag(word, level: level),
+      ),
+      if ('${job['blocked_reason'] ?? ''}'.isNotEmpty)
+        GrowNotice(
+          '${job['blocked_reason']}',
+          title: 'Stuck',
+          tone: GrowTone.danger,
+        ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats([
+          (growNumber(job['planned_quantity'] ?? 0), 'To make'),
+          (growNumber(job['produced_quantity'] ?? 0), 'Made'),
+          (growNumber(job['waste_quantity'] ?? 0), 'Wasted'),
+        ]),
+      ),
+      if (s == 'IN_PROGRESS' && !stepsDone)
+        const GrowNotice(
+          'Finish the required steps below before marking it ready.',
+          tone: GrowTone.attention,
+        ),
+      for (final (i, t) in forward.indexed) ...[
+        SettingsAction(
+          jobAction(t, s),
+          secondary: i > 0 || t == 'BLOCKED',
+          onPressed: allowed(t) ? () => transition(t) : null,
+        ),
+        const SizedBox(height: 12),
+      ],
+      const SizedBox(height: 12),
+      GrowFacts([
+        if (job['scheduled_start'] != null)
+          ('Starts', growWhen(job['scheduled_start'])),
+        if (job['scheduled_end'] != null)
+          ('Finishes', growWhen(job['scheduled_end'])),
+        if (job['expected_ready_window_start'] != null)
+          ('Ready from', growWhen(job['expected_ready_window_start'])),
+      ]),
+      GrowSectionTitle(
+        'Steps',
+        action:
+            open &&
+                c.allowed('POST', '$batchesBase/{jobId}/steps') &&
+                !evidenceLoading &&
+                evidenceError == null
+            ? 'Add a step'
+            : null,
+        onAction: addStep,
+      ),
+      if (evidenceLoading) const PremiumSkeleton(rows: 2),
+      if (evidenceError != null)
+        GrowNotice(
+          'Couldn’t load the steps. Pull down to try again.',
+          tone: GrowTone.danger,
+        ),
+      if (!evidenceLoading && evidenceError == null)
+        SettingsGroup(
+          children: [
+            if (steps.isEmpty)
+              const SettingsRow(
+                'No steps',
+                subtitle: 'Add steps like Prep, Cook and Pack if it helps',
+              ),
+            for (final step in steps)
+              Builder(
+                builder: (context) {
+                  final (w, l) = jobState(step['status']);
+                  return SettingsRow(
+                    '${step['name']}',
+                    subtitle: [
+                      if (step['required'] == true) 'Must be done',
+                      if ('${step['blocked_reason'] ?? ''}'.isNotEmpty)
+                        '${step['blocked_reason']}',
+                    ].join(' · '),
+                    trailingWidget: GrowTag(
+                      w,
+                      level: step['status'] == 'COMPLETED' ? 0 : l,
+                    ),
+                    onTap:
+                        c.allowed(
+                              'POST',
+                              '$batchesBase/{jobId}/steps/{stepId}/{status}',
+                            ) &&
+                            (stationTransitions[step['status']] ?? const [])
+                                .isNotEmpty
+                        ? () => stepMenu(step)
+                        : null,
+                  );
+                },
+              ),
+          ],
+        ),
+      SettingsGroup(
+        children: [
+          if (open)
+            SettingsRow(
+              'Report a delay',
+              subtitle: 'Give a new ready time',
+              onTap: c.allowed('POST', '$batchesBase/{jobId}/delay')
+                  ? reportDelay
+                  : null,
+            ),
+          if (job['reservation_id'] != null)
+            SettingsRow(
+              'Booked kitchen time',
+              onTap: () => Navigator.push(
+                context,
+                setupRoute<void>(
+                  ProductionReservationScreen(
+                    runtime: widget.runtime,
+                    reservationId: '${job['reservation_id']}',
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      if (events.isNotEmpty)
+        SettingsGroup(
+          title: 'What happened',
+          children: [
+            for (final event in events)
+              SettingsRow(
+                event['to_status'] != null
+                    ? jobState(event['to_status']).$1
+                    : dashboardLabel('${event['event_type']}'),
+                subtitle: [
+                  growWhen(event['occurred_at'] ?? event['created_at']),
+                  if ('${event['note'] ?? ''}'.isNotEmpty) '${event['note']}',
+                ].where((x) => x.isNotEmpty).join(' · '),
+              ),
+          ],
+        ),
+      if (targets.contains('CANCELLED'))
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Cancel job',
+              danger: true,
+              onTap: allowed('CANCELLED')
+                  ? () => transition('CANCELLED')
+                  : null,
+            ),
+          ],
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final job = c.record;
     final detail = widget.jobId != null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(detail ? 'Production job' : 'Production'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: c.busy || c.loading ? null : () => load(),
-            icon: const Icon(Icons.refresh_rounded),
+    return GrowPage(
+      onRefresh: load,
+      children: [
+        if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+        if (c.pending != null)
+          GrowNotice(
+            'Your last change hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: c.loading || c.busy ? null : 'Try again',
+            onAction: () async {
+              await c.save();
+              await load();
+            },
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            children: [
-              if (c.error != null) SettingsNote(c.error!, warning: true),
-              if (c.pending != null) ...[
-                const SettingsNote(
-                  'A change is unconfirmed. Retry the saved request before making another change.',
-                  warning: true,
-                ),
-                SettingsAction(
-                  'Retry saved change',
-                  busy: c.busy,
-                  onPressed: c.loading || c.busy
-                      ? null
-                      : () async {
-                          await c.save();
-                          await load();
-                        },
-                ),
-              ],
-              if (c.loading && (detail ? job == null : c.rows.isEmpty))
-                const PremiumSkeleton(detail: true)
-              else if (!detail) ...[
-                const SettingsHeading(
-                  'Production queue',
-                  subtitle: 'Jobs in deadline and priority order.',
-                ),
-                SettingsAction(
-                  'New job',
-                  icon: Icons.add_rounded,
-                  onPressed: c.allowed('POST', batchesBase) && !preparingJob
-                      ? createJob
-                      : null,
-                  busy: c.busy || preparingJob,
-                ),
-                const SizedBox(height: 12),
-                SettingsLink(
-                  'Capacity',
-                  Icons.donut_large_rounded,
-                  subtitle: 'Check workload and available capacity',
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      ProductionCapacityScreen(runtime: widget.runtime),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final value in [
-                        'ACTIVE',
-                        'READY',
-                        'BLOCKED',
-                        'COMPLETED',
-                        'ALL',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(dashboardLabel(value)),
-                            selected: status == value,
-                            onSelected: c.loading
-                                ? null
-                                : (_) {
-                                    setState(() => status = value);
-                                    load();
-                                  },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (c.rows.isEmpty && !c.stale)
-                  SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.precision_manufacturing_outlined,
-                          size: 56,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Your production queue is clear',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Create a job to plan your next production run.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: SettingsCard(
-                      child: InkWell(
-                        onTap: () => openJob(r),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${r['title']}',
-                                    style: const TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                SettingsStatus(r['status']),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '${r['planned_quantity']} planned  /  ${dashboardLabel('${r['priority']}')} priority',
-                            ),
-                            if (r['promised_ready_at'] != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Text(
-                                  'Due ${supportDate(r['promised_ready_at'])}',
-                                ),
-                              ),
-                            if (r['step_count'] != null && r['step_count'] != 0)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: LinearProgressIndicator(
-                                  value:
-                                      (r['completed_step_count'] as num) /
-                                      (r['step_count'] as num),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (c.hasMore)
-                  SettingsAction(
-                    'Load more',
-                    secondary: true,
-                    onPressed: c.loading ? null : () => load(append: true),
-                  ),
-              ] else if (job != null && !c.stale) ...[
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SettingsStatus(job['status']),
-                      const SizedBox(height: 16),
-                      Text(
-                        '${job['title']}',
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.7,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${dashboardLabel('${job['capability']}')} / ${dashboardLabel('${job['priority']}')} priority',
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          quantity(
-                            'Planned',
-                            job['planned_quantity'],
-                            Icons.assignment_outlined,
-                          ),
-                          quantity(
-                            'Produced',
-                            job['produced_quantity'],
-                            Icons.inventory_2_outlined,
-                          ),
-                          quantity(
-                            'Waste',
-                            job['waste_quantity'],
-                            Icons.delete_outline_rounded,
-                          ),
-                        ],
-                      ),
-                      if ('${job['blocked_reason'] ?? ''}'.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 16),
-                          child: SettingsNote(
-                            '${job['blocked_reason']}',
-                            warning: true,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (job['scheduled_start'] != null)
-                  SettingsFact(
-                    'Scheduled start',
-                    supportDate(job['scheduled_start']),
-                  ),
-                if (job['expected_ready_window_end'] != null)
-                  SettingsFact(
-                    'Expected ready',
-                    supportDate(job['expected_ready_window_end']),
-                  ),
-                for (final target
-                    in jobTransitions[job['status']] ?? <String>[])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: SettingsAction(
-                      dashboardLabel(target),
-                      danger: target == 'CANCELLED',
-                      secondary: target == 'BLOCKED',
-                      onPressed:
-                          c.allowed('POST', jobActionRoute(target)) &&
-                              (target != 'READY' ||
-                                  !evidenceLoading &&
-                                      evidenceError == null &&
-                                      steps.every(
-                                        (step) =>
-                                            step['required'] != true ||
-                                            [
-                                              'COMPLETED',
-                                              'SKIPPED',
-                                            ].contains(step['status']),
-                                      ))
-                          ? () => transition(target)
-                          : null,
-                    ),
-                  ),
-                if (job['status'] == 'IN_PROGRESS')
-                  const SettingsNote(
-                    'Complete required station steps and record packaging details to mark this job ready.',
-                    warning: true,
-                  ),
-                if (!['COMPLETED', 'CANCELLED'].contains(job['status']))
-                  SettingsAction(
-                    'Report delay',
-                    secondary: true,
-                    icon: Icons.schedule_rounded,
-                    onPressed: c.allowed('POST', '$batchesBase/{jobId}/delay')
-                        ? reportDelay
-                        : null,
-                  ),
-                if (job['reservation_id'] != null)
-                  SettingsLink(
-                    'Capacity reservation',
-                    Icons.bookmark_added_outlined,
-                    onTap: () => Navigator.push(
-                      context,
-                      setupRoute<void>(
-                        ProductionReservationScreen(
-                          runtime: widget.runtime,
-                          reservationId: '${job['reservation_id']}',
-                        ),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                const SettingsHeading('Station steps'),
-                if (evidenceLoading) const PremiumSkeleton(detail: true),
-                if (evidenceError != null)
-                  SettingsNote(evidenceError!, warning: true),
-                for (final step in steps)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${step['name']}',
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              SettingsStatus(step['status']),
-                            ],
-                          ),
-                          if (step['required'] == true)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: Text('Required'),
-                            ),
-                          if ('${step['blocked_reason'] ?? ''}'.isNotEmpty)
-                            SettingsNote(
-                              '${step['blocked_reason']}',
-                              warning: true,
-                            ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final target
-                                  in stationTransitions[step['status']] ??
-                                      <String>[])
-                                OutlinedButton(
-                                  onPressed:
-                                      c.allowed(
-                                            'POST',
-                                            '$batchesBase/{jobId}/steps/{stepId}/{status}',
-                                          ) &&
-                                          !evidenceLoading &&
-                                          evidenceError == null
-                                      ? () => transition(target, step: step)
-                                      : null,
-                                  child: Text(dashboardLabel(target)),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (!['COMPLETED', 'CANCELLED'].contains(job['status']))
-                  SettingsAction(
-                    'Add station step',
-                    icon: Icons.add_task_rounded,
-                    secondary: true,
-                    onPressed:
-                        c.allowed('POST', '$batchesBase/{jobId}/steps') &&
-                            !evidenceLoading &&
-                            evidenceError == null
-                        ? addStep
-                        : null,
-                  ),
-                const SizedBox(height: 24),
-                const SettingsHeading('History'),
-                for (final event in events)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.history_rounded),
-                    title: Text(dashboardLabel('${event['event_type']}')),
-                    subtitle: Text('${event['note'] ?? ''}'),
-                    trailing: event['to_status'] == null
-                        ? null
-                        : SettingsStatus(event['to_status']),
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ),
+        if (c.loading && (detail ? job == null : c.rows.isEmpty))
+          const PremiumSkeleton(detail: true)
+        else if (!detail)
+          ...listPage()
+        else if (job != null && !c.stale)
+          ...jobPage(job),
+      ],
     );
   }
 }
@@ -936,34 +912,31 @@ class _ProductionCapacityScreenState extends State<ProductionCapacityScreen> {
   Future<void> inspect(JsonObject pool) async {
     final body = await purchaseForm(
       context,
-      'Check capacity',
+      'Is there room?',
       [
         const PurchaseField(
           'window_start',
-          'Window start',
+          'From',
           kind: 'date',
           required: true,
         ),
-        const PurchaseField(
-          'window_end',
-          'Window end',
-          kind: 'date',
-          required: true,
-        ),
+        const PurchaseField('window_end', 'To', kind: 'date', required: true),
         const PurchaseField(
           'quantity',
-          'Required quantity',
+          'How many you need to make',
           kind: 'number',
           required: true,
           min: 1,
         ),
       ],
+      subtitle: 'Check if ${pool['name']} can take more work.',
+      submitLabel: 'Check',
       validate: (b) =>
           DateTime.parse(
             b['window_end'],
           ).isAfter(DateTime.parse(b['window_start']))
           ? null
-          : 'End must be after start.',
+          : '“To” must be after “From”.',
     );
     if (body == null || !mounted) return;
     setState(() {
@@ -1000,42 +973,46 @@ class _ProductionCapacityScreenState extends State<ProductionCapacityScreen> {
       if (!mounted) return;
       setState(() => utilization = report);
       final preview = result.object;
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
         title: preview['available'] == true
-            ? 'Capacity available'
-            : 'Capacity unavailable',
+            ? 'There’s room'
+            : 'Not enough room',
         message: preview['available'] == true
-            ? 'Capacity is available for this window. A reservation rechecks availability.'
-            : '${preview['blocking_reason'] ?? 'This request exceeds available capacity.'}',
+            ? ''
+            : '${preview['blocking_reason'] ?? 'The kitchen is already full for that time.'}',
         success: preview['available'] == true,
         warning: preview['available'] != true,
       );
     } catch (_) {
-      if (mounted) {
-        setState(() => error = 'Capacity could not be checked. Try again.');
-      }
+      if (mounted) setState(() => error = 'Couldn’t check. Try again.');
     } finally {
       if (mounted) setState(() => checking = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Production capacity')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const SettingsHeading(
-            'Capacity pools',
-            subtitle: 'Check available production resources for a time window.',
-          ),
-          SettingsLink(
-            'Manage capacity',
-            Icons.tune_rounded,
-            subtitle: 'Resources, schedules and operational alerts',
-            onTap: () async {
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return GrowPage(
+      onRefresh: () => c.load(),
+      children: [
+        const GrowTitle(
+          'Capacity',
+          subtitle: 'How much your kitchen can make, and when it’s free.',
+        ),
+        if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+        if (error != null) GrowNotice(error!, tone: GrowTone.danger),
+        if (c.loading)
+          const PremiumSkeleton(detail: true)
+        else if (c.rows.isEmpty && !c.stale)
+          GrowEmpty(
+            icon: Icons.donut_large_rounded,
+            title: 'Capacity isn’t set up',
+            message:
+                'Tell us how much each part of your kitchen can make, so jobs don’t overload it.',
+            action: 'Set up capacity',
+            onAction: () async {
               await Navigator.push(
                 context,
                 setupRoute<void>(
@@ -1044,96 +1021,100 @@ class _ProductionCapacityScreenState extends State<ProductionCapacityScreen> {
               );
               await c.load();
             },
-          ),
-          SettingsLink(
-            'Reservations',
-            Icons.bookmarks_outlined,
-            subtitle: 'Find saved capacity reservations',
-            onTap: () => Navigator.push(
-              context,
-              setupRoute<void>(
-                ProductionReservationScreen(runtime: widget.runtime),
-              ),
-            ),
-          ),
-          if (c.loading) const PremiumSkeleton(detail: true),
-          if (c.error != null) SettingsNote(c.error!, warning: true),
-          if (error != null) SettingsNote(error!, warning: true),
-          if (!c.loading && c.rows.isEmpty && !c.stale)
-            const SettingsNote(
-              'No capacity pools have been configured for your accessible branches.',
-            ),
-          for (final pool in c.rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.donut_large_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            '${pool['name']}',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        SettingsStatus(pool['status']),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${pool['default_capacity']} ${dashboardLabel('${pool['unit_type']}')} / ${dashboardLabel('${pool['capability']}')}',
-                    ),
-                    const SizedBox(height: 16),
-                    SettingsAction(
-                      'Check availability',
-                      secondary: true,
-                      busy: checking && activePool == pool['id'],
-                      onPressed:
-                          checking || c.stale || pool['status'] != 'ACTIVE'
-                          ? null
-                          : () => inspect(pool),
-                    ),
-                  ],
+          )
+        else
+          SettingsGroup(
+            title: 'Your kitchen',
+            children: [
+              for (final pool in c.rows)
+                SettingsRow(
+                  '${pool['name']}',
+                  subtitle:
+                      'Up to ${pool['default_capacity']} ${dashboardLabel('${pool['unit_type']}').toLowerCase()}',
+                  trailingWidget: checking && activePool == pool['id']
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : pool['status'] == 'ACTIVE'
+                      ? Text(
+                          'Check',
+                          style: st.t(14, w: FontWeight.w600, c: st.teal),
+                        )
+                      : const GrowTag('Off'),
+                  onTap: checking || c.stale || pool['status'] != 'ACTIVE'
+                      ? null
+                      : () => inspect(pool),
                 ),
-              ),
-            ),
-          if (utilization is List) ...[
-            const SettingsHeading('Window utilization'),
-            for (final row in c.collection(utilization))
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${row['code']}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${row['confirmed']} confirmed / ${row['held']} held / ${row['remaining']} remaining',
-                    ),
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(
-                      value: ((row['utilization_basis_points'] as num) / 10000)
-                          .clamp(0, 1),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ],
+            ],
+          ),
+        if (utilization is List && (utilization as List).isNotEmpty) ...[
+          const GrowSectionTitle('In that time'),
+          SettingsGroup(
+            children: [
+              for (final row in c.collection(utilization))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${row['code']}',
+                        style: st.t(15, w: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${row['confirmed']} booked · ${row['held']} on hold · ${row['remaining']} free',
+                        style: st.t(13, c: st.muted),
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          minHeight: 8,
+                          value:
+                              ((row['utilization_basis_points'] as num) / 10000)
+                                  .clamp(0, 1)
+                                  .toDouble(),
+                          color: st.teal,
+                          backgroundColor: st.line,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ],
-      ),
-    ),
-  );
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Set up capacity',
+              subtitle: 'Lines, opening slots, closed days and alerts',
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  setupRoute<void>(
+                    ProductionControlsHub(runtime: widget.runtime),
+                  ),
+                );
+                await c.load();
+              },
+            ),
+            SettingsRow(
+              'Booked kitchen time',
+              subtitle: 'Time you’ve set aside for jobs',
+              onTap: () => Navigator.push(
+                context,
+                setupRoute<void>(
+                  ProductionReservationScreen(runtime: widget.runtime),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

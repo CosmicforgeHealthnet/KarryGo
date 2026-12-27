@@ -4,19 +4,18 @@ import '../../pastry/ui/pastry_configuration_screen.dart'
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../../core/network/vendor_feature_api.dart';
 import '../../crm/ui/crm_editors.dart';
 import '../../crm/ui/crm_design.dart' show crmLabel;
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../production/ui/production_form_screen.dart';
 import '../../production/ui/production_capacity_controls_screen.dart';
 import '../../production/ui/production_operations_screen.dart';
 import '../../production/ui/production_reservation_screen.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/cloud_kitchen_workspace_controller.dart';
@@ -26,9 +25,9 @@ enum KitchenArea { packages, plans, settings, occurrences }
 extension KitchenAreaInfo on KitchenArea {
   String get title => switch (this) {
     KitchenArea.packages => 'Bulk packages',
-    KitchenArea.plans => 'Corporate plans',
+    KitchenArea.plans => 'Company plans',
     KitchenArea.settings => 'Kitchen settings',
-    KitchenArea.occurrences => 'Plan occurrences',
+    KitchenArea.occurrences => 'Upcoming dates',
   };
   String get collection => switch (this) {
     KitchenArea.packages => 'bulk-packages',
@@ -53,82 +52,70 @@ class CloudKitchenHub extends StatelessWidget {
   const CloudKitchenHub({super.key, required this.runtime});
   final VendorRuntime runtime;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Cloud kitchen')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text(
-                'Built for bigger orders',
-                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Packages, recurring production and kitchen capacity.',
-              ),
-              const SizedBox(height: 24),
-              for (final area in [
-                KitchenArea.packages,
-                KitchenArea.plans,
-                KitchenArea.settings,
-              ])
-                SettingsCard(
-                  child: SettingsLink(
-                    area.title,
-                    area.icon,
-                    color:
-                        (area == KitchenArea.plans
-                                ? const Color(0xFF7660A6)
-                                : area == KitchenArea.settings
-                                ? const Color(0xFFA76D25)
-                                : KarryamColors.tealInk)
-                            .forInk(context),
-                    subtitle: switch (area) {
-                      KitchenArea.packages =>
-                        'Meals, quantity pricing and preparation',
-                      KitchenArea.plans =>
-                        'Recurring schedules and occurrence controls',
-                      _ => 'Lead times and reservation defaults',
-                    },
-                    onTap: () => Navigator.push(
-                      context,
-                      setupRoute<void>(
-                        CloudKitchenWorkspaceScreen(
-                          runtime: runtime,
-                          area: area,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              SettingsLink(
-                'Capacity controls',
-                Icons.donut_large_rounded,
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(ProductionControlsHub(runtime: runtime)),
-                ),
-              ),
-              SettingsLink(
-                'Production queue',
-                Icons.precision_manufacturing_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    ProductionOperationsScreen(runtime: runtime),
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    void go(Widget w) => Navigator.push(context, setupRoute<void>(w));
+    return GrowPage(
+      children: [
+        const GrowTitle(
+          'Cloud kitchen',
+          subtitle: 'Big orders, meal packs and regular meals for companies.',
         ),
-      ),
-    ),
-  );
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Bulk packages',
+              icon: Icons.takeout_dining_outlined,
+              subtitle: 'Meal packs priced by quantity',
+              onTap: () => go(
+                CloudKitchenWorkspaceScreen(
+                  runtime: runtime,
+                  area: KitchenArea.packages,
+                ),
+              ),
+            ),
+            SettingsRow(
+              'Company plans',
+              icon: Icons.event_repeat_rounded,
+              subtitle: 'Regular meals for offices and schools',
+              onTap: () => go(
+                CloudKitchenWorkspaceScreen(
+                  runtime: runtime,
+                  area: KitchenArea.plans,
+                ),
+              ),
+            ),
+            SettingsRow(
+              'Kitchen settings',
+              icon: Icons.tune_rounded,
+              subtitle: 'Notice needed and booking rules',
+              onTap: () => go(
+                CloudKitchenWorkspaceScreen(
+                  runtime: runtime,
+                  area: KitchenArea.settings,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Kitchen preparation',
+              icon: Icons.soup_kitchen_outlined,
+              subtitle: 'What the kitchen is making',
+              onTap: () => go(ProductionOperationsScreen(runtime: runtime)),
+            ),
+            SettingsRow(
+              'Set up capacity',
+              icon: Icons.donut_large_rounded,
+              subtitle: 'How much your kitchen can make',
+              onTap: () => go(ProductionControlsHub(runtime: runtime)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class CloudKitchenWorkspaceScreen extends StatefulWidget {
@@ -352,13 +339,14 @@ class _CloudKitchenWorkspaceScreenState
     String message, {
     bool success = false,
     bool warning = false,
-  }) => showOrderFeedback(
+  }) => settingsFeedback(
     context,
-    title: success ? 'Saved' : 'Review required',
-    message: message,
+    title: success ? 'Saved' : 'Please check',
+    message: success ? '' : message,
     success: success,
-    warning: warning,
+    warning: warning || !success,
   );
+
   Future<JsonObject?> change(
     String method,
     String route,
@@ -412,7 +400,7 @@ class _CloudKitchenWorkspaceScreenState
       if (branch == null) {
         if (branches.isEmpty) {
           await feedback(
-            'Enable cloud kitchen for a branch before creating kitchen records.',
+            'Turn on cloud kitchen for a branch first.',
             warning: true,
           );
           return;
@@ -442,7 +430,7 @@ class _CloudKitchenWorkspaceScreenState
       };
       if (area == KitchenArea.plans && activePackages.isEmpty) {
         await feedback(
-          'Create and activate a bulk package for this kitchen first.',
+          'Make a bulk package and turn it on first.',
           warning: true,
         );
         return;
@@ -453,7 +441,7 @@ class _CloudKitchenWorkspaceScreenState
       if (!mounted) return;
       if (area == KitchenArea.plans && corporate.isEmpty) {
         await feedback(
-          'Add an active corporate customer for this kitchen in CRM first.',
+          'Add the company in Customers › Business customers first.',
           warning: true,
         );
         return;
@@ -491,7 +479,7 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'minimum_quantity',
-              'Minimum quantity',
+              'Fewest per order',
               kind: 'number',
               required: true,
               min: 1,
@@ -499,14 +487,14 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'maximum_quantity',
-              'Maximum quantity',
+              'Most per order',
               kind: 'number',
               min: 1,
               initial: old['maximum_quantity'],
             ),
             PurchaseField(
               'capacity_pool_id',
-              'Capacity pool',
+              'Kitchen limit',
               kind: 'select',
               options: pools,
               initial:
@@ -515,18 +503,18 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'production_class',
-              'Production class',
+              'Kitchen station',
               initial: old['production_class'],
             ),
             PurchaseField(
               'lead_time_minutes',
-              'Lead time (minutes)',
+              'Notice needed (minutes)',
               kind: 'number',
               initial: old['lead_time_minutes'] ?? (mock ? 60 : null),
             ),
             PurchaseField(
               'setup_buffer_minutes',
-              'Setup buffer (minutes)',
+              'Minutes to set up',
               kind: 'number',
               required: true,
               max: 480,
@@ -534,7 +522,7 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'cleanup_buffer_minutes',
-              'Cleanup buffer (minutes)',
+              'Minutes to clean up',
               kind: 'number',
               required: true,
               max: 480,
@@ -543,7 +531,7 @@ class _CloudKitchenWorkspaceScreenState
           ] else ...[
             PurchaseField(
               'corporate_profile_ref',
-              'Corporate customer',
+              'Company',
               kind: 'select',
               options: corporate,
               required: true,
@@ -553,7 +541,7 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'package_id',
-              'Bulk package',
+              'Package',
               kind: 'select',
               required: true,
               options: activePackages,
@@ -605,7 +593,7 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'production_minutes',
-              'Production time (minutes)',
+              'Cooking time (minutes)',
               kind: 'number',
               required: true,
               min: 1,
@@ -614,14 +602,14 @@ class _CloudKitchenWorkspaceScreenState
             ),
             PurchaseField(
               'lead_time_minutes',
-              'Lead time (minutes)',
+              'Notice needed (minutes)',
               kind: 'number',
               max: 43200,
               initial: old['lead_time_minutes'],
             ),
             PurchaseField(
               'reservation_horizon_days',
-              'Reservation horizon (days)',
+              'Book kitchen time how many days ahead',
               kind: 'number',
               min: 1,
               max: 366,
@@ -631,7 +619,7 @@ class _CloudKitchenWorkspaceScreenState
         ] else ...[
           PurchaseField(
             'bulk_order_threshold',
-            'Bulk order threshold',
+            'Counts as a big order from (items)',
             kind: 'number',
             required: true,
             min: 1,
@@ -640,7 +628,7 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'minimum_lead_time_minutes',
-            'Minimum lead time (minutes)',
+            'Notice needed (minutes)',
             kind: 'number',
             required: true,
             max: 43200,
@@ -648,14 +636,14 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'default_capacity_pool_ref',
-            'Default capacity pool',
+            'Usual kitchen limit',
             kind: 'select',
             options: pools,
             initial: old['default_capacity_pool_ref'],
           ),
           PurchaseField(
             'reservation_hold_duration_minutes',
-            'Reservation hold (minutes)',
+            'Hold kitchen time for (minutes)',
             kind: 'number',
             required: true,
             min: 1,
@@ -664,7 +652,7 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'corporate_reservation_horizon_days',
-            'Corporate horizon (days)',
+            'Book company plans how many days ahead',
             kind: 'number',
             required: true,
             min: 1,
@@ -699,7 +687,7 @@ class _CloudKitchenWorkspaceScreenState
             '${branches.where((b) => b['id'] == branch).firstOrNull?['timezone'] ?? old['timezone'] ?? ''}';
         final weekdays = await crmChoose(
           context,
-          'Production days',
+          'Which days',
           const {
             '1': 'Monday',
             '2': 'Tuesday',
@@ -753,9 +741,7 @@ class _CloudKitchenWorkspaceScreenState
       }
     } catch (e) {
       if (mounted) {
-        await feedback(
-          'The required choices could not be loaded. Refresh and try again.',
-        );
+        await feedback('Couldn’t load the choices. Pull down and try again.');
       }
     } finally {
       if (mounted) setState(() => preparing = false);
@@ -818,7 +804,7 @@ class _CloudKitchenWorkspaceScreenState
         context,
         setupRoute<JsonObject>(
           PastrySavedRequirementsScreen(
-            title: 'Package logistics',
+            title: 'Delivery handling',
             initial: jsonObject(row['logistics']),
             description: 'Edit the saved logistics details for this package.',
             saveLabel: 'Review logistics',
@@ -828,8 +814,8 @@ class _CloudKitchenWorkspaceScreenState
       if (saved == null || !mounted) return;
       if (!await confirmSettings(
         context,
-        'Save package logistics?',
-        'Apply these details to future production.',
+        'Save delivery handling?',
+        'This applies to future cooking.',
       )) {
         return;
       }
@@ -865,7 +851,7 @@ class _CloudKitchenWorkspaceScreenState
         [
           PurchaseField(
             'min_quantity',
-            'From quantity',
+            'From',
             kind: 'number',
             required: true,
             min: 1,
@@ -873,7 +859,7 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'max_quantity',
-            'To quantity',
+            'To',
             kind: 'number',
             min: 1,
             initial: row?['max_quantity'],
@@ -898,13 +884,13 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'lead_time_minutes',
-            'Lead time (minutes)',
+            'Notice needed (minutes)',
             kind: 'number',
             initial: row?['lead_time_minutes'],
           ),
           PurchaseField(
             'capacity_units_per_item',
-            'Capacity units per item',
+            'Kitchen work for each one',
             kind: 'number',
             required: true,
             min: 1,
@@ -927,8 +913,8 @@ class _CloudKitchenWorkspaceScreenState
       }
       if (await confirmSettings(
         context,
-        'Save quantity band?',
-        'Overlapping active bands are refused by the server.',
+        'Save this price?',
+        'Quantities can’t overlap with another price.',
       )) {
         await change(
           row == null ? 'POST' : 'PATCH',
@@ -983,7 +969,7 @@ class _CloudKitchenWorkspaceScreenState
       if (!mounted) return;
       final selected = await crmChoose(
         context,
-        'Choose food item',
+        'Choose a dish',
         {
           for (final i in items.where((i) => i['status'] != 'ARCHIVED'))
             '${i['id']}': '${i['name']}',
@@ -998,10 +984,10 @@ class _CloudKitchenWorkspaceScreenState
         parameters: {'itemId': selected.single},
       );
       if (!mounted) return;
-      final body = await productionForm(context, 'Package component', [
+      final body = await productionForm(context, 'Add a dish', [
         PurchaseField(
           'default_quantity',
-          'Quantity per package',
+          'How many in each pack',
           kind: 'number',
           required: true,
           min: 1,
@@ -1009,7 +995,7 @@ class _CloudKitchenWorkspaceScreenState
         ),
         PurchaseField(
           'position',
-          'Position',
+          'Order in the list',
           kind: 'number',
           required: true,
           initial: components.length,
@@ -1017,7 +1003,7 @@ class _CloudKitchenWorkspaceScreenState
         if (variants.any((v) => v['status'] == 'ACTIVE'))
           PurchaseField(
             'variant_ref',
-            'Variant',
+            'Size or option',
             kind: 'select',
             options: {
               for (final v in variants.where((v) => v['status'] == 'ACTIVE'))
@@ -1030,8 +1016,8 @@ class _CloudKitchenWorkspaceScreenState
       body['expected_version'] = c.record!['version'];
       if (await confirmSettings(
         context,
-        'Add component?',
-        'This updates the package definition.',
+        'Add this dish?',
+        'The package is updated.',
       )) {
         await change('POST', '$detail/components', body);
       }
@@ -1088,7 +1074,7 @@ class _CloudKitchenWorkspaceScreenState
     try {
       final body = await productionForm(
         context,
-        'Check package capacity',
+        'Check the kitchen can do it',
         [
           PurchaseField(
             'quantity',
@@ -1101,7 +1087,7 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'start_at',
-            'Production starts',
+            'Cooking starts',
             kind: 'date',
             initial: mock
                 ? DateTime.now()
@@ -1112,7 +1098,7 @@ class _CloudKitchenWorkspaceScreenState
           ),
           PurchaseField(
             'end_at',
-            'Production ends',
+            'Cooking ends',
             kind: 'date',
             initial: mock
                 ? DateTime.now()
@@ -1146,7 +1132,7 @@ class _CloudKitchenWorkspaceScreenState
       await Navigator.push(
         context,
         setupRoute<void>(
-          KitchenEvidenceScreen(title: 'Capacity preview', data: result),
+          KitchenEvidenceScreen(title: 'Can the kitchen do it?', data: result),
         ),
       );
     } catch (e) {
@@ -1161,10 +1147,10 @@ class _CloudKitchenWorkspaceScreenState
   }
 
   Future<void> exception() async {
-    final body = await productionForm(context, 'Plan exception', [
+    final body = await productionForm(context, 'Skip or change a date', [
       PurchaseField(
         'occurrence_date',
-        'Occurrence date',
+        'Which date',
         kind: 'calendar',
         required: true,
         initial: mock
@@ -1194,7 +1180,7 @@ class _CloudKitchenWorkspaceScreenState
       fields.add(
         PurchaseField(
           'replacement_date',
-          'Replacement date',
+          'Move to',
           kind: 'calendar',
           required: true,
           initial: mock
@@ -1210,7 +1196,7 @@ class _CloudKitchenWorkspaceScreenState
       fields.add(
         PurchaseField(
           'quantity_override',
-          'Replacement quantity',
+          'Make this many instead',
           kind: 'number',
           required: true,
           min: 1,
@@ -1228,7 +1214,7 @@ class _CloudKitchenWorkspaceScreenState
       fields.add(
         PurchaseField(
           'package_override',
-          'Replacement package',
+          'Use this package instead',
           kind: 'select',
           required: true,
           options: {
@@ -1243,17 +1229,13 @@ class _CloudKitchenWorkspaceScreenState
       );
     }
     if (fields.isNotEmpty) {
-      final details = await productionForm(
-        context,
-        'Exception details',
-        fields,
-      );
+      final details = await productionForm(context, 'Change a date', fields);
       if (details == null || !mounted) return;
       body.addAll(details);
     }
     if (await confirmSettings(
       context,
-      'Save date exception?',
+      'Save this change?',
       'This changes future materialization for that date. Use occurrence controls for an occurrence already created.',
     )) {
       await change('POST', '$detail/exceptions', body);
@@ -1268,14 +1250,14 @@ class _CloudKitchenWorkspaceScreenState
         if (verb == 'reschedule') ...[
           PurchaseField(
             'starts_at',
-            'Production starts',
+            'Cooking starts',
             kind: 'date',
             required: true,
             initial: row['starts_at'],
           ),
           PurchaseField(
             'ends_at',
-            'Production ends',
+            'Cooking ends',
             kind: 'date',
             required: true,
             initial: row['ends_at'],
@@ -1318,21 +1300,26 @@ class _CloudKitchenWorkspaceScreenState
     }
   }
 
-  Widget stateLabel(Object? value) => Text(
-    crmLabel(value),
-    style: TextStyle(
-      fontWeight: FontWeight.w700,
-      color:
-          (['CAPACITY_CONFLICT', 'FAILED'].contains(value)
-                  ? KarryamColors.error
-                  : ['SUSPENDED', 'PLANNED', 'DRAFT'].contains(value)
-                  ? const Color(0xFFA66E19)
-                  : ['ACTIVE', 'RESERVED', 'COMPLETED'].contains(value)
-                  ? KarryamColors.tealInk
-                  : const Color(0xFF738292))
-              .forInk(context),
-    ),
-  );
+  (String, int) state(Object? value) => switch ('${value ?? ''}') {
+    'ACTIVE' => ('Active', 0),
+    'DRAFT' => ('Draft', 1),
+    'SUSPENDED' => ('Paused', 1),
+    'ARCHIVED' => ('Archived', 1),
+    'PLANNED' => ('Planned', 0),
+    'RESERVED' => ('Kitchen booked', 0),
+    'IN_PRODUCTION' || 'PRODUCING' => ('Cooking', 1),
+    'COMPLETED' => ('Done', 0),
+    'CANCELLED' => ('Cancelled', 1),
+    'CAPACITY_CONFLICT' => ('Kitchen full', 2),
+    'FAILED' => ('Failed', 2),
+    _ => (crmLabel(value), 1),
+  };
+
+  Widget stateLabel(Object? value) {
+    final (w, l) = state(value);
+    return GrowTag(w, level: l);
+  }
+
   Widget button(
     String label,
     VoidCallback onTap, {
@@ -1346,510 +1333,491 @@ class _CloudKitchenWorkspaceScreenState
     busy: route != null && action == route,
     secondary: secondary,
     danger: danger,
-    icon: icon,
   );
+
+  VoidCallback? tap(VoidCallback f) =>
+      c.writable && evidenceReady && !preparing ? f : null;
+
+  String mins(Object? m) {
+    if (m is! num) return '';
+    if (m >= 1440 && m % 1440 == 0) return growCount(m ~/ 1440, 'day');
+    if (m >= 60 && m % 60 == 0) return growCount(m ~/ 60, 'hour');
+    return '$m min';
+  }
+
+  String branchName(Object? id) =>
+      '${branches.where((b) => b['id'] == id).firstOrNull?['name'] ?? 'Kitchen'}';
+
+  String weekdays(Object? list) => list is List
+      ? list
+            .map(
+              (d) => d is int && d >= 1 && d <= 7
+                  ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d -
+                        1]
+                  : crmLabel(d).substring(0, 3),
+            )
+            .join(', ')
+      : '';
+
   List<Widget> detailWidgets() {
     final row = c.record!;
+    final archived = row['status'] == 'ARCHIVED';
     if (area == KitchenArea.settings) {
       return [
-        SettingsCard(child: Column(children: kitchenFacts(row))),
-        button('Edit settings', edit, icon: Icons.tune_rounded),
+        const GrowTitle(
+          'Kitchen settings',
+          subtitle: 'How big orders and company plans are handled here.',
+        ),
+        GrowFacts([
+          if (row['bulk_order_threshold'] != null)
+            (
+              'Counts as a big order from',
+              '${row['bulk_order_threshold']} items',
+            ),
+          if (row['minimum_lead_time_minutes'] != null)
+            (
+              'Needs at least',
+              '${mins(row['minimum_lead_time_minutes'])} notice',
+            ),
+          if (row['reservation_hold_duration_minutes'] != null)
+            (
+              'Holds kitchen time for',
+              mins(row['reservation_hold_duration_minutes']),
+            ),
+          if (row['corporate_reservation_horizon_days'] != null)
+            (
+              'Books company plans',
+              '${row['corporate_reservation_horizon_days']} days ahead',
+            ),
+        ]),
+        button('Change settings', edit, secondary: true),
       ];
     }
     if (area == KitchenArea.plans) {
+      final (w, l) = state(row['status']);
       return [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${row['name']}',
-                style: const TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              stateLabel(row['status']),
-              const SizedBox(height: 16),
-              ...kitchenFacts(row),
-            ],
-          ),
+        GrowTitle(
+          '${row['name']}',
+          subtitle: [
+            if (row['quantity'] != null) '${row['quantity']} each time',
+            if (row['local_time'] != null) 'at ${row['local_time']}',
+          ].join(' '),
+          trailing: GrowTag(w, level: l),
         ),
-        if (['DRAFT', 'SUSPENDED'].contains(row['status']))
-          button('Edit plan', edit, secondary: true, icon: Icons.edit_outlined),
-        if (row['status'] == 'DRAFT')
+        GrowFacts([
+          (
+            'Repeats',
+            row['recurrence_type'] == 'WEEKLY' || row['weekdays'] is List
+                ? weekdays(row['weekdays'])
+                : crmLabel(row['recurrence_type']),
+          ),
+          if (row['effective_from'] != null)
+            ('Starts', growDate(row['effective_from'])),
+          if (row['effective_until'] != null)
+            ('Ends', growDate(row['effective_until'])),
+          if (row['production_minutes'] != null)
+            ('Cooking time', mins(row['production_minutes'])),
+          if (row['lead_time_minutes'] != null)
+            ('Notice needed', mins(row['lead_time_minutes'])),
+          if (row['reservation_horizon_days'] != null)
+            ('Books ahead', '${row['reservation_horizon_days']} days'),
+        ]),
+        if (row['status'] == 'DRAFT') ...[
           button(
-            'Activate plan',
+            'Start this plan',
             () => transition('activate'),
             route: '$detail/activate',
-            icon: Icons.play_arrow_rounded,
           ),
-        if (row['status'] == 'ACTIVE')
+          const SizedBox(height: 12),
+        ],
+        if (row['status'] == 'SUSPENDED') ...[
           button(
-            'Suspend plan',
-            () => transition('suspend'),
-            route: '$detail/suspend',
-            secondary: true,
-            icon: Icons.pause_rounded,
-          ),
-        if (row['status'] == 'SUSPENDED')
-          button(
-            'Resume plan',
+            'Carry on',
             () => transition('resume'),
             route: '$detail/resume',
-            icon: Icons.play_arrow_rounded,
           ),
-        SettingsLink(
-          'Occurrences',
-          Icons.calendar_month_outlined,
-          onTap: () => open(KitchenArea.occurrences, planId: widget.id),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 12),
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Upcoming dates',
+              subtitle: 'Each time this plan is cooked',
+              onTap: () => open(KitchenArea.occurrences, planId: widget.id),
+            ),
+            if (!archived)
+              SettingsRow('Skip or change a date', onTap: tap(exception)),
+            if (['DRAFT', 'SUSPENDED'].contains(row['status']))
+              SettingsRow('Edit plan', onTap: tap(edit)),
+            if (row['status'] == 'ACTIVE')
+              SettingsRow(
+                'Pause plan',
+                onTap: tap(() => transition('suspend')),
+              ),
+          ],
         ),
-        if (row['status'] != 'ARCHIVED')
-          button(
-            'Add date exception',
-            exception,
-            secondary: true,
-            icon: Icons.event_note_outlined,
-          ),
-        if (row['status'] != 'ARCHIVED')
-          button(
-            'Archive plan',
-            () => transition('archive'),
-            danger: true,
-            route: '$detail/archive',
-            icon: Icons.archive_outlined,
+        if (!archived)
+          SettingsGroup(
+            children: [
+              SettingsRow(
+                'Archive plan',
+                danger: true,
+                onTap: tap(() => transition('archive')),
+              ),
+            ],
           ),
       ];
     }
+    final (w, l) = state(row['status']);
+    final live = bands.where((b) => b['status'] != 'ARCHIVED').toList();
+    final st = SettingsStyle(context);
     return [
-      SettingsCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              area.icon,
-              size: 40,
-              color: KarryamColors.tealInk.forInk(context),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '${row['name']}',
-              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            stateLabel(row['status']),
-            const SizedBox(height: 16),
-            ...kitchenFacts(row),
-          ],
-        ),
+      GrowTitle(
+        '${row['name']}',
+        subtitle: '${row['description'] ?? ''}'.isEmpty
+            ? null
+            : '${row['description']}',
+        trailing: GrowTag(w, level: l),
       ),
-      if (row['status'] != 'ARCHIVED')
-        button(
-          'Edit package',
-          edit,
-          secondary: true,
-          icon: Icons.edit_outlined,
-        ),
-      if (jsonObject(row['logistics'] ?? {}).isNotEmpty &&
-          row['status'] != 'ARCHIVED')
-        button(
-          'Edit logistics',
-          editLogistics,
-          secondary: true,
-          icon: Icons.local_shipping_outlined,
-        ),
-      const SettingsHeading('What is included'),
-      if (components.isEmpty)
-        const SettingsNote('Add catalogue items to define the package.'),
-      for (final item in components)
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                itemNames['${item['item_ref']}'] ?? 'Catalogue item',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              ...kitchenFacts(item),
-              if (row['status'] != 'ARCHIVED')
-                button(
-                  'Remove component',
-                  () => transition('remove', row: item, child: 'components'),
-                  secondary: true,
-                  danger: true,
-                  icon: Icons.remove_circle_outline,
-                ),
-            ],
+      GrowFacts([
+        if (row['minimum_quantity'] != null)
+          (
+            'Order size',
+            row['maximum_quantity'] == null
+                ? '${row['minimum_quantity']} or more'
+                : '${row['minimum_quantity']} to ${row['maximum_quantity']}',
           ),
-        ),
-      if (row['status'] != 'ARCHIVED')
-        button(
-          'Add food item',
-          component,
-          secondary: true,
-          icon: Icons.add_rounded,
-        ),
-      const SettingsHeading('Quantity pricing'),
-      if (bands.isEmpty)
-        const SettingsNote(
-          'Add a quantity band before checking package capacity.',
-        ),
-      for (final bandRow in bands.where((b) => b['status'] != 'ARCHIVED'))
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${bandRow['min_quantity']}?${bandRow['max_quantity'] ?? 'Any'} items',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              ...kitchenFacts({
-                for (final e in bandRow.entries)
-                  if (![
-                    'unit_price_minor',
-                    'package_price_minor',
-                  ].contains(e.key))
-                    e.key: e.value,
-              }),
-              SettingsFact('Unit price', price(bandRow['unit_price_minor'])),
-              SettingsFact(
-                'Package price',
-                price(bandRow['package_price_minor']),
-              ),
-              if (row['status'] != 'ARCHIVED') ...[
-                button(
-                  'Edit band',
-                  () => band(bandRow),
-                  secondary: true,
-                  icon: Icons.edit_outlined,
-                ),
-                button(
-                  'Archive band',
-                  () => transition('archive', row: bandRow, child: 'bands'),
-                  secondary: true,
-                  danger: true,
-                  icon: Icons.archive_outlined,
-                ),
-              ],
-            ],
-          ),
-        ),
-      if (row['status'] != 'ARCHIVED')
-        button(
-          'Add quantity band',
-          band,
-          secondary: true,
-          icon: Icons.add_rounded,
-        ),
-      if (row['status'] == 'ACTIVE')
-        button('Check capacity', preview, icon: Icons.donut_large_rounded),
-      if (row['status'] != 'ARCHIVED')
-        button(
-          'Archive package',
-          () => transition('archive'),
-          danger: true,
-          route: '$detail/archive',
-          icon: Icons.archive_outlined,
+        if (row['lead_time_minutes'] != null)
+          ('Notice needed', mins(row['lead_time_minutes'])),
+        if (row['branch_id'] != null) ('Kitchen', branchName(row['branch_id'])),
+      ]),
+      GrowSectionTitle(
+        'What’s in it',
+        action: archived ? null : 'Add',
+        onAction: tap(component),
+      ),
+      SettingsGroup(
+        children: [
+          if (components.isEmpty)
+            SettingsRow(
+              'Nothing added yet',
+              subtitle: 'Add dishes from your menu',
+              onTap: archived ? null : tap(component),
+            ),
+          for (final item in components)
+            SettingsRow(
+              itemNames['${item['item_ref']}'] ?? 'Menu item',
+              subtitle: item['default_quantity'] == null
+                  ? null
+                  : '× ${item['default_quantity']}',
+              trailingWidget: archived
+                  ? null
+                  : IconButton(
+                      tooltip: 'Remove',
+                      onPressed: tap(
+                        () => transition(
+                          'remove',
+                          row: item,
+                          child: 'components',
+                        ),
+                      ),
+                      icon: Icon(Icons.close_rounded, color: st.muted),
+                    ),
+            ),
+        ],
+      ),
+      GrowSectionTitle(
+        'Prices by quantity',
+        action: archived ? null : 'Add',
+        onAction: tap(band),
+      ),
+      SettingsGroup(
+        children: [
+          if (live.isEmpty)
+            SettingsRow(
+              'No prices yet',
+              subtitle: 'E.g. 20 to 49 packs at ₦2,500 each',
+              onTap: archived ? null : tap(band),
+            ),
+          for (final b in live)
+            SettingsRow(
+              b['max_quantity'] == null
+                  ? '${b['min_quantity']} or more'
+                  : '${b['min_quantity']} to ${b['max_quantity']}',
+              subtitle: [
+                if (b['unit_price_minor'] != null)
+                  '${price(b['unit_price_minor'])} each',
+                if (b['package_price_minor'] != null &&
+                    b['package_price_minor'] != 0)
+                  '${price(b['package_price_minor'])} per order',
+              ].join(' · '),
+              onTap: archived ? null : tap(() => bandMenu(b)),
+            ),
+        ],
+      ),
+      if (row['status'] == 'ACTIVE') ...[
+        button('Check the kitchen can do it', preview),
+        const SizedBox(height: 24),
+      ],
+      SettingsGroup(
+        children: [
+          if (!archived) SettingsRow('Edit package', onTap: tap(edit)),
+          if (jsonObject(row['logistics'] ?? {}).isNotEmpty && !archived)
+            SettingsRow('Delivery handling', onTap: tap(editLogistics)),
+        ],
+      ),
+      if (!archived)
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Archive package',
+              danger: true,
+              onTap: tap(() => transition('archive')),
+            ),
+          ],
         ),
     ];
   }
 
-  Widget occurrenceCard(JsonObject row) => SettingsCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              Icons.event_outlined,
-              color: KarryamColors.tealInk.forInk(context),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                supportDate(row['occurrence_date']),
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+  Future<void> bandMenu(JsonObject b) async {
+    final pick = await growPick(context, 'Price', {
+      'edit': 'Edit',
+      'archive': 'Remove',
+    });
+    if (pick == 'edit') {
+      await band(b);
+    } else if (pick == 'archive') {
+      await transition('archive', row: b, child: 'bands');
+    }
+  }
+
+  Future<void> occurrenceMenu(JsonObject row) async {
+    final s = '${row['state']}';
+    final pick = await growPick(context, growDate(row['occurrence_date']), {
+      if (row['production_job_id'] != null) 'job': 'Open the kitchen job',
+      if (row['reservation_id'] != null) 'booking': 'Booked kitchen time',
+      if (row['dead_lettered_at'] != null)
+        'replay': 'Try again'
+      else if (s == 'CAPACITY_CONFLICT')
+        'retry': 'Try booking again',
+      if (['PLANNED', 'CAPACITY_CONFLICT'].contains(s))
+        'reschedule': 'Move to another time',
+      if (!['COMPLETED', 'CANCELLED'].contains(s)) 'cancel': 'Skip this date',
+    });
+    if (pick == null || pick.isEmpty || !mounted) return;
+    if (pick == 'job') {
+      await Navigator.push(
+        context,
+        setupRoute<void>(
+          ProductionOperationsScreen(
+            runtime: widget.runtime,
+            jobId: '${row['production_job_id']}',
+          ),
         ),
-        const SizedBox(height: 12),
-        stateLabel(row['state']),
-        ...kitchenFacts(row),
-        if (row['production_job_id'] != null)
-          SettingsLink(
-            'Production job',
-            Icons.precision_manufacturing_outlined,
-            onTap: () => Navigator.push(
-              context,
-              setupRoute<void>(
-                ProductionOperationsScreen(
-                  runtime: widget.runtime,
-                  jobId: '${row['production_job_id']}',
-                ),
-              ),
-            ),
+      );
+    } else if (pick == 'booking') {
+      await Navigator.push(
+        context,
+        setupRoute<void>(
+          ProductionReservationScreen(
+            runtime: widget.runtime,
+            reservationId: '${row['reservation_id']}',
           ),
-        if (row['reservation_id'] != null)
-          SettingsLink(
-            'Capacity reservation',
-            Icons.bookmarks_outlined,
-            onTap: () => Navigator.push(
-              context,
-              setupRoute<void>(
-                ProductionReservationScreen(
-                  runtime: widget.runtime,
-                  reservationId: '${row['reservation_id']}',
-                ),
-              ),
-            ),
-          ),
-        if (row['dead_lettered_at'] != null)
-          button(
-            'Replay occurrence',
-            () => occurrence(row, 'replay'),
-            secondary: true,
-            icon: Icons.replay_rounded,
-          )
-        else if (row['state'] == 'CAPACITY_CONFLICT')
-          button(
-            'Retry reservation',
-            () => occurrence(row, 'retry'),
-            secondary: true,
-            icon: Icons.refresh_rounded,
-          ),
-        if (['PLANNED', 'CAPACITY_CONFLICT'].contains(row['state']))
-          button(
-            'Reschedule',
-            () => occurrence(row, 'reschedule'),
-            secondary: true,
-            icon: Icons.edit_calendar_outlined,
-          ),
-        if (!['COMPLETED', 'CANCELLED'].contains(row['state']))
-          button(
-            'Cancel occurrence',
-            () => occurrence(row, 'cancel'),
-            danger: true,
-            icon: Icons.close_rounded,
-          ),
-      ],
-    ),
-  );
+        ),
+      );
+    } else if (c.writable && evidenceReady && !preparing) {
+      await occurrence(row, pick);
+    }
+  }
+
+  Widget occurrenceRow(JsonObject row) {
+    final (w, l) = state(row['state']);
+    return SettingsRow(
+      growWhen(row['starts_at'] ?? row['occurrence_date']),
+      subtitle: [
+        if (row['quantity'] != null) '${row['quantity']} to make',
+        if ('${row['conflict_reason'] ?? ''}'.isNotEmpty)
+          crmLabel(row['conflict_reason']),
+        if (row['dead_lettered_at'] != null) 'Didn’t go through',
+      ].join(' · '),
+      oneLine: true,
+      trailingWidget: GrowTag(
+        w,
+        level: row['dead_lettered_at'] != null ? 2 : l,
+      ),
+      onTap: () => occurrenceMenu(row),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(title: Text(area.title)),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                children: [
-                  if (area == KitchenArea.settings && branches.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: DropdownButtonFormField<String>(
-                        initialValue: branchId,
-                        isExpanded: true,
-                        items: [
-                          for (final b in branches)
-                            DropdownMenuItem(
-                              value: '${b['id']}',
-                              child: Text('${b['name']}'),
-                            ),
-                        ],
-                        onChanged: c.loading || preparing || readingCloud
-                            ? null
-                            : (value) {
-                                setState(() {
-                                  branchId = value;
-                                  c.data = null;
-                                  c.record = null;
-                                });
-                                load();
-                              },
-                        decoration: const InputDecoration(
-                          labelText: 'Kitchen branch',
-                        ),
-                      ),
-                    ),
-                  if (!single && area != KitchenArea.occurrences) ...[
-                    Text(
-                      area == KitchenArea.packages
-                          ? 'Prepared for scale'
-                          : 'A dependable schedule',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      area == KitchenArea.packages
-                          ? 'Build packages with catalogue items and quantity pricing.'
-                          : 'Plan recurring production for your corporate customers.',
-                    ),
-                    const SizedBox(height: 20),
-                    button(
-                      area == KitchenArea.packages ? 'New package' : 'New plan',
-                      edit,
-                      icon: Icons.add_rounded,
-                    ),
-                    const SizedBox(height: 16),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final value in [
-                            'ACTIVE',
-                            'DRAFT',
-                            'SUSPENDED',
-                            'ARCHIVED',
-                            'ALL',
-                          ])
-                            if (area == KitchenArea.plans ||
-                                value != 'SUSPENDED')
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(crmLabel(value)),
-                                  selected: filter == value,
-                                  onSelected: (_) =>
-                                      setState(() => filter = value),
-                                ),
-                              ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (readingCloud &&
-                      c.data == null &&
-                      readError == null &&
-                      c.error == null)
-                    const PremiumSkeleton(detail: true),
-                  if (readError != null || c.error != null) ...[
-                    SettingsNote(readError ?? c.error!),
-                    SettingsAction(
-                      'Refresh',
-                      secondary: true,
-                      onPressed: c.loading ? null : load,
-                    ),
-                  ],
-                  if (c.pending != null) ...[
-                    const SettingsNote(
-                      'A saved change needs confirmation before another edit.',
-                      warning: true,
-                    ),
-                    SettingsAction(
-                      'Retry saved change',
-                      busy: c.busy,
-                      onPressed: c.busy
-                          ? null
-                          : () async {
-                              final saved = await c.save();
-                              if (mounted) {
-                                await feedback(
-                                  saved == null
-                                      ? c.error ?? 'Still unconfirmed.'
-                                      : 'Your change is confirmed.',
-                                  success: saved != null,
-                                );
-                                if (mounted) await load();
-                              }
+  Widget build(BuildContext context) {
+    final shown = c.rows
+        .where(
+          (r) =>
+              filter == 'ALL' ||
+              area == KitchenArea.occurrences ||
+              r['status'] == filter,
+        )
+        .toList();
+    return AnimatedBuilder(
+      animation: c,
+      builder: (_, _) => GrowPage(
+        onRefresh: load,
+        children: [
+          if (area == KitchenArea.settings && branches.length > 1)
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  'Kitchen',
+                  trailing: branchName(branchId),
+                  onTap: c.loading || preparing || readingCloud
+                      ? null
+                      : () async {
+                          final pick = await growPick(
+                            context,
+                            'Which kitchen',
+                            {
+                              for (final b in branches)
+                                '${b['id']}': '${b['name']}',
                             },
-                    ),
-                  ],
-                  if (c.data != null && !single) ...[
-                    if (c.rows
-                        .where(
-                          (r) =>
-                              filter == 'ALL' ||
-                              area == KitchenArea.occurrences ||
-                              r['status'] == filter,
-                        )
-                        .isEmpty)
-                      SettingsCard(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 28),
-                          child: Column(
-                            children: [
-                              Icon(
-                                area.icon,
-                                size: 60,
-                                color: const Color(0xFFA76D25).forInk(context),
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                area == KitchenArea.occurrences
-                                    ? 'Your production calendar'
-                                    : 'Nothing here yet',
-                                style: const TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                area == KitchenArea.occurrences
-                                    ? 'Activated plans are materialized by the server. Refresh to follow their progress.'
-                                    : 'Create a record or choose another status.',
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
+                            selected: branchId,
+                          );
+                          if (pick == null || pick.isEmpty || !mounted) return;
+                          setState(() {
+                            branchId = pick;
+                            c.data = null;
+                            c.record = null;
+                          });
+                          load();
+                        },
+                ),
+              ],
+            ),
+          if (!single) ...[
+            GrowTitle(
+              switch (area) {
+                KitchenArea.packages => 'Bulk packages',
+                KitchenArea.plans => 'Company plans',
+                _ => 'Upcoming dates',
+              },
+              subtitle: switch (area) {
+                KitchenArea.packages =>
+                  'Meal packs for big orders, priced by how many people order.',
+                KitchenArea.plans =>
+                  'Regular meals you cook for companies, like staff lunch every weekday.',
+                _ => 'Each time this plan is cooked.',
+              },
+            ),
+            if (area != KitchenArea.occurrences && c.rows.isNotEmpty) ...[
+              button(
+                area == KitchenArea.packages ? 'New package' : 'New plan',
+                edit,
+              ),
+              const SizedBox(height: 20),
+              GrowFilters(
+                {
+                  'ACTIVE': 'Active',
+                  'DRAFT': 'Drafts',
+                  if (area == KitchenArea.plans) 'SUSPENDED': 'Paused',
+                  'ARCHIVED': 'Archived',
+                  'ALL': 'All',
+                },
+                selected: filter,
+                onSelect: (v) => setState(() => filter = v),
+              ),
+            ],
+          ],
+          if (readingCloud &&
+              c.data == null &&
+              readError == null &&
+              c.error == null)
+            const PremiumSkeleton(detail: true),
+          if (readError != null || c.error != null)
+            GrowNotice(
+              readError ?? c.error!,
+              tone: GrowTone.danger,
+              action: c.loading ? null : 'Try again',
+              onAction: load,
+            ),
+          if (c.pending != null)
+            GrowNotice(
+              'Your last change hasn’t been confirmed yet.',
+              tone: GrowTone.attention,
+              action: c.busy ? null : 'Try again',
+              onAction: () async {
+                final saved = await c.save();
+                if (!mounted) return;
+                await feedback(
+                  saved == null
+                      ? c.error ?? 'Still not confirmed.'
+                      : 'Confirmed',
+                  success: saved != null,
+                );
+                if (mounted) await load();
+              },
+            ),
+          if (c.data != null && !single) ...[
+            if (shown.isEmpty)
+              area == KitchenArea.occurrences
+                  ? const GrowEmpty(
+                      icon: Icons.calendar_month_outlined,
+                      title: 'No dates yet',
+                      message: 'Dates appear here once the plan is started.',
+                    )
+                  : c.rows.isEmpty
+                  ? GrowEmpty(
+                      icon: area.icon,
+                      title: area == KitchenArea.packages
+                          ? 'No packages yet'
+                          : 'No company plans yet',
+                      message: area == KitchenArea.packages
+                          ? 'Make a pack like “Office lunch box” with dishes and prices by quantity.'
+                          : 'Set up regular meals for a company, like 50 lunches every weekday.',
+                      action: area == KitchenArea.packages
+                          ? 'New package'
+                          : 'New plan',
+                      onAction: tap(edit),
+                    )
+                  : const GrowEmpty(
+                      icon: Icons.filter_alt_off_outlined,
+                      title: 'Nothing here',
+                      message: 'Nothing matches this filter.',
+                    )
+            else
+              SettingsGroup(
+                children: [
+                  for (final row in shown)
+                    area == KitchenArea.occurrences
+                        ? occurrenceRow(row)
+                        : SettingsRow(
+                            '${row['name']}',
+                            subtitle: area == KitchenArea.plans
+                                ? [
+                                    if (row['quantity'] != null)
+                                      '${row['quantity']} each time',
+                                    if (row['weekdays'] is List)
+                                      weekdays(row['weekdays']),
+                                  ].join(' · ')
+                                : [
+                                    if (row['minimum_quantity'] != null)
+                                      'From ${row['minimum_quantity']}',
+                                    branchName(row['branch_id']),
+                                  ].join(' · '),
+                            oneLine: true,
+                            trailingWidget: state(row['status']).$2 > 0
+                                ? stateLabel(row['status'])
+                                : null,
+                            onTap: () => open(area, id: '${row['id']}'),
                           ),
-                        ),
-                      ),
-                    for (final row in c.rows.where(
-                      (r) =>
-                          filter == 'ALL' ||
-                          area == KitchenArea.occurrences ||
-                          r['status'] == filter,
-                    ))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: area == KitchenArea.occurrences
-                            ? occurrenceCard(row)
-                            : SettingsCard(
-                                child: SettingsLink(
-                                  '${row['name']}',
-                                  area.icon,
-                                  subtitle:
-                                      '${crmLabel(row['status'])} ? ${branches.where((b) => b['id'] == row['branch_id']).firstOrNull?['name'] ?? 'Kitchen'}',
-                                  onTap: () => open(area, id: '${row['id']}'),
-                                ),
-                              ),
-                      ),
-                  ],
-                  if (single && c.record != null)
-                    for (final child in detailWidgets())
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: child,
-                      ),
                 ],
               ),
-            ),
-          ),
-        ),
+          ],
+          if (single && c.record != null) ...detailWidgets(),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 List<Widget> kitchenFacts(JsonObject data, {int depth = 0}) => [
@@ -1905,6 +1873,7 @@ List<Widget> kitchenFacts(JsonObject data, {int depth = 0}) => [
       ),
 ];
 
+/// The capacity check for a package: can the kitchen make this many by then?
 class KitchenEvidenceScreen extends StatelessWidget {
   const KitchenEvidenceScreen({
     super.key,
@@ -1914,28 +1883,28 @@ class KitchenEvidenceScreen extends StatelessWidget {
   final String title;
   final JsonObject data;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const SettingsNote(
-                'This preview does not reserve capacity or create an order.',
-              ),
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: kitchenFacts(data),
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final ok = data['available'] == true || data['capacity_available'] == true;
+    final price = data['total_price_minor'] ?? data['price_minor'];
+    return GrowPage(
+      children: [
+        GrowTitle(
+          ok ? 'The kitchen can do it' : 'The kitchen is too busy',
+          subtitle: 'A check only. Nothing has been booked.',
         ),
-      ),
-    ),
-  );
+        if (!ok && data['blocking_reason'] != null)
+          GrowNotice('${data['blocking_reason']}', tone: GrowTone.attention),
+        GrowFacts([
+          if (data['quantity'] != null) ('How many', '${data['quantity']}'),
+          if (price is num)
+            ('Price', growMoney(price, data['currency'] ?? 'NGN')),
+          if (data['ready_at'] != null)
+            ('Ready by', growWhen(data['ready_at'])),
+          if (data['window_start'] != null)
+            ('From', growWhen(data['window_start'])),
+          if (data['window_end'] != null) ('To', growWhen(data['window_end'])),
+        ]),
+      ],
+    );
+  }
 }

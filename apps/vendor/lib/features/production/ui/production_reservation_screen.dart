@@ -7,9 +7,10 @@ import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/production_operations_controller.dart';
+import 'production_capacity_controls_screen.dart' show productionCapabilities;
 import 'production_form_screen.dart';
 
 class ProductionReservationScreen extends StatefulWidget {
@@ -44,6 +45,9 @@ class _ProductionReservationScreenState
   String? action;
   String get bookmarksKey => '${c.recoveryKey}.reservation-references';
   List<String> bookmarks = [];
+
+  /// Kitchen limit names, so bookings never show raw ids.
+  Map<String, String> poolNames = {};
   @override
   void initState() {
     super.initState();
@@ -75,6 +79,13 @@ class _ProductionReservationScreenState
 
   Future<void> load() async {
     await c.load();
+    if (!mounted) return;
+    try {
+      poolNames = {
+        for (final p in c.collection(await c.fetch('$productionBase/pools')))
+          '${p['id']}': '${p['name']}',
+      };
+    } catch (_) {}
     if (!mounted) return;
     try {
       final raw = await c.storage.read(bookmarksKey);
@@ -111,8 +122,7 @@ class _ProductionReservationScreenState
     } catch (_) {
       if (mounted) {
         setState(
-          () => c.error =
-              'This reservation could not be loaded. Check access and refresh.',
+          () => c.error = 'Couldn’t load this booking. Pull down to try again.',
         );
       }
     } finally {
@@ -124,12 +134,12 @@ class _ProductionReservationScreenState
       !DateTime.parse(
         b['window_end'],
       ).isAfter(DateTime.parse(b['window_start']))
-      ? 'End must be after start.'
+      ? 'The end must be after the start.'
       : DateTime.parse(
               b['window_end'],
             ).difference(DateTime.parse(b['window_start'])) >
             const Duration(days: 366)
-      ? 'Choose a window of at most 366 days.'
+      ? 'Choose a time of up to a year.'
       : null;
   Future<void> create() async {
     final pool = widget.pool!;
@@ -147,16 +157,11 @@ class _ProductionReservationScreenState
       final fields = <PurchaseField>[
         const PurchaseField(
           'window_start',
-          'Window start',
+          'From',
           kind: 'date',
           required: true,
         ),
-        const PurchaseField(
-          'window_end',
-          'Window end',
-          kind: 'date',
-          required: true,
-        ),
+        const PurchaseField('window_end', 'To', kind: 'date', required: true),
         const PurchaseField(
           'priority',
           'Priority',
@@ -167,7 +172,7 @@ class _ProductionReservationScreenState
         ),
         const PurchaseField(
           'hold_for_minutes',
-          'Hold duration (minutes, 0 confirms immediately)',
+          'Hold for how many minutes (0 books it now)',
           kind: 'number',
           required: true,
           initial: 0,
@@ -184,7 +189,7 @@ class _ProductionReservationScreenState
           ),
           PurchaseField(
             'line:${p['id']}',
-            'Production line for ${p['name']}',
+            'Line for ${p['name']}',
             kind: 'select',
             options: {
               for (final l in allLines.where(
@@ -198,18 +203,18 @@ class _ProductionReservationScreenState
                 '${l['id']}': '${l['name']}',
             },
           ),
-          PurchaseField('family:${p['id']}', 'Item family for ${p['name']}'),
+          PurchaseField('family:${p['id']}', 'Kind of item for ${p['name']}'),
         ],
       ];
       if (!mounted) return;
       final entered = await productionForm(
         context,
-        'Reserve capacity',
+        'Book kitchen time',
         fields,
         validate: (b) =>
             windowError(b) ??
             (!poolRows.any((p) => (b['quantity:${p['id']}'] as int) > 0)
-                ? 'Allocate a positive quantity to at least one pool.'
+                ? 'Book at least 1 on one of the limits.'
                 : null),
       );
       if (entered == null || !mounted) return;
@@ -245,9 +250,9 @@ class _ProductionReservationScreenState
       if (preview['available'] != true) {
         await showOrderFeedback(
           context,
-          title: 'Capacity unavailable',
+          title: 'Not enough room',
           message:
-              '${preview['blocking_reason'] ?? 'This window does not have enough capacity.'}',
+              '${preview['blocking_reason'] ?? 'The kitchen is already full for that time.'}',
           success: false,
           warning: true,
         );
@@ -255,18 +260,15 @@ class _ProductionReservationScreenState
       }
       if (!await confirmSettings(
         context,
-        'Reserve this window?',
-        'Capacity will be checked again before the reservation is saved.',
+        'Book this time?',
+        'We check there’s still room before saving it.',
       )) {
         return;
       }
       await command('$productionBase/reservations', body);
     } catch (_) {
       if (mounted) {
-        setState(
-          () => c.error =
-              'Capacity references or availability could not be loaded. Try again.',
-        );
+        setState(() => c.error = 'Couldn’t check the kitchen. Try again.');
       }
     } finally {
       if (mounted) setState(() => preparing = false);
@@ -288,8 +290,8 @@ class _ProductionReservationScreenState
       if (mounted) {
         await showOrderFeedback(
           context,
-          title: 'Reservation updated',
-          message: 'The capacity reservation has been saved.',
+          title: 'Saved',
+          message: '',
           success: true,
         );
       }
@@ -306,7 +308,7 @@ class _ProductionReservationScreenState
   }
 
   Future<void> reschedule() async {
-    final entered = await productionForm(context, 'Reschedule capacity', [
+    final entered = await productionForm(context, 'Change the time', [
       PurchaseField(
         'window_start',
         'Window start',
@@ -336,12 +338,12 @@ class _ProductionReservationScreenState
     if (partial) {
       final entered = await productionForm(
         context,
-        'Release part of capacity',
+        'Give some back',
         [
           for (final a in allocations)
             PurchaseField(
               '${a['capacity_pool_id']}',
-              'Quantity from ${a['capacity_pool_id']}',
+              poolNames['${a['capacity_pool_id']}'] ?? 'Kitchen limit',
               kind: 'number',
               required: true,
               initial: 0,
@@ -352,7 +354,7 @@ class _ProductionReservationScreenState
         validate: (b) =>
             allocations.any((a) => (b['${a['capacity_pool_id']}'] as int) > 0)
             ? null
-            : 'Choose a positive quantity to release.',
+            : 'Give back at least 1.',
       );
       if (entered == null) return;
       body = {
@@ -371,10 +373,10 @@ class _ProductionReservationScreenState
     if (!mounted) return;
     if (!await confirmSettings(
       context,
-      'Release capacity?',
+      partial ? 'Give these back?' : 'Cancel this booking?',
       partial
-          ? 'Release the selected quantities from this reservation.'
-          : 'Release all remaining capacity from this reservation.',
+          ? 'The kitchen can use this time for other jobs.'
+          : 'The whole booking is freed for other jobs.',
       danger: true,
     )) {
       return;
@@ -393,28 +395,28 @@ class _ProductionReservationScreenState
       for (final job in jobs) {
         final ref = job['reservation_id'];
         if (ref is String && ref.isNotEmpty) {
-          choices[ref] = 'Reserved for ${job['title'] ?? 'production job'}';
+          choices[ref] = 'For ${job['title'] ?? 'a job'}';
         }
       }
     } catch (_) {}
     for (final ref in bookmarks) {
-      choices.putIfAbsent(ref, () => 'Recently opened reservation');
+      choices.putIfAbsent(ref, () => 'Recently opened booking');
     }
     if (!mounted) return;
     if (choices.isEmpty) {
       await showOrderFeedback(
         context,
-        title: 'No reservations yet',
+        title: 'Nothing booked yet',
         message:
-            'Create a reservation from a capacity pool, or link one to a production job, and it will appear here.',
+            'Book time from a kitchen limit or a job and it will show here.',
         warning: true,
       );
       return;
     }
-    final body = await purchaseForm(context, 'Find reservation', [
+    final body = await purchaseForm(context, 'Find a booking', [
       PurchaseField(
         'reservation_id',
-        'Reservation',
+        'Booking',
         kind: 'select',
         required: true,
         options: choices,
@@ -430,178 +432,152 @@ class _ProductionReservationScreenState
         r != null &&
         ['HELD', 'CONFIRMED'].contains(r['status']) &&
         r['consuming_capacity'] == true;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Capacity reservation'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: reading || c.busy ? null : load,
-            icon: const Icon(Icons.refresh_rounded),
+    String route(String v) => '$productionBase/reservations/{reservationId}/$v';
+    final (word, level) = switch ('${r?['status']}') {
+      'HELD' => ('On hold', 1),
+      'CONFIRMED' => ('Booked', 0),
+      'RELEASED' => ('Released', 1),
+      'EXPIRED' => ('Expired', 1),
+      'CANCELLED' => ('Cancelled', 1),
+      _ => (dashboardLabel(r?['status']), 1),
+    };
+    return GrowPage(
+      onRefresh: load,
+      children: [
+        if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+        if (c.pending != null)
+          GrowNotice(
+            'Your last change hasn’t been confirmed yet.',
+            tone: GrowTone.attention,
+            action: c.busy ? null : 'Try again',
+            onAction: retry,
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          children: [
-            if (c.error != null) SettingsNote(c.error!, warning: true),
-            if (c.pending != null) ...[
-              const SettingsNote(
-                'Reservation outcome is unconfirmed. Retry the original saved request.',
-                warning: true,
-              ),
-              SettingsAction(
-                'Retry saved change',
-                busy: c.busy,
-                onPressed: c.busy ? null : retry,
-              ),
-            ],
-            if (c.loading || reading)
-              const PremiumSkeleton(detail: true)
-            else if (r != null) ...[
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.bookmark_added_outlined,
-                      size: 42,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Reserved production window',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SettingsStatus(r['status']),
-                    SettingsFact(
-                      'Business type',
-                      dashboardLabel('${r['capability']}'),
-                    ),
-                    SettingsFact(
-                      'Window start',
-                      supportDate(r['window_start']),
-                    ),
-                    SettingsFact('Window end', supportDate(r['window_end'])),
-                    if (r['hold_expires_at'] != null)
-                      SettingsFact(
-                        'Hold expires',
-                        supportDate(r['hold_expires_at']),
-                      ),
-                    SettingsFact(
-                      'Priority',
-                      dashboardLabel('${r['priority']}'),
-                    ),
-                    for (final a in c.collection(r['allocations']))
-                      SettingsFact(
-                        'Pool ${a['capacity_pool_id']}',
-                        '${a['quantity']} allocated / ${a['released_quantity']} released',
-                      ),
-                    SettingsFact('Reference', r['id']),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (active && r['status'] == 'HELD')
-                SettingsAction(
-                  'Confirm reservation',
-                  icon: Icons.check_rounded,
-                  busy: c.busy && action?.endsWith('/confirm') == true,
-                  onPressed:
-                      c.allowed(
-                        'POST',
-                        '$productionBase/reservations/{reservationId}/confirm',
-                      )
-                      ? () => command(
-                          '$productionBase/reservations/{reservationId}/confirm',
-                          {'expected_version': r['version']},
-                        )
-                      : null,
-                ),
-              if (active) ...[
-                const SizedBox(height: 12),
-                SettingsAction(
-                  'Reschedule',
-                  secondary: true,
-                  icon: Icons.edit_calendar_outlined,
-                  onPressed:
-                      c.allowed(
-                        'POST',
-                        '$productionBase/reservations/{reservationId}/reschedule',
-                      )
+        if (c.loading || reading)
+          const PremiumSkeleton(detail: true)
+        else if (r != null) ...[
+          GrowTitle(
+            'Booked kitchen time',
+            subtitle:
+                '${growWhen(r['window_start'])} to ${growWhen(r['window_end']).toLowerCase()}',
+            trailing: GrowTag(word, level: level),
+          ),
+          if (r['status'] == 'HELD' && r['hold_expires_at'] != null)
+            GrowNotice(
+              'This is only held until ${growWhen(r['hold_expires_at']).toLowerCase()}. Confirm it to keep it.',
+              tone: GrowTone.attention,
+            ),
+          GrowFacts([
+            (
+              'Kitchen',
+              productionCapabilities[r['capability']] ??
+                  dashboardLabel('${r['capability']}'),
+            ),
+            ('Priority', dashboardLabel('${r['priority']}')),
+          ]),
+          if (c.collection(r['allocations']).isNotEmpty)
+            SettingsGroup(
+              title: 'What’s booked',
+              children: [
+                for (final a in c.collection(r['allocations']))
+                  SettingsRow(
+                    poolNames['${a['capacity_pool_id']}'] ?? 'Kitchen limit',
+                    trailing: '${a['quantity']} booked',
+                    subtitle: (a['released_quantity'] as num? ?? 0) > 0
+                        ? '${a['released_quantity']} given back'
+                        : null,
+                  ),
+              ],
+            ),
+          if (active && r['status'] == 'HELD') ...[
+            SettingsAction(
+              'Confirm booking',
+              busy: c.busy && action?.endsWith('/confirm') == true,
+              onPressed: c.allowed('POST', route('confirm'))
+                  ? () => command(route('confirm'), {
+                      'expected_version': r['version'],
+                    })
+                  : null,
+            ),
+            const SizedBox(height: 24),
+          ],
+          if (active) ...[
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  'Change the time',
+                  onTap: c.allowed('POST', route('reschedule'))
                       ? reschedule
                       : null,
                 ),
-                const SizedBox(height: 12),
-                SettingsAction(
-                  'Release some capacity',
-                  secondary: true,
-                  onPressed:
-                      c.allowed(
-                        'POST',
-                        '$productionBase/reservations/{reservationId}/release',
-                      )
+                SettingsRow(
+                  'Give some back',
+                  subtitle: 'Free part of the booking',
+                  onTap: c.allowed('POST', route('release'))
                       ? () => release(partial: true)
                       : null,
                 ),
-                const SizedBox(height: 12),
-                SettingsAction(
-                  'Release all capacity',
-                  secondary: true,
+              ],
+            ),
+            SettingsGroup(
+              children: [
+                SettingsRow(
+                  'Cancel booking',
                   danger: true,
-                  onPressed:
-                      c.allowed(
-                        'POST',
-                        '$productionBase/reservations/{reservationId}/release',
-                      )
+                  onTap: c.allowed('POST', route('release'))
                       ? () => release()
                       : null,
                 ),
               ],
-            ] else ...[
-              if (widget.pool != null) ...[
-                SettingsHeading(
-                  '${widget.pool!['name']}',
-                  subtitle:
-                      'Reserve a production window using the available pools.',
-                ),
-                SettingsAction(
-                  'Create reservation',
-                  icon: Icons.bookmark_add_outlined,
-                  busy: preparing,
-                  onPressed:
-                      c.allowed('POST', '$productionBase/reservations') &&
-                          !preparing
-                      ? create
-                      : null,
-                ),
-              ],
-              const SizedBox(height: 20),
-              SettingsAction(
-                'Find a reservation',
-                secondary: true,
-                icon: Icons.search_rounded,
-                onPressed: c.loading || c.busy ? null : find,
-              ),
-              if (bookmarks.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                const SettingsHeading('Recently opened'),
-                for (final ref in bookmarks)
-                  SettingsLink(
-                    ref,
-                    Icons.history_rounded,
-                    onTap: () => readReservation(ref),
-                  ),
-              ],
-            ],
+            ),
           ],
-        ),
-      ),
+        ] else ...[
+          GrowTitle(
+            widget.pool == null ? 'Booked kitchen time' : 'Book kitchen time',
+            subtitle: widget.pool == null
+                ? 'Time you’ve set aside for jobs.'
+                : 'Set aside time on ${widget.pool!['name']} for a job.',
+          ),
+          if (widget.pool != null) ...[
+            SettingsAction(
+              'Book a time',
+              busy: preparing,
+              onPressed:
+                  c.allowed('POST', '$productionBase/reservations') &&
+                      !preparing
+                  ? create
+                  : null,
+            ),
+            const SizedBox(height: 24),
+          ],
+          if (bookmarks.isEmpty && widget.pool == null)
+            GrowEmpty(
+              icon: Icons.bookmarks_outlined,
+              title: 'Nothing booked yet',
+              message:
+                  'Book time from a kitchen limit in Set up capacity, or from a job.',
+              action: 'Find a booking',
+              onAction: c.loading || c.busy ? null : find,
+            )
+          else ...[
+            if (bookmarks.isNotEmpty)
+              SettingsGroup(
+                title: 'Recently opened',
+                children: [
+                  for (final (i, ref) in bookmarks.indexed)
+                    SettingsRow(
+                      'Booking ${bookmarks.length - i}',
+                      onTap: () => readReservation(ref),
+                    ),
+                ],
+              ),
+            SettingsAction(
+              'Find a booking',
+              secondary: true,
+              onPressed: c.loading || c.busy ? null : find,
+            ),
+          ],
+        ],
+      ],
     );
   }
 }
