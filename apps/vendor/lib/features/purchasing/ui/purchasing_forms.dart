@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../dashboard/ui/dashboard_format.dart';
+import '../../production/ui/production_form_screen.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../../core/widgets/nigerian_phone_prefix.dart';
 
@@ -262,15 +263,53 @@ class _PurchaseFormState extends State<PurchaseForm> {
   );
 }
 
+/// Every Kitchen tools form opens the same full-screen form as the rest of
+/// the app. Date-only fields keep returning a UTC date-time.
 Future<JsonObject?> purchaseForm(
   BuildContext context,
   String title,
   List<PurchaseField> fields, {
   String? Function(JsonObject)? validate,
-}) => settingsSheet<JsonObject>(
-  context,
-  PurchaseForm(title: title, fields: fields, validate: validate),
-);
+  String? subtitle,
+  String submitLabel = 'Continue',
+}) async {
+  final dates = {
+    for (final f in fields)
+      if (f.kind == 'date') f.key,
+  };
+  JsonObject convert(JsonObject body) => {
+    for (final e in body.entries)
+      e.key: dates.contains(e.key) && e.value is String
+          ? DateTime.parse(e.value as String).toUtc().toIso8601String()
+          : e.value,
+  };
+  final result = await productionForm(
+    context,
+    title,
+    [
+      for (final f in fields)
+        f.kind == 'date'
+            ? PurchaseField(
+                f.key,
+                f.label,
+                kind: 'calendar',
+                required: f.required,
+                hint: f.hint,
+                initial: f.initial is String
+                    ? (DateTime.tryParse(
+                        f.initial as String,
+                      )?.toLocal())?.toIso8601String().substring(0, 10)
+                    : null,
+              )
+            : f,
+    ],
+    validate: validate == null ? null : (b) => validate(convert(b)),
+    subtitle: subtitle,
+    submitLabel: submitLabel,
+  );
+  return result == null ? null : convert(result);
+}
+
 Map<String, String> purchaseChoices(
   List<JsonObject> rows, {
   String key = 'id',

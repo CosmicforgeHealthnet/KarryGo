@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_app.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
+
 import '../../../core/ui/premium_loading.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/branch_stock_controller.dart';
 
@@ -50,17 +51,8 @@ Widget _quantityField({
   onChanged: onChanged,
 );
 
-Widget _emptyCard(IconData icon, String title, String body) => SettingsCard(
-  child: Column(
-    children: [
-      Icon(icon, size: 56),
-      const SizedBox(height: 16),
-      Text(title, textAlign: TextAlign.center),
-      const SizedBox(height: 8),
-      Text(body, textAlign: TextAlign.center),
-    ],
-  ),
-);
+Widget _emptyCard(IconData icon, String title, String body) =>
+    GrowEmpty(icon: icon, title: title, message: body);
 
 /// Count the ingredients and packaging held at one food branch.
 class BranchStocktakeScreen extends StatefulWidget {
@@ -289,44 +281,53 @@ class _BranchStocktakeScreenState extends State<BranchStocktakeScreen> {
     final item = '${line['inventory_item_id']}';
     final expected = (line['expected_quantity'] as num?)?.toInt() ?? 0;
     final value = counted(item);
+    final st = SettingsStyle(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SettingsCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              names[item] ?? 'Stock item',
-              style: Theme.of(context).textTheme.titleMedium,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  names[item] ?? 'Stock item',
+                  style: st.t(15, w: FontWeight.w500),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value == null
+                      ? 'Should be ${amount(item, expected)}'
+                      : value == expected
+                      ? 'Should be ${amount(item, expected)} · Matches'
+                      : 'Should be ${amount(item, expected)} · Off by ${_signed(value - expected)}',
+                  style: st.t(
+                    13,
+                    w: value == null ? FontWeight.w400 : FontWeight.w600,
+                    c: value == null
+                        ? st.muted
+                        : value == expected
+                        ? st.teal
+                        : st.amber,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text('Recorded in stock: ${amount(item, expected)}'),
-            const SizedBox(height: 12),
-            _quantityField(
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 112,
+            child: _quantityField(
               key: ValueKey('count-$item'),
               controller: counts[item]!,
               label: stockItem(item)?.unit == null
-                  ? 'Counted quantity'
-                  : 'Counted quantity (${stockItem(item)!.unit})',
+                  ? 'Counted'
+                  : 'Counted (${stockItem(item)!.unit})',
               enabled: !busy && result == null && !stale,
               onChanged: (_) => setState(() {}),
             ),
-            if (value != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                value == expected
-                    ? 'Matches stock'
-                    : 'Difference: ${_signed(value - expected)}',
-                style: TextStyle(
-                  color: value == expected
-                      ? KarryamColors.tealInk.forInk(context)
-                      : const Color(0xFF986013),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -336,169 +337,161 @@ class _BranchStocktakeScreenState extends State<BranchStocktakeScreen> {
     final changed = posted
         .where((l) => ((l['variance_quantity'] as num?)?.toInt() ?? 0) != 0)
         .toList();
-    return SettingsCard(
-      color: KarryamColors.mint.forInk(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Stock count saved',
-            style: Theme.of(context).textTheme.titleLarge,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GrowNotice(
+          changed.isEmpty
+              ? 'Everything matched what was recorded.'
+              : '${changed.length} of ${posted.length} items were updated to your count.',
+          title: 'Count saved',
+        ),
+        if (changed.isNotEmpty)
+          SettingsGroup(
+            children: [
+              for (final l in changed)
+                SettingsRow(
+                  names['${l['inventory_item_id']}'] ?? 'Stock item',
+                  subtitle: 'Now ${l['counted_quantity']}',
+                  trailing: _signed((l['variance_quantity'] as num).toInt()),
+                ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            changed.isEmpty
-                ? 'Everything you counted matched the recorded stock.'
-                : '${changed.length} of ${posted.length} items were updated to match your count.',
-          ),
-          for (final l in changed) ...[
-            const SizedBox(height: 8),
-            Text(
-              '${names['${l['inventory_item_id']}'] ?? 'Stock item'}: ${_signed((l['variance_quantity'] as num).toInt())} '
-              '(now ${l['counted_quantity']})',
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Count stock'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh',
-          onPressed: loading || busy ? null : loadBranches,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const SettingsHeading(
-            'Count stock',
-            subtitle:
-                'Count the ingredients and packaging on your shelves and update the stock to match.',
+  Widget build(BuildContext context) => GrowPage(
+    onRefresh: loading || busy || stocktake != null ? null : loadBranches,
+    children: [
+      const GrowTitle(
+        'Count stock',
+        subtitle:
+            'Count what is on your shelves. We update your stock to match.',
+      ),
+      if (loading)
+        const PremiumSkeleton(detail: true)
+      else ...[
+        if (error != null) GrowNotice(error!, tone: GrowTone.danger),
+        if (branches.isEmpty && error == null)
+          _emptyCard(
+            Icons.storefront_outlined,
+            'No branches available',
+            'Add a branch before counting stock.',
           ),
-          if (loading)
-            const PremiumSkeleton(detail: true)
-          else ...[
-            if (error != null) SettingsNote(error!),
-            if (branches.isEmpty && error == null)
-              _emptyCard(
-                Icons.storefront_outlined,
-                'No branches available',
-                'Add a branch before counting stock.',
-              ),
-            if (branches.isNotEmpty) ...[
-              _branchPicker(
-                context,
-                label: 'Branch',
-                branches: branches,
-                value: branchId,
-                onChanged: stocktake != null || busy
+        if (branches.isNotEmpty) ...[
+          _branchPicker(
+            context,
+            label: 'Branch',
+            branches: branches,
+            value: branchId,
+            onChanged: stocktake != null || busy
+                ? null
+                : (v) {
+                    setState(() {
+                      branchId = v;
+                      items = [];
+                      reset();
+                    });
+                    unawaited(loadItems());
+                  },
+          ),
+          const SizedBox(height: 20),
+        ],
+        if (cancelled) const GrowNotice('Count cancelled. Nothing changed.'),
+        if (itemsLoading)
+          const PremiumSkeleton()
+        else if (branchId != null && stocktake == null) ...[
+          if (items.isEmpty && error == null)
+            _emptyCard(
+              Icons.inventory_2_outlined,
+              'No stock to count yet',
+              'Ingredients and packaging tracked at this branch will appear here.',
+            )
+          else if (items.isNotEmpty) ...[
+            SettingsGroup(
+              title: '${items.length} items here',
+              children: [
+                for (final i in items)
+                  SettingsRow(
+                    i.name,
+                    trailing: '${i.amount(i.onHand)} in stock',
+                  ),
+              ],
+            ),
+            SettingsAction(
+              'Start counting',
+              busy: busy,
+              onPressed: busy ? null : start,
+            ),
+          ],
+        ] else if (stocktake != null) ...[
+          if (result != null) ...[
+            summary(),
+            const SizedBox(height: 16),
+            SettingsAction(
+              'Done',
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (lines.isEmpty)
+            _emptyCard(
+              Icons.inventory_2_outlined,
+              'Nothing to count',
+              'This branch has no tracked stock.',
+            ),
+          if (lines.isNotEmpty && result == null)
+            SettingsGroup(
+              title: 'Enter what you count',
+              children: [for (final line in lines) countRow(line)],
+            ),
+          if (result == null) ...[
+            const SizedBox(height: 8),
+            if (stale)
+              SettingsAction(
+                'Start a new count',
+                busy: busy,
+                onPressed: busy
                     ? null
-                    : (v) {
-                        setState(() {
-                          branchId = v;
-                          items = [];
-                          reset();
-                        });
+                    : () {
+                        setState(reset);
                         unawaited(loadItems());
                       },
+              )
+            else ...[
+              SettingsAction(
+                'Save count',
+                busy: busy,
+                onPressed: busy || !complete ? null : finish,
               ),
-              const SizedBox(height: 20),
-            ],
-            if (cancelled)
-              const SettingsNote(
-                'The count was cancelled. Stock is unchanged.',
-                warning: true,
-              ),
-            if (itemsLoading)
-              const PremiumSkeleton()
-            else if (branchId != null && stocktake == null) ...[
-              if (items.isEmpty && error == null)
-                _emptyCard(
-                  Icons.inventory_2_outlined,
-                  'No stock to count yet',
-                  'Ingredients and packaging tracked at this branch will appear here.',
-                )
-              else if (items.isNotEmpty) ...[
-                for (final i in items)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(i.name),
-                    trailing: Text('${i.amount(i.onHand)} in stock'),
+              if (!complete)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Enter a number for every item to save.',
+                    textAlign: TextAlign.center,
+                    style: SettingsStyle(
+                      context,
+                    ).t(13, c: SettingsStyle(context).muted),
                   ),
-                const SizedBox(height: 16),
-                SettingsAction(
-                  'Start counting',
-                  icon: Icons.fact_check_outlined,
-                  busy: busy,
-                  onPressed: busy ? null : start,
                 ),
-              ],
-            ] else if (stocktake != null) ...[
-              if (result != null) ...[
-                summary(),
-                const SizedBox(height: 16),
-                SettingsAction(
-                  'Done',
-                  icon: Icons.check_rounded,
-                  onPressed: () => Navigator.maybePop(context),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (lines.isEmpty)
-                _emptyCard(
-                  Icons.inventory_2_outlined,
-                  'Nothing to count',
-                  'This branch has no tracked stock.',
-                ),
-              for (final line in lines) countRow(line),
-              if (result == null) ...[
-                const SizedBox(height: 8),
-                if (stale)
-                  SettingsAction(
-                    'Start a new count',
-                    busy: busy,
-                    onPressed: busy
-                        ? null
-                        : () {
-                            setState(reset);
-                            unawaited(loadItems());
-                          },
-                  )
-                else ...[
-                  SettingsAction(
-                    'Save count',
-                    icon: Icons.check_rounded,
-                    busy: busy,
-                    onPressed: busy || !complete ? null : finish,
-                  ),
-                  if (!complete)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text('Enter a count for every item to save.'),
-                    ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
+              const SizedBox(height: 24),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
                     'Cancel count',
-                    secondary: true,
                     danger: true,
-                    onPressed: busy ? null : cancel,
+                    onTap: busy ? null : cancel,
                   ),
                 ],
-              ],
+              ),
             ],
           ],
         ],
-      ),
-    ),
+      ],
+    ],
   );
 }
 
@@ -775,7 +768,9 @@ class _BranchTransferScreenState extends State<BranchTransferScreen> {
 
   Widget lineEditor(_TransferLine line, int index) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: SettingsCard(
+    child: Container(
+      padding: const EdgeInsets.all(16),
+      decoration: SettingsStyle(context).box(),
       child: Column(
         children: [
           DropdownButtonFormField<String>(
@@ -826,34 +821,26 @@ class _BranchTransferScreenState extends State<BranchTransferScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsCard(
-          color: KarryamColors.mint.forInk(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                received ? 'Stock received' : 'Stock is on its way',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                received
-                    ? 'The items have been added to ${branchName(toId)}.'
-                    : 'The items have left ${branchName(fromId)}. When they arrive at ${branchName(toId)}, enter what was received.',
-              ),
-              for (final l in rows) ...[
-                const SizedBox(height: 8),
-                Text(
-                  received
-                      ? '${itemName('${l['source_inventory_item_id']}')}: ${l['received_quantity']} received'
-                            '${(l['missing_quantity'] as int) > 0 ? ', ${l['missing_quantity']} missing' : ''}'
-                      : '${itemName('${l['source_inventory_item_id']}')}: ${l['sent_quantity']} sent',
-                ),
-              ],
-            ],
-          ),
+        GrowNotice(
+          received
+              ? 'The items have been added to ${branchName(toId)}.'
+              : 'They left ${branchName(fromId)}. When they arrive at ${branchName(toId)}, enter what came.',
+          title: received ? 'Stock received' : 'On its way',
         ),
-        const SizedBox(height: 16),
+        SettingsGroup(
+          children: [
+            for (final l in rows)
+              SettingsRow(
+                itemName('${l['source_inventory_item_id']}'),
+                trailing: received
+                    ? '${l['received_quantity']} received'
+                    : '${l['sent_quantity']} sent',
+                subtitle: received && (l['missing_quantity'] as int) > 0
+                    ? '${l['missing_quantity']} missing'
+                    : null,
+              ),
+          ],
+        ),
         if (!received) ...[
           for (final l in rows)
             if (receivedQty['${l['id']}'] != null)
@@ -867,20 +854,22 @@ class _BranchTransferScreenState extends State<BranchTransferScreen> {
                   enabled: !busy,
                 ),
               ),
-          const Text('Anything not received will be recorded as missing.'),
-          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12, left: 4),
+            child: Text(
+              'Anything that didn’t arrive is marked as missing.',
+              style: SettingsStyle(
+                context,
+              ).t(13, c: SettingsStyle(context).muted),
+            ),
+          ),
           SettingsAction(
-            'Confirm received',
-            icon: Icons.check_rounded,
+            'Confirm what arrived',
             busy: busy,
             onPressed: busy ? null : receive,
           ),
         ] else
-          SettingsAction(
-            'Done',
-            icon: Icons.check_rounded,
-            onPressed: () => Navigator.maybePop(context),
-          ),
+          SettingsAction('Done', onPressed: () => Navigator.maybePop(context)),
       ],
     );
   }
@@ -888,138 +877,124 @@ class _BranchTransferScreenState extends State<BranchTransferScreen> {
   @override
   Widget build(BuildContext context) {
     final issue = source.isEmpty ? null : problem;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Move stock'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: loading || busy || transfer != null
-                ? null
-                : loadBranches,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const SettingsHeading(
-              'Move stock to another branch',
-              subtitle:
-                  'Send ingredients or packaging from one of your branches to another.',
+    return GrowPage(
+      onRefresh: loading || busy || transfer != null ? null : loadBranches,
+      children: [
+        const GrowTitle(
+          'Move stock',
+          subtitle: 'Send ingredients or packaging from one branch to another.',
+        ),
+        if (loading)
+          const PremiumSkeleton(detail: true)
+        else ...[
+          if (error != null) GrowNotice(error!, tone: GrowTone.danger),
+          if (cancelled) const GrowNotice('Move cancelled. Nothing changed.'),
+          if (branches.length < 2 && error == null)
+            _emptyCard(
+              Icons.storefront_outlined,
+              'You need two branches',
+              'Add another branch before moving stock between branches.',
+            )
+          else if (branches.length >= 2) ...[
+            _branchPicker(
+              context,
+              label: 'From branch',
+              branches: branches,
+              value: fromId,
+              onChanged: busy || transfer != null
+                  ? null
+                  : (v) {
+                      setState(() {
+                        fromId = v;
+                        if (toId == v) toId = null;
+                        source = [];
+                      });
+                      unawaited(loadItems());
+                    },
             ),
-            if (loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              if (error != null) SettingsNote(error!),
-              if (cancelled)
-                const SettingsNote(
-                  'The move was cancelled. Stock is unchanged.',
-                  warning: true,
-                ),
-              if (branches.length < 2 && error == null)
+            const SizedBox(height: 12),
+            _branchPicker(
+              context,
+              label: 'To branch',
+              branches: branches,
+              value: toId,
+              exclude: fromId,
+              onChanged: busy || transfer != null
+                  ? null
+                  : (v) {
+                      setState(() {
+                        toId = v;
+                        source = [];
+                      });
+                      unawaited(loadItems());
+                    },
+            ),
+            const SizedBox(height: 20),
+            if (itemsLoading)
+              const PremiumSkeleton()
+            else if (transfer != null && (sent || received))
+              arrival()
+            else if (fromId != null && toId != null) ...[
+              if (source.isEmpty && error == null)
                 _emptyCard(
-                  Icons.storefront_outlined,
-                  'You need two branches',
-                  'Add another branch before moving stock between branches.',
+                  Icons.inventory_2_outlined,
+                  'No stock to move',
+                  '${branchName(fromId)} has no tracked ingredients or packaging.',
                 )
-              else if (branches.length >= 2) ...[
-                _branchPicker(
-                  context,
-                  label: 'From branch',
-                  branches: branches,
-                  value: fromId,
-                  onChanged: busy || transfer != null
-                      ? null
-                      : (v) {
-                          setState(() {
-                            fromId = v;
-                            if (toId == v) toId = null;
-                            source = [];
-                          });
-                          unawaited(loadItems());
-                        },
-                ),
+              else if (source.isNotEmpty) ...[
+                for (var i = 0; i < lines.length; i++) lineEditor(lines[i], i),
+                if (transfer == null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: busy
+                          ? null
+                          : () =>
+                                setState(() => lines.add(_TransferLine(null))),
+                      child: const Text('Add another item'),
+                    ),
+                  ),
                 const SizedBox(height: 12),
-                _branchPicker(
-                  context,
-                  label: 'To branch',
-                  branches: branches,
-                  value: toId,
-                  exclude: fromId,
-                  onChanged: busy || transfer != null
-                      ? null
-                      : (v) {
-                          setState(() {
-                            toId = v;
-                            source = [];
-                          });
-                          unawaited(loadItems());
-                        },
+                TextField(
+                  controller: notes,
+                  enabled: !busy && transfer == null,
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                  ),
                 ),
-                const SizedBox(height: 20),
-                if (itemsLoading)
-                  const PremiumSkeleton()
-                else if (transfer != null && (sent || received))
-                  arrival()
-                else if (fromId != null && toId != null) ...[
-                  if (source.isEmpty && error == null)
-                    _emptyCard(
-                      Icons.inventory_2_outlined,
-                      'No stock to move',
-                      '${branchName(fromId)} has no tracked ingredients or packaging.',
-                    )
-                  else if (source.isNotEmpty) ...[
-                    for (var i = 0; i < lines.length; i++)
-                      lineEditor(lines[i], i),
-                    if (transfer == null)
-                      TextButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () => setState(
-                                () => lines.add(_TransferLine(null)),
-                              ),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Add another item'),
-                      ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: notes,
-                      enabled: !busy && transfer == null,
-                      decoration: const InputDecoration(
-                        labelText: 'Note (optional)',
-                      ),
+                const SizedBox(height: 16),
+                if (issue != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12, left: 4),
+                    child: Text(
+                      issue,
+                      style: SettingsStyle(
+                        context,
+                      ).t(13, c: SettingsStyle(context).muted),
                     ),
-                    const SizedBox(height: 16),
-                    if (issue != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(issue),
-                      ),
-                    SettingsAction(
-                      transfer == null ? 'Send stock' : 'Retry sending',
-                      icon: Icons.local_shipping_outlined,
-                      busy: busy,
-                      onPressed: busy || issue != null ? null : send,
-                    ),
-                    if (transfer != null) ...[
-                      const SizedBox(height: 12),
-                      SettingsAction(
+                  ),
+                SettingsAction(
+                  transfer == null ? 'Send stock' : 'Try sending again',
+                  busy: busy,
+                  onPressed: busy || issue != null ? null : send,
+                ),
+                if (transfer != null) ...[
+                  const SizedBox(height: 24),
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
                         'Cancel move',
-                        secondary: true,
                         danger: true,
-                        onPressed: busy ? null : cancelDraft,
+                        onTap: busy ? null : cancelDraft,
                       ),
                     ],
-                  ],
+                  ),
                 ],
               ],
             ],
           ],
-        ),
-      ),
+        ],
+      ],
     );
   }
 }

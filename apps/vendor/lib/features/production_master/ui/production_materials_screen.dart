@@ -4,12 +4,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
-import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/production_materials_controller.dart';
 
@@ -17,106 +15,56 @@ class ProductionMaterialsHub extends StatelessWidget {
   const ProductionMaterialsHub({super.key, required this.runtime});
   final VendorRuntime runtime;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Production materials')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const SettingsHeading('Your production essentials'),
-          for (final ingredient in [true, false]) ...[
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    ingredient
-                        ? Icons.eco_outlined
-                        : Icons.takeout_dining_outlined,
-                    size: 42,
-                    color:
-                        (ingredient
-                                ? const Color(0xFF009595)
-                                : const Color(0xFFB17D43))
-                            .forInk(context),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    ingredient ? 'Ingredients' : 'Packaging',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    ingredient
-                        ? 'Organise what goes into every recipe.'
-                        : 'Manage the materials that complete each order.',
-                  ),
-                  const SizedBox(height: 24),
-                  SettingsAction(
-                    ingredient ? 'Manage ingredients' : 'Manage packaging',
-                    onPressed: () => Navigator.push(
-                      context,
-                      setupRoute<void>(
-                        ProductionMaterialsScreen(
-                          runtime: runtime,
-                          ingredient: ingredient,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+  Widget build(BuildContext context) {
+    void go(Widget w) => Navigator.push(context, setupRoute<void>(w));
+    return GrowPage(
+      children: [
+        const GrowTitle(
+          'Ingredients & supplies',
+          subtitle:
+              'What your kitchen uses, and how much you have at each branch.',
+        ),
+        SettingsGroup(
+          title: 'What you use',
+          children: [
+            SettingsRow(
+              'Ingredients',
+              icon: Icons.eco_outlined,
+              subtitle: 'Rice, oil, pepper, flour…',
+              onTap: () => go(
+                ProductionMaterialsScreen(runtime: runtime, ingredient: true),
               ),
             ),
-            const SizedBox(height: 16),
-          ],
-          SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.inventory_2_outlined,
-                  size: 42,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Branch stock',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Count what is on your shelves or move ingredients and packaging between branches.',
-                ),
-                const SizedBox(height: 24),
-                SettingsAction(
-                  'Count stock',
-                  icon: Icons.fact_check_outlined,
-                  onPressed: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      BranchStocktakeScreen(app: runtime.backend),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SettingsAction(
-                  'Move stock to another branch',
-                  icon: Icons.local_shipping_outlined,
-                  secondary: true,
-                  onPressed: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      BranchTransferScreen(app: runtime.backend),
-                    ),
-                  ),
-                ),
-              ],
+            SettingsRow(
+              'Packaging',
+              icon: Icons.takeout_dining_outlined,
+              subtitle: 'Packs, bags, cups and labels',
+              onTap: () => go(
+                ProductionMaterialsScreen(runtime: runtime, ingredient: false),
+              ),
             ),
-          ),
-        ],
-      ),
-    ),
-  );
+          ],
+        ),
+        SettingsGroup(
+          title: 'Stock at your branches',
+          children: [
+            SettingsRow(
+              'Count stock',
+              icon: Icons.fact_check_outlined,
+              subtitle: 'Record what is on your shelves',
+              onTap: () => go(BranchStocktakeScreen(app: runtime.backend)),
+            ),
+            SettingsRow(
+              'Move stock',
+              icon: Icons.local_shipping_outlined,
+              subtitle: 'Send items to another branch',
+              onTap: () => go(BranchTransferScreen(app: runtime.backend)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class ProductionMaterialsScreen extends StatefulWidget {
@@ -136,7 +84,7 @@ class ProductionMaterialsScreen extends StatefulWidget {
 
 class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
   String get kind => widget.ingredient ? 'ingredients' : 'packaging-materials';
-  String get noun => widget.ingredient ? 'ingredient' : 'packaging material';
+  String get noun => widget.ingredient ? 'ingredient' : 'packaging item';
   String get idKey => widget.ingredient ? 'ingredientId' : 'packagingId';
   String get base => '/api/v1/vendor/$kind';
   Map<String, String> get params => {if (widget.id != null) idKey: widget.id!};
@@ -176,10 +124,10 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
 
   Future<void> feedback(JsonObject? result) async {
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: result == null ? 'Change needs attention' : 'Changes saved',
-      message: c.error ?? 'Your production material is up to date.',
+      title: result == null ? 'Couldn’t save' : 'Saved',
+      message: c.error ?? '',
       success: result != null,
       warning: result == null,
     );
@@ -210,14 +158,6 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
       widget.id == null ? 'Add $noun' : 'Edit $noun',
       [
         field(
-          'code',
-          'Code',
-          required: true,
-          fallback: mock
-              ? 'MATERIAL-${DateTime.now().millisecondsSinceEpoch}'
-              : null,
-        ),
-        field(
           'name',
           'Name',
           required: true,
@@ -225,57 +165,88 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
               ? (widget.ingredient ? 'Brown rice' : 'Food container')
               : null,
         ),
-        field('description', 'Description', type: 'notes'),
         field(
           'measurement_family',
-          'Measurement family',
+          'Measured by',
           type: 'select',
           required: true,
-          options: purchaseEnums(['MASS', 'VOLUME', 'COUNT']),
-          fallback: mock ? (widget.ingredient ? 'MASS' : 'COUNT') : null,
+          options: const {
+            'MASS': 'Weight (g, kg)',
+            'VOLUME': 'Liquid (ml, litres)',
+            'COUNT': 'Count (pieces)',
+          },
+          fallback: widget.ingredient ? 'MASS' : 'COUNT',
         ),
         field(
           'default_unit_code',
-          'Default unit code',
+          'Usual unit',
           required: true,
-          fallback: mock ? (widget.ingredient ? 'G' : 'UNIT') : null,
+          fallback: mock || widget.id == null
+              ? (widget.ingredient ? 'G' : 'PIECE')
+              : null,
+        ),
+        field(
+          'code',
+          'Short code',
+          required: true,
+          fallback: mock
+              ? 'MATERIAL-${DateTime.now().millisecondsSinceEpoch}'
+              : null,
         ),
         field(
           'inventory_control_mode',
-          'Stock control',
+          'Stock',
           type: 'select',
           required: true,
-          options: purchaseEnums(['UNTRACKED', 'INVENTORY_CONTROLLED']),
-          fallback: mock ? 'UNTRACKED' : null,
+          options: const {
+            'UNTRACKED': 'Don’t track stock',
+            'INVENTORY_CONTROLLED': 'Track how much I have',
+          },
+          fallback: 'UNTRACKED',
         ),
         if (widget.ingredient) ...[
-          field('perishable', 'Perishable', type: 'bool'),
-          field('requires_expiry', 'Requires expiry tracking', type: 'bool'),
+          field('perishable', 'Goes off', type: 'bool'),
+          field('requires_expiry', 'Track expiry dates', type: 'bool'),
         ],
         field(
           'status',
-          'Status',
+          'Ready to use',
           type: 'select',
           required: true,
-          options: purchaseEnums(['DRAFT', 'ACTIVE', 'INACTIVE']),
+          options: const {
+            'ACTIVE': 'Yes, use it',
+            'DRAFT': 'Not yet',
+            'INACTIVE': 'No longer used',
+          },
           fallback: 'ACTIVE',
         ),
+        field('description', 'Notes', type: 'notes'),
       ],
+      subtitle: widget.id == null
+          ? (widget.ingredient
+                ? 'Something your recipes use, like rice or oil.'
+                : 'Something orders are packed in, like a food pack.')
+          : null,
+      submitLabel: widget.id == null ? 'Add' : 'Save',
       validate: (body) {
         if (body['requires_expiry'] == true && body['perishable'] != true) {
-          return 'Enable perishable before requiring expiry tracking.';
+          return 'Turn on “Goes off” to track expiry dates.';
         }
         if ('${body['code']}'.length > 80 ||
             '${body['name']}'.length > 200 ||
             '${body['default_unit_code']}'.length > 80 ||
             '${body['description'] ?? ''}'.length > 4000) {
-          return 'Shorten the code, name, unit or description to fit the supported limits.';
+          return 'Some of the text is too long.';
         }
         return null;
       },
     );
     if (body == null || !mounted) return;
     body.removeWhere((key, value) => value == null);
+    body['default_unit_code'] = '${body['default_unit_code']}'
+        .trim()
+        .toUpperCase();
+    body['code'] = '${body['code']}'.trim().toUpperCase();
     final result = await c.save(
       method: widget.id == null ? 'POST' : 'PUT',
       route: widget.id == null ? base : '$base/{$idKey}',
@@ -290,8 +261,8 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
   Future<void> archive() async {
     if (!await confirmSettings(
           context,
-          'Archive $noun?',
-          'Archived materials cannot be used for new production setup.',
+          'Archive this $noun?',
+          'It can’t be added to new recipes after this.',
           danger: true,
         ) ||
         !mounted) {
@@ -308,73 +279,59 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
     );
   }
 
-  Widget icon(BuildContext context, {double size = 28}) => Icon(
-    widget.ingredient ? Icons.eco_outlined : Icons.takeout_dining_outlined,
-    size: size,
-    color:
-        (widget.ingredient ? const Color(0xFF009595) : const Color(0xFFB17D43))
-            .forInk(context),
-  );
+  String unit(Object? u) => '${u ?? ''}'.toLowerCase();
+
+  (String, int) state(Object? v) => switch ('$v') {
+    'ACTIVE' => ('In use', 0),
+    'DRAFT' => ('Not ready', 1),
+    'INACTIVE' => ('Not used', 1),
+    'ARCHIVED' => ('Archived', 1),
+    _ => ('$v', 1),
+  };
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.id == null
-              ? (widget.ingredient ? 'Ingredients' : 'Packaging')
-              : 'Material details',
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: c.loading || c.busy
-                ? null
-                : () => c.load(status: status),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (c.loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              if (c.error != null) SettingsNote(c.error!),
-              if (c.pending != null) ...[
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      const Text(
-                        'A saved change needs confirmation before another update.',
-                      ),
-                      const SizedBox(height: 16),
-                      SettingsAction(
-                        'Retry saved change',
-                        busy: c.busy,
-                        onPressed: c.blocked
-                            ? null
-                            : () async => feedback(await c.save()),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (widget.id == null) ...[
+    builder: (_, _) {
+      final shown = c.rows
+          .where(
+            (r) => '${r['name']} ${r['code']}'.toLowerCase().contains(search),
+          )
+          .toList();
+      final plural = widget.ingredient ? 'ingredients' : 'packaging items';
+      return GrowPage(
+        onRefresh: () => c.load(status: status),
+        children: [
+          if (c.loading)
+            const PremiumSkeleton(detail: true)
+          else ...[
+            if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+            if (c.pending != null)
+              GrowNotice(
+                'Your last change hasn’t been confirmed yet.',
+                tone: GrowTone.attention,
+                action: c.blocked || c.busy ? null : 'Try again',
+                onAction: () async => feedback(await c.save()),
+              ),
+            if (widget.id == null) ...[
+              GrowTitle(
+                widget.ingredient ? 'Ingredients' : 'Packaging',
+                subtitle: widget.ingredient
+                    ? 'Everything your recipes are made from.'
+                    : 'What your orders are packed in.',
+              ),
+              if (c.rows.isNotEmpty ||
+                  status.isNotEmpty ||
+                  search.isNotEmpty) ...[
                 SettingsAction(
                   'Add $noun',
-                  icon: Icons.add_rounded,
                   busy: c.busy,
                   onPressed: c.allowed('POST', base) ? edit : null,
                 ),
                 const SizedBox(height: 20),
                 TextField(
                   decoration: InputDecoration(
-                    hintText:
-                        'Search ${widget.ingredient ? 'ingredients' : 'packaging'}',
+                    hintText: 'Search $plural',
                     prefixIcon: const Icon(Icons.search_rounded),
                   ),
                   onChanged: (v) {
@@ -386,219 +343,161 @@ class _ProductionMaterialsScreenState extends State<ProductionMaterialsScreen> {
                     });
                   },
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                const SizedBox(height: 16),
+                GrowFilters(
+                  const {
+                    '': 'All',
+                    'ACTIVE': 'In use',
+                    'DRAFT': 'Not ready',
+                    'INACTIVE': 'Not used',
+                    'ARCHIVED': 'Archived',
+                  },
+                  selected: status,
+                  onSelect: (s) {
+                    if (c.busy || c.pending != null) return;
+                    setState(() => status = s);
+                    unawaited(c.load(status: s));
+                  },
+                ),
+              ],
+              if (!c.stale && shown.isEmpty)
+                search.isEmpty && status.isEmpty
+                    ? GrowEmpty(
+                        icon: widget.ingredient
+                            ? Icons.eco_outlined
+                            : Icons.takeout_dining_outlined,
+                        title: 'No $plural yet',
+                        message: widget.ingredient
+                            ? 'Add what you cook with, so recipes can use them and you can track costs.'
+                            : 'Add your packs, bags and cups so you know what each order uses.',
+                        action: 'Add $noun',
+                        onAction: c.allowed('POST', base) ? edit : null,
+                      )
+                    : const GrowEmpty(
+                        icon: Icons.search_off_rounded,
+                        title: 'No matches',
+                        message: 'Try another search or filter.',
+                      )
+              else if (shown.isNotEmpty)
+                SettingsGroup(
                   children: [
-                    for (final s in [
-                      '',
-                      'ACTIVE',
-                      'DRAFT',
-                      'INACTIVE',
-                      'ARCHIVED',
-                    ])
-                      ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : dashboardLabel(s)),
-                        selected: status == s,
-                        onSelected: c.busy || c.pending != null
-                            ? null
-                            : (_) {
-                                setState(() => status = s);
-                                unawaited(c.load(status: s));
-                              },
+                    for (final r in shown)
+                      Builder(
+                        builder: (context) {
+                          final (word, level) = state(r['status']);
+                          return SettingsRow(
+                            '${r['name']}',
+                            subtitle: [
+                              'Counted in ${unit(r['default_unit_code'])}',
+                              if (r['inventory_control_mode'] ==
+                                  'INVENTORY_CONTROLLED')
+                                'Stock tracked',
+                            ].join(' · '),
+                            oneLine: true,
+                            trailingWidget: level > 0
+                                ? GrowTag(word, level: level)
+                                : null,
+                            onTap: () => open(r),
+                          );
+                        },
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                if (!c.stale &&
-                    c.rows
-                        .where(
-                          (r) => '${r['name']} ${r['code']}'
-                              .toLowerCase()
-                              .contains(search),
-                        )
-                        .isEmpty)
-                  SettingsCard(
-                    child: Column(
-                      children: [
-                        icon(context, size: 64),
-                        const SizedBox(height: 20),
-                        Text(
-                          search.isEmpty
-                              ? 'No ${widget.ingredient ? 'ingredients' : 'packaging'} here yet'
-                              : 'No matching materials',
-                          style: Theme.of(context).textTheme.titleLarge,
+              if (c.rows.length == 200)
+                const GrowNotice(
+                  'Showing the first 200. Search to find the rest.',
+                ),
+            ] else if (c.record case final r?) ...[
+              GrowTitle(
+                '${r['name']}',
+                subtitle: '${r['description'] ?? ''}'.isEmpty
+                    ? null
+                    : '${r['description']}',
+                trailing: state(r['status']).$2 > 0
+                    ? GrowTag(
+                        state(r['status']).$1,
+                        level: state(r['status']).$2,
+                      )
+                    : null,
+              ),
+              GrowFacts([
+                (
+                  'Measured by',
+                  switch ('${r['measurement_family']}') {
+                    'MASS' => 'Weight',
+                    'VOLUME' => 'Liquid',
+                    _ => 'Count',
+                  },
+                ),
+                ('Usual unit', unit(r['default_unit_code'])),
+                (
+                  'Stock',
+                  r['inventory_control_mode'] == 'INVENTORY_CONTROLLED'
+                      ? 'Tracked'
+                      : 'Not tracked',
+                ),
+                if (widget.ingredient) ...[
+                  ('Goes off', r['perishable'] == true ? 'Yes' : 'No'),
+                  (
+                    'Expiry dates',
+                    r['requires_expiry'] == true ? 'Tracked' : 'Not tracked',
+                  ),
+                ],
+                ('Short code', '${r['code'] ?? ''}'),
+              ]),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    'Buying units',
+                    subtitle: 'E.g. one bag is 50 kg',
+                    onTap: () => Navigator.push(
+                      context,
+                      setupRoute<void>(
+                        MaterialSetupScreen(
+                          runtime: widget.runtime,
+                          ingredient: widget.ingredient,
+                          material: r,
                         ),
-                        const SizedBox(height: 8),
-                        const Text('Add a material or adjust your filters.'),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows.where(
-                  (r) => '${r['name']} ${r['code']}'.toLowerCase().contains(
-                    search,
-                  ),
-                )) ...[
-                  SettingsCard(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => open(r),
-                      child: Row(
-                        children: [
-                          icon(context),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${r['name']}',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${r['code']} / ${r['default_unit_code']}',
-                                ),
-                                const SizedBox(height: 10),
-                                SettingsStatus(r['status']),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  SettingsRow(
+                    'Branches',
+                    subtitle: 'Where it’s used and stocked',
+                    onTap: () => Navigator.push(
+                      context,
+                      setupRoute<void>(
+                        MaterialBranchesScreen(
+                          runtime: widget.runtime,
+                          ingredient: widget.ingredient,
+                          material: r,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (r['status'] != 'ARCHIVED')
+                    SettingsRow(
+                      'Edit details',
+                      onTap: c.allowed('PUT', '$base/{$idKey}') ? edit : null,
+                    ),
                 ],
-                if (c.rows.length == 200)
-                  const SettingsNote(
-                    'Showing the first 200 materials. Search or use a status filter to narrow the list.',
-                    warning: true,
-                  ),
-              ] else if (c.record case final r?) ...[
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      icon(context, size: 48),
-                      const SizedBox(height: 18),
-                      Text(
-                        '${r['name']}',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 10),
-                      SettingsStatus(r['status']),
-                      if ('${r['description'] ?? ''}'.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Text('${r['description']}'),
-                      ],
-                      const SizedBox(height: 24),
-                      Wrap(
-                        spacing: 24,
-                        runSpacing: 20,
-                        children: [
-                          for (final entry in {
-                            'Code': r['code'],
-                            'Measurement': dashboardLabel(
-                              r['measurement_family'],
-                            ),
-                            'Unit': r['default_unit_code'],
-                            'Stock control': dashboardLabel(
-                              r['inventory_control_mode'],
-                            ),
-                            if (widget.ingredient) ...{
-                              'Perishable': r['perishable'] == true
-                                  ? 'Yes'
-                                  : 'No',
-                              'Expiry tracking': r['requires_expiry'] == true
-                                  ? 'Required'
-                                  : 'Not required',
-                            },
-                          }.entries)
-                            SizedBox(
-                              width: 140,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    entry.key,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    '${entry.value}',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SettingsLink(
-                  'Unit conversions',
-                  Icons.swap_horiz_rounded,
-                  subtitle:
-                      'Define how purchase units convert to the default unit.',
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      MaterialSetupScreen(
-                        runtime: widget.runtime,
-                        ingredient: widget.ingredient,
-                        material: r,
-                      ),
+              ),
+              if (r['status'] != 'ARCHIVED')
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      'Archive $noun',
+                      danger: true,
+                      onTap: c.allowed('POST', '$base/{$idKey}/archive')
+                          ? archive
+                          : null,
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                SettingsLink(
-                  'Branch configuration',
-                  Icons.hub_outlined,
-                  subtitle: 'Set availability and production stock mapping.',
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      MaterialBranchesScreen(
-                        runtime: widget.runtime,
-                        ingredient: widget.ingredient,
-                        material: r,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (r['status'] != 'ARCHIVED') ...[
-                  SettingsAction(
-                    'Edit details',
-                    busy: c.busy,
-                    onPressed: c.allowed('PUT', '$base/{$idKey}') ? edit : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Archive $noun',
-                    danger: true,
-                    onPressed: c.allowed('POST', '$base/{$idKey}/archive')
-                        ? archive
-                        : null,
-                  ),
-                ],
-              ],
             ],
           ],
-        ),
-      ),
-    ),
+        ],
+      );
+    },
   );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/contracts/vendor_contract.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import 'purchasing_forms.dart';
 
@@ -88,12 +89,12 @@ class _PurchaseReceivingScreenState extends State<PurchaseReceivingScreen> {
     final body = await purchaseForm(
       context,
       wrong
-          ? 'Inspect wrong item'
-          : 'Inspect ${po?['supplier_sku_snapshot'] ?? 'delivery'}',
+          ? 'Wrong item'
+          : '${po?['product_name_snapshot'] ?? po?['supplier_sku_snapshot'] ?? 'Item'}',
       [
         if (wrong) ...[
-          f('wrong_item_reference', 'Wrong item reference', required: true),
-          f('purchase_unit_code', 'Purchase unit', required: true),
+          f('wrong_item_reference', 'What arrived', required: true),
+          f('purchase_unit_code', 'Unit', required: true),
         ],
         for (final key in [
           'delivered_quantity',
@@ -104,7 +105,13 @@ class _PurchaseReceivingScreenState extends State<PurchaseReceivingScreen> {
         ])
           f(
             key,
-            key.replaceAll('_', ' '),
+            switch (key) {
+              'delivered_quantity' => 'How many came',
+              'accepted_quantity' => 'How many you accept',
+              'damaged_quantity' => 'Damaged',
+              'rejected_quantity' => 'Rejected',
+              _ => 'Missing',
+            },
             kind: 'number',
             required: true,
             initial:
@@ -114,17 +121,17 @@ class _PurchaseReceivingScreenState extends State<PurchaseReceivingScreen> {
                 ? remaining
                 : 0,
           ),
-        f('quality_issue', 'Quality issue', kind: 'bool', initial: false),
-        f('quality_notes', 'Quality notes', kind: 'notes'),
+        f('quality_issue', 'Quality problem', kind: 'bool', initial: false),
+        f('quality_notes', 'What was wrong', kind: 'notes'),
         f(
           'actual_unit_cost_minor',
-          'Actual unit cost (${widget.order['currency_code']})',
+          'Price each on the invoice',
           kind: 'money',
           initial: po?['unit_cost_minor'],
         ),
         f('lot_number', 'Lot number'),
         f('batch_number', 'Batch number'),
-        f('manufactured_at', 'Manufactured date', kind: 'date'),
+        f('manufactured_at', 'Made on', kind: 'date'),
         f('best_before_at', 'Best before', kind: 'date'),
         f('expires_at', 'Expiry date', kind: 'date'),
       ],
@@ -146,111 +153,78 @@ class _PurchaseReceivingScreenState extends State<PurchaseReceivingScreen> {
     });
   }
 
+  String name(Object? poLineId) {
+    final po = poLines.where((p) => p['id'] == poLineId).firstOrNull;
+    return '${po?['product_name_snapshot'] ?? po?['supplier_sku_snapshot'] ?? 'Item'}';
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Inspect delivery')),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SettingsAction(
-          'Review inspection',
-          onPressed: lines.isEmpty ? null : () => Navigator.pop(context, lines),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final todo = poLines
+        .where((p) => !lines.any((l) => l['purchase_order_line_id'] == p['id']))
+        .toList();
+    return GrowPage(
+      bottom: SettingsAction(
+        'Save check',
+        onPressed: lines.isEmpty ? null : () => Navigator.pop(context, lines),
+      ),
+      children: [
+        const GrowTitle(
+          'Check the delivery',
+          subtitle:
+              'For each item, say how many came and how many you accept. Only accepted items go into stock.',
         ),
-      ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const SettingsCard(
-            child: Text(
-              'Record delivered, accepted, damaged and rejected purchase units. Only accepted quantities are posted to inventory.',
-            ),
+        if (todo.isNotEmpty)
+          SettingsGroup(
+            title: 'To check',
+            children: [
+              for (final po in todo)
+                SettingsRow(
+                  name(po['id']),
+                  subtitle:
+                      '${po['purchase_quantity']} ordered${(po['received_purchase_quantity'] as num? ?? 0) > 0 ? ' · ${po['received_purchase_quantity']} already received' : ''}',
+                  onTap: () => edit(poId: po['id']),
+                ),
+            ],
           ),
-          const SizedBox(height: 20),
-          for (final po in poLines.where(
-            (p) => !lines.any((l) => l['purchase_order_line_id'] == p['id']),
-          )) ...[
-            SettingsLink(
-              'Inspect ${po['supplier_sku_snapshot']}',
-              Icons.fact_check_outlined,
-              subtitle:
-                  '${po['purchase_quantity']} ordered · ${po['received_purchase_quantity']} previously accepted',
-              onTap: () => edit(poId: po['id']),
-            ),
-            const SizedBox(height: 12),
-          ],
-          for (var i = 0; i < lines.length; i++) ...[
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    lines[i]['wrong_item'] == true
-                        ? 'Wrong item: ${lines[i]['wrong_item_reference']}'
-                        : '${poLines.where((p) => p['id'] == lines[i]['purchase_order_line_id']).firstOrNull?['supplier_sku_snapshot']}',
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                    ),
+        if (lines.isNotEmpty)
+          SettingsGroup(
+            title: 'Checked',
+            children: [
+              for (var i = 0; i < lines.length; i++)
+                SettingsRow(
+                  lines[i]['wrong_item'] == true
+                      ? 'Wrong item: ${lines[i]['wrong_item_reference']}'
+                      : name(lines[i]['purchase_order_line_id']),
+                  subtitle: [
+                    '${lines[i]['accepted_quantity'] ?? 0} accepted',
+                    if ((lines[i]['damaged_quantity'] as num? ?? 0) > 0)
+                      '${lines[i]['damaged_quantity']} damaged',
+                    if ((lines[i]['rejected_quantity'] as num? ?? 0) > 0)
+                      '${lines[i]['rejected_quantity']} rejected',
+                    if ((lines[i]['short_quantity'] as num? ?? 0) > 0)
+                      '${lines[i]['short_quantity']} short',
+                  ].join(' · '),
+                  trailingWidget: IconButton(
+                    tooltip: 'Remove',
+                    onPressed: () => setState(() => lines.removeAt(i)),
+                    icon: Icon(Icons.close_rounded, color: st.muted),
                   ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 14,
-                    children: [
-                      for (final key in [
-                        'delivered_quantity',
-                        'accepted_quantity',
-                        'damaged_quantity',
-                        'rejected_quantity',
-                        'short_quantity',
-                      ])
-                        SizedBox(
-                          width: 120,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${lines[i][key]}',
-                                style: const TextStyle(
-                                  fontSize: 25,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(key.replaceAll('_', ' ')),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => edit(index: i),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Edit'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => setState(() => lines.removeAt(i)),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        label: const Text('Remove'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          SettingsAction(
-            'Record wrong item',
-            secondary: true,
-            icon: Icons.report_gmailerrorred_rounded,
-            onPressed: () => edit(wrong: true),
+                  onTap: () => edit(index: i),
+                ),
+            ],
           ),
-        ],
-      ),
-    ),
-  );
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Something else arrived',
+              subtitle: 'Record a wrong item',
+              onTap: () => edit(wrong: true),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

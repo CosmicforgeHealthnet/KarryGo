@@ -4,6 +4,7 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../../core/widgets/nigerian_phone_prefix.dart';
 import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 
@@ -51,13 +52,23 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
       (f) => !['select', 'bool', 'days', 'object'].contains(f.kind),
     ))
       f.key: TextEditingController(
-        text: f.initial == null ? '' : '${f.initial}',
+        text: f.initial == null
+            ? ''
+            : ['money', 'percent'].contains(f.kind) && f.initial is num
+            ? ((f.initial as num) / 100)
+                  .toStringAsFixed(2)
+                  .replaceFirst(RegExp(r'\.00$'), '')
+            : isPhoneFieldKey(f.key)
+            ? nigerianPhoneLocal('${f.initial}')
+            : '${f.initial}',
       ),
   };
   late final values = <String, dynamic>{
     for (final f in widget.fields)
       f.key: f.kind == 'days'
           ? List<int>.from(f.initial as List? ?? [])
+          : f.kind == 'bool'
+          ? f.initial == true
           : f.initial,
   };
   String? error;
@@ -139,8 +150,12 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
             ? null
             : f.kind == 'number'
             ? int.parse(value)
+            : ['money', 'percent'].contains(f.kind)
+            ? purchaseDecimal(value)
             : f.kind == 'date'
             ? DateTime.parse(value).toUtc().toIso8601String()
+            : isPhoneFieldKey(f.key)
+            ? nigerianPhoneForSubmit(value)
             : value;
       }
       if (f.required &&
@@ -345,14 +360,20 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
         },
       );
     }
+    final phone = isPhoneFieldKey(f.key);
+    final amount = ['money', 'percent'].contains(f.kind);
     return TextFormField(
       controller: text[f.key],
       keyboardType: f.kind == 'number'
           ? TextInputType.number
+          : amount
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : phone
+          ? TextInputType.phone
           : f.kind == 'notes'
           ? TextInputType.multiline
           : TextInputType.text,
-      textCapitalization: f.kind == 'number'
+      textCapitalization: f.kind == 'number' || amount || phone
           ? TextCapitalization.none
           : TextCapitalization.sentences,
       minLines: f.kind == 'notes' ? 3 : 1,
@@ -363,11 +384,22 @@ class _ProductionFormScreenState extends State<ProductionFormScreen> {
         helperText: f.hint,
         helperMaxLines: 3,
         alignLabelWithHint: f.kind == 'notes',
+        prefixIcon: phone ? nigerianPhonePrefix : null,
+        hintText: phone ? nigerianPhoneHint : null,
+        prefixText: f.kind == 'money' ? '₦ ' : null,
+        suffixText: f.kind == 'percent' ? '%' : null,
       ),
       validator: (value) {
+        if (phone) return validateNigerianPhone(value, required: f.required);
         final v = (value ?? '').trim();
         if (v.isEmpty) {
           return f.required ? 'Enter ${f.label.toLowerCase()}.' : null;
+        }
+        if (amount) {
+          final n = purchaseDecimal(v);
+          if (n == null) return 'Enter an amount, e.g. 1500 or 12.50.';
+          if (n < f.min) return 'Enter a bigger amount.';
+          if (f.max != null && n > f.max!) return 'That amount is too big.';
         }
         if (f.kind == 'number') {
           final n = int.tryParse(v);

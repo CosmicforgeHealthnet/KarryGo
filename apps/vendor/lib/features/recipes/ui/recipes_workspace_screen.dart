@@ -1,15 +1,13 @@
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/network/vendor_feature_api.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/recipes_workspace_controller.dart';
 import 'recipe_requirements_screen.dart';
@@ -189,15 +187,29 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     bool danger = false,
     Map<String, String> query = const {},
   }) async {
+    final what = route.endsWith('/archive')
+        ? (
+            'Archive this recipe?',
+            'It moves to Archived. You can still see it there.',
+          )
+        : route.endsWith('/retire')
+        ? (
+            'Retire this version?',
+            'It stops being used. You can turn on another version.',
+          )
+        : route.endsWith('/activate')
+        ? (
+            'Turn on this version?',
+            'It becomes the recipe your kitchen uses and costs from.',
+          )
+        : route.endsWith('/snapshots')
+        ? (
+            'Save this cost?',
+            'We keep a record of it so you can compare later.',
+          )
+        : ('Remove everything?', 'This clears the list for this version.');
     if (confirm &&
-        (!await confirmSettings(
-              context,
-              danger ? 'Confirm this action?' : 'Save this snapshot?',
-              danger
-                  ? 'This updates the saved recipe lifecycle.'
-                  : 'This records immutable cost evidence.',
-              danger: danger,
-            ) ||
+        (!await confirmSettings(context, what.$1, what.$2, danger: danger) ||
             !mounted)) {
       return null;
     }
@@ -210,10 +222,10 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       query: query,
     );
     if (!mounted) return result;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: result == null ? 'Change needs attention' : 'Changes saved',
-      message: c.error ?? 'The latest recipe record is ready.',
+      title: result == null ? 'Couldn’t save' : 'Saved',
+      message: c.error ?? '',
       success: result != null,
       warning: result == null,
     );
@@ -258,21 +270,13 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
   }
 
   Future<void> createRecipe() async {
-    final type = await purchaseForm(context, 'Recipe target', [
-      PurchaseField(
-        'target_type',
-        'Catalogue type',
-        kind: 'select',
-        required: true,
-        options: purchaseEnums([
-          'FOOD_ITEM',
-          'PASTRY_PRODUCT',
-          'CLOUD_KITCHEN_PACKAGE',
-        ]),
-        initial: 'FOOD_ITEM',
-      ),
-    ]);
-    if (type == null || !mounted) return;
+    final kind = await growPick(context, 'What is the recipe for?', const {
+      'FOOD_ITEM': 'A dish on your menu',
+      'PASTRY_PRODUCT': 'A pastry or cake',
+      'CLOUD_KITCHEN_PACKAGE': 'A cloud kitchen package',
+    }, selected: 'FOOD_ITEM');
+    if (kind == null || kind.isEmpty || !mounted) return;
+    final type = {'target_type': kind};
     setState(() => discovering = true);
     try {
       final app = widget.runtime.backend;
@@ -326,12 +330,10 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
           .toList();
       if (!mounted) return;
       if (active.isEmpty) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'No catalogue targets',
-          message:
-              'Create an eligible catalogue item before adding its recipe.',
-          success: false,
+          title: 'Nothing to add a recipe to',
+          message: 'Add the dish or product to your catalogue first.',
           warning: true,
         );
         return;
@@ -339,11 +341,11 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       final mock = widget.runtime.mode == VendorDataMode.mock;
       final body = await purchaseForm(
         context,
-        'Create recipe',
+        'New recipe',
         [
           PurchaseField(
             'target_ref',
-            'Catalogue item',
+            'Dish or product',
             kind: 'select',
             required: true,
             options: purchaseChoices(active),
@@ -354,13 +356,16 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
             'Recipe name',
             required: true,
             initial: mock ? 'Kitchen preparation' : null,
+            hint: 'E.g. “Party jollof, 10 portions”.',
           ),
-          PurchaseField(
+          const PurchaseField(
             'internal_description',
-            'Internal description',
+            'Notes for your team',
             kind: 'notes',
           ),
         ],
+        subtitle: 'Link it to what you sell. You add ingredients next.',
+        submitLabel: 'Create recipe',
         validate: (body) =>
             '${body['name']}'.length > 200 ||
                 '${body['internal_description'] ?? ''}'.length > 4000
@@ -377,18 +382,12 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
           params: {'itemId': '${body['target_ref']}'},
         );
         if (variants.isNotEmpty && mounted) {
-          final selected = await purchaseForm(context, 'Recipe variant', [
-            PurchaseField(
-              'target_variant_ref',
-              'Variant',
-              kind: 'select',
-              required: true,
-              options: {'': 'Base item', ...purchaseChoices(variants)},
-              initial: '',
-            ),
-          ]);
+          final selected = await growPick(context, 'Which size or option?', {
+            '': 'The standard dish',
+            ...purchaseChoices(variants),
+          }, selected: '');
           if (selected == null) return;
-          body['target_variant_ref'] = selected['target_variant_ref'];
+          body['target_variant_ref'] = selected;
         }
       }
       if (!mounted) return;
@@ -401,12 +400,10 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       }
     } catch (_) {
       if (mounted) {
-        await showOrderFeedback(
+        await settingsFeedback(
           context,
-          title: 'Catalogue unavailable',
-          message:
-              'This catalogue type could not be loaded. Check access and branch capability.',
-          success: false,
+          title: 'Couldn’t load your catalogue',
+          message: 'Check your connection, then try again.',
           warning: true,
         );
       }
@@ -420,51 +417,58 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     final mock = widget.runtime.mode == VendorDataMode.mock && !edit;
     final body = await purchaseForm(
       context,
-      edit ? 'Edit draft yield' : 'Create draft version',
+      edit ? 'What it makes' : 'New version',
       [
         PurchaseField(
-          'internal_notes',
-          'Internal notes',
-          kind: 'notes',
-          initial: row['internal_notes'],
-        ),
-        PurchaseField(
           'expected_output_numerator',
-          'Recipe makes (quantity)',
+          'Makes how many',
           kind: 'number',
           required: true,
           min: 1,
           initial: row['expected_output_numerator'] ?? (mock ? 1 : null),
         ),
         PurchaseField(
-          'expected_output_denominator',
-          'Divided by (usually 1)',
-          kind: 'number',
-          required: true,
-          min: 1,
-          initial: row['expected_output_denominator'] ?? 1,
-        ),
-        PurchaseField(
           'output_unit_code',
-          'Output unit',
+          'Of what',
           required: true,
-          initial: row['output_unit_code'] ?? (mock ? 'SERVING' : null),
+          initial: row['output_unit_code'] ?? (mock ? 'SERVING' : 'SERVING'),
+          hint: 'E.g. serving, plate, tray, litre.',
         ),
         PurchaseField(
           'serving_count',
-          'Serving count',
+          'Servings',
           kind: 'number',
           initial: row['serving_count'] ?? (mock ? 1 : null),
         ),
         PurchaseField(
           'expected_waste_bps',
-          'Expected waste (%)',
+          'Expected waste',
           kind: 'percent',
           required: true,
           max: 9999,
           initial: row['expected_waste_bps'] ?? 0,
+          hint: 'What usually gets lost while cooking.',
+        ),
+        PurchaseField(
+          'internal_notes',
+          'Notes for the kitchen',
+          kind: 'notes',
+          initial: row['internal_notes'],
+        ),
+        PurchaseField(
+          'expected_output_denominator',
+          'Divided by',
+          kind: 'number',
+          required: true,
+          min: 1,
+          initial: row['expected_output_denominator'] ?? 1,
+          hint: 'Leave as 1 unless it makes a fraction.',
         ),
       ],
+      subtitle: edit
+          ? null
+          : 'Say how much one batch makes. You add ingredients next.',
+      submitLabel: edit ? 'Save' : 'Create version',
       validate: (body) =>
           '${body['output_unit_code']}'.length > 80 ||
               '${body['internal_notes'] ?? ''}'.length > 4000
@@ -519,11 +523,10 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     );
     if (!mounted) return null;
     if (result == null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'Validation unavailable',
-        message: c.error ?? 'Refresh and try again.',
-        success: false,
+        title: 'Couldn’t check it',
+        message: c.error ?? 'Please try again.',
         warning: true,
       );
       return null;
@@ -531,20 +534,33 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     final issues = c.collection(result['issues']);
     await settingsSheet<void>(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SettingsHeading(
-            result['valid'] == true ? 'Ready for activation' : 'Changes needed',
-          ),
-          for (final issue in issues) SettingsNote('${issue['message']}'),
-          if (result['valid'] == true)
-            const Text('The server found no activation issues.'),
-          const SizedBox(height: 20),
-          SettingsAction('Done', onPressed: () => Navigator.pop(context)),
-        ],
+      Builder(
+        builder: (context) {
+          final st = SettingsStyle(context);
+          final ok = result['valid'] == true;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ok ? 'All good' : 'A few things to fix',
+                style: st.t(20, w: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                ok
+                    ? 'This version is ready to turn on.'
+                    : 'Fix these, then check again.',
+                style: st.t(14, c: st.muted),
+              ),
+              const SizedBox(height: 16),
+              for (final issue in issues)
+                GrowNotice('${issue['message']}', tone: GrowTone.attention),
+            ],
+          );
+        },
       ),
+      footer: SettingsAction('Done', onPressed: () => Navigator.pop(context)),
     );
     return result;
   }
@@ -565,10 +581,10 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
   }
 
   Future<void> scale() async {
-    final body = await purchaseForm(context, 'Scale requirements', [
+    final body = await purchaseForm(context, 'Bigger or smaller batch', [
       PurchaseField(
         'output_numerator',
-        'Target quantity',
+        'How many do you want to make',
         kind: 'number',
         required: true,
         min: 1,
@@ -576,7 +592,7 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       ),
       PurchaseField(
         'output_denominator',
-        'Divided by (usually 1)',
+        'Divided by',
         kind: 'number',
         required: true,
         min: 1,
@@ -584,13 +600,13 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       ),
       PurchaseField(
         'output_unit_code',
-        'Output unit',
+        'Of what',
         kind: 'select',
         required: true,
         options: {'${v!['output_unit_code']}': '${v!['output_unit_code']}'},
         initial: v!['output_unit_code'],
       ),
-    ]);
+    ], submitLabel: 'Work it out');
     if (body == null || !mounted) return;
     final result = await c.save(
       method: 'POST',
@@ -600,489 +616,554 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     );
     if (!mounted) return;
     if (result == null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'Could not scale recipe',
-        message: c.error ?? 'Try again.',
-        success: false,
+        title: 'Couldn’t work it out',
+        message: c.error ?? 'Please try again.',
         warning: true,
       );
       return;
     }
     await settingsSheet<void>(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SettingsHeading('Scaled requirements'),
-          const Text('This preview does not change the saved recipe.'),
-          const SizedBox(height: 16),
-          for (final r in c.collection(result['requirements']))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                '${dashboardLabel(r['kind'])}: ${r['reference_id']}\n${r['quantity_numerator']} / ${r['quantity_denominator']} ${r['unit_code']}',
+      Builder(
+        builder: (context) {
+          final st = SettingsStyle(context);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('You’ll need', style: st.t(20, w: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(
+                'For ${qty(body['output_numerator'], body['output_denominator'])} ${unit(body['output_unit_code'])}. Your recipe stays the same.',
+                style: st.t(14, c: st.muted),
               ),
+              const SizedBox(height: 16),
+              SettingsGroup(
+                children: [
+                  for (final r in c.collection(result['requirements']))
+                    SettingsRow(
+                      materialNames['${r['reference_id']}'] ??
+                          (r['kind'] == 'PACKAGING'
+                              ? 'Packaging'
+                              : 'Ingredient'),
+                      trailing:
+                          '${qty(r['quantity_numerator'], r['quantity_denominator'])} ${unit(r['unit_code'])}'
+                              .trim(),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+      footer: SettingsAction('Done', onPressed: () => Navigator.pop(context)),
+    );
+  }
+
+  String qty(Object? n, Object? d) {
+    final a = n is num ? n : num.tryParse('$n') ?? 0;
+    final b = d is num && d != 0 ? d : num.tryParse('$d') ?? 1;
+    final v = a / (b == 0 ? 1 : b);
+    return v == v.roundToDouble()
+        ? growNumber(v)
+        : v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+  }
+
+  String unit(Object? code) {
+    final u = '${code ?? ''}'.toLowerCase().replaceAll('_', ' ');
+    return switch (u) {
+      'serving' => 'servings',
+      'portion' => 'portions',
+      'piece' || 'pc' || 'pcs' => 'pieces',
+      'each' || 'ea' => '',
+      _ => u,
+    };
+  }
+
+  (String, int) state(Object? s) => switch ('$s') {
+    'ACTIVE' => ('In use', 0),
+    'DRAFT' => ('Draft', 1),
+    'RETIRED' => ('Retired', 1),
+    'ARCHIVED' => ('Archived', 1),
+    _ => (dashboardLabel(s), 1),
+  };
+
+  String money(Object? minor, Object? currency) =>
+      minor == null ? '–' : growMoney(minor, currency ?? 'NGN');
+
+  Widget costCard(JsonObject r) {
+    final st = SettingsStyle(context);
+    final cur = r['currency'] ?? 'NGN';
+    final lines = c.collection(r['components']);
+    final complete = '${r['completeness']}' == 'COMPLETE';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!complete)
+            const GrowNotice(
+              'Some ingredients have no price yet, so this total is lower than the real cost.',
+              tone: GrowTone.attention,
             ),
-          SettingsAction('Done', onPressed: () => Navigator.pop(context)),
+          GrowStats(
+            [
+              (money(r['total_cost_minor'], cur), 'Total cost'),
+              if (r['cost_per_serving_minor'] != null)
+                (money(r['cost_per_serving_minor'], cur), 'Per serving'),
+              if (r['cost_per_serving_minor'] == null &&
+                  r['cost_per_unit_minor'] != null)
+                (money(r['cost_per_unit_minor'], cur), 'Per unit'),
+            ],
+            footer: r['calculated_at'] == null
+                ? null
+                : 'Worked out ${growWhen(r['calculated_at']).toLowerCase()}',
+          ),
+          const SizedBox(height: 20),
+          GrowFacts(title: 'Where the cost comes from', [
+            ('Ingredients', money(r['ingredient_cost_minor'], cur)),
+            ('Packaging', money(r['packaging_cost_minor'], cur)),
+            ('Expected waste', money(r['waste_cost_minor'], cur)),
+          ]),
+          if (lines.isNotEmpty)
+            SettingsGroup(
+              title: 'Each item',
+              children: [
+                for (final line in lines)
+                  SettingsRow(
+                    materialNames['${line['subject_ref']}'] ??
+                        (line['subject_type'] == 'PACKAGING_MATERIAL'
+                            ? 'Packaging'
+                            : 'Ingredient'),
+                    subtitle: line['incomplete_reason'] != null
+                        ? 'No price yet'
+                        : null,
+                    trailing: line['component_cost_minor'] == null
+                        ? '–'
+                        : money(
+                            line['component_cost_minor'],
+                            line['currency'] ?? cur,
+                          ),
+                  ),
+              ],
+            ),
+          if (lines.isEmpty && r['total_cost_minor'] == null)
+            Text(
+              'Add ingredients with prices to see the cost.',
+              style: st.t(14, c: st.muted),
+            ),
         ],
       ),
     );
   }
 
-  Widget card(JsonObject row, VoidCallback onTap, {String? label}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: SettingsCard(
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          children: [
-            Icon(
-              Icons.menu_book_outlined,
-              color: KarryamColors.tealInk.forInk(context),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label ?? '${row['name']}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  SettingsStatus(row['status']),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded),
-          ],
-        ),
+  List<Widget> listPage() {
+    return [
+      const GrowTitle(
+        'Recipes',
+        subtitle:
+            'What goes into each dish, so you know what to buy and what it costs.',
       ),
-    ),
-  );
-  Widget costCard(JsonObject r) => SettingsCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          dashboardLabel(r['calculation_type']),
-          style: Theme.of(context).textTheme.titleLarge,
+      if (c.rows.isNotEmpty || status.isNotEmpty || search.isNotEmpty) ...[
+        SettingsAction(
+          'New recipe',
+          busy: discovering || c.busy,
+          onPressed: c.writable && !discovering ? createRecipe : null,
         ),
-        const SizedBox(height: 12),
-        Text(dashboardLabel(r['completeness'])),
         const SizedBox(height: 20),
-        Wrap(
-          spacing: 20,
-          runSpacing: 20,
+        TextField(
+          decoration: const InputDecoration(
+            hintText: 'Search recipes',
+            prefixIcon: Icon(Icons.search_rounded),
+          ),
+          onChanged: (value) {
+            setState(() => search = value.trim());
+            searchTimer?.cancel();
+            searchTimer = Timer(const Duration(milliseconds: 400), () {
+              c.searchQuery = search;
+              unawaited(load());
+            });
+          },
+        ),
+        const SizedBox(height: 16),
+        GrowFilters(
+          const {'': 'All', 'ACTIVE': 'Active', 'ARCHIVED': 'Archived'},
+          selected: status,
+          onSelect: (s) {
+            setState(() => status = s);
+            unawaited(load());
+          },
+        ),
+      ],
+      if (!c.stale && c.rows.isEmpty)
+        status.isEmpty && search.isEmpty
+            ? GrowEmpty(
+                icon: Icons.menu_book_outlined,
+                title: 'No recipes yet',
+                message:
+                    'Pick a dish from your menu and list what goes into it. We’ll work out the cost for you.',
+                action: 'Add a recipe',
+                onAction: c.writable && !discovering ? createRecipe : null,
+              )
+            : const GrowEmpty(
+                icon: Icons.search_off_rounded,
+                title: 'No matches',
+                message: 'Try another search or filter.',
+              )
+      else if (c.rows.isNotEmpty)
+        SettingsGroup(
           children: [
-            for (final entry in {
-              'Total': r['total_cost_minor'],
-              'Ingredients': r['ingredient_cost_minor'],
-              'Packaging': r['packaging_cost_minor'],
-              'Waste': r['waste_cost_minor'],
-              'Per serving': r['cost_per_serving_minor'],
-              'Per unit': r['cost_per_unit_minor'],
-            }.entries)
-              SizedBox(
-                width: 140,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(entry.key),
-                    const SizedBox(height: 6),
-                    Text(
-                      entry.value == null
-                          ? 'Unavailable'
-                          : dashboardMoney(
-                              entry.value,
-                              '${r['currency'] ?? 'NGN'}',
-                            ),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
-                ),
+            for (final r in c.rows)
+              SettingsRow(
+                '${r['name']}',
+                subtitle: switch ('${r['target_type']}') {
+                  'PASTRY_PRODUCT' => 'Pastry product',
+                  'CLOUD_KITCHEN_PACKAGE' => 'Cloud kitchen package',
+                  _ => 'Menu dish',
+                },
+                trailingWidget: r['status'] == 'ARCHIVED'
+                    ? const GrowTag('Archived')
+                    : null,
+                onTap: () =>
+                    open(recipeId: '${r['id']}', branchId: '${r['branch_id']}'),
               ),
           ],
         ),
-        if (r['calculated_at'] != null) ...[
-          const SizedBox(height: 16),
-          Text(supportDate(r['calculated_at'])),
-        ],
-        for (final line in c.collection(r['components'])) ...[
-          const Divider(height: 32),
-          Text(
-            '${dashboardLabel(line['subject_type'])}: ${materialNames[line['subject_ref']] ?? line['subject_ref']}',
+    ];
+  }
+
+  List<Widget> recipePage(JsonObject row) {
+    final active = versions.where((r) => r['status'] == 'ACTIVE').firstOrNull;
+    final drafts = versions.where((r) => r['status'] == 'DRAFT').toList();
+    final archived = row['status'] == 'ARCHIVED';
+    return [
+      GrowTitle(
+        '${row['name']}',
+        subtitle: '${row['internal_description'] ?? ''}'.isEmpty
+            ? null
+            : '${row['internal_description']}',
+        trailing: archived ? const GrowTag('Archived') : null,
+      ),
+      if (active == null && !archived)
+        GrowNotice(
+          drafts.isEmpty
+              ? 'Start a version and list its ingredients. Turn it on when it’s right.'
+              : 'Your draft isn’t in use yet. Open it, check it and turn it on.',
+          tone: GrowTone.attention,
+        ),
+      if (active != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: GrowStats([
+            (
+              '${qty(active['expected_output_numerator'], active['expected_output_denominator'])} ${unit(active['output_unit_code'])}'
+                  .trim(),
+              'Makes',
+            ),
+            (
+              '${((active['expected_waste_bps'] as num? ?? 0) / 100).toStringAsFixed(0)}%',
+              'Expected waste',
+            ),
+          ], footer: 'Version ${active['version_number']} is in use'),
+        ),
+      if (versions.isNotEmpty)
+        SettingsGroup(
+          title: 'Versions',
+          children: [
+            for (final r in versions)
+              Builder(
+                builder: (context) {
+                  final (word, level) = state(r['status']);
+                  return SettingsRow(
+                    'Version ${r['version_number']}',
+                    subtitle: r['created_at'] == null
+                        ? null
+                        : 'Made ${growDate(r['created_at'])}',
+                    trailingWidget: GrowTag(word, level: level),
+                    onTap: () => open(versionId: '${r['id']}'),
+                  );
+                },
+              ),
+          ],
+        ),
+      if (!archived)
+        SettingsAction(
+          versions.isEmpty ? 'Start the first version' : 'New version',
+          secondary: versions.isNotEmpty,
+          busy: c.busy,
+          onPressed: c.writable ? () => versionForm() : null,
+        ),
+      const SizedBox(height: 24),
+      SettingsGroup(
+        title: 'Cost',
+        children: [
+          if (active != null)
+            SettingsRow(
+              'What it costs now',
+              onTap: () =>
+                  open(branchId: '${row['branch_id']}', view: 'cost-current'),
+            ),
+          SettingsRow(
+            'Saved costs',
+            subtitle: 'Costs you saved over time',
+            onTap: () => open(view: 'cost-history'),
           ),
-          const SizedBox(height: 6),
-          Text(
-            line['component_cost_minor'] == null
-                ? 'Cost unavailable'
-                : dashboardMoney(
-                    line['component_cost_minor'],
-                    '${line['currency'] ?? r['currency']}',
-                  ),
-          ),
-          if (line['incomplete_reason'] != null)
-            Text(dashboardLabel(line['incomplete_reason'])),
-          Text(dashboardLabel(line['cost_source'])),
         ],
+      ),
+      if (!archived)
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Archive recipe',
+              subtitle: active != null
+                  ? 'Retire the version in use first'
+                  : null,
+              danger: true,
+              onTap: c.writable && active == null
+                  ? () => command(
+                      'POST',
+                      '$recipePath/archive',
+                      {},
+                      version: row['version'] as int,
+                      confirm: true,
+                      danger: true,
+                    )
+                  : null,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> versionPage(JsonObject ver) {
+    final st = SettingsStyle(context);
+    final draft = ver['status'] == 'DRAFT';
+    final (word, level) = state(ver['status']);
+    final editable = c.writable && recipe?['status'] != 'ARCHIVED';
+    Widget lines(bool packaging) {
+      final rows = c.collection(
+        c.record![packaging ? 'packaging_requirements' : 'components'],
+      );
+      final id = packaging ? 'packaging_material_id' : 'ingredient_id';
+      return SettingsGroup(
+        title: packaging ? 'Packaging' : 'Ingredients',
+        children: [
+          if (rows.isEmpty)
+            SettingsRow(
+              packaging ? 'No packaging added' : 'No ingredients added',
+              subtitle: draft ? 'Tap to add' : null,
+              onTap: draft && editable ? () => requirements(packaging) : null,
+            ),
+          for (final line in rows)
+            SettingsRow(
+              materialNames['${line[id]}'] ??
+                  (packaging ? 'Packaging item' : 'Ingredient'),
+              trailing:
+                  '${qty(line['quantity_numerator'], line['quantity_denominator'])} ${unit(line['unit_code'])}'
+                      .trim(),
+              subtitle:
+                  line['normalization_status'] != null &&
+                      line['normalization_status'] != 'NORMALIZED'
+                  ? 'Unit needs checking'
+                  : null,
+            ),
+          if (rows.isNotEmpty && draft)
+            SettingsRow(
+              packaging ? 'Edit packaging' : 'Edit ingredients',
+              onTap: editable ? () => requirements(packaging) : null,
+            ),
+        ],
+      );
+    }
+
+    return [
+      GrowTitle(
+        'Version ${ver['version_number']}',
+        subtitle: '${recipe?['name'] ?? ''}',
+        trailing: GrowTag(word, level: level),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: GrowStats([
+          (
+            '${qty(ver['expected_output_numerator'], ver['expected_output_denominator'])} ${unit(ver['output_unit_code'])}'
+                .trim(),
+            'Makes',
+          ),
+          if (ver['serving_count'] != null)
+            (growNumber(ver['serving_count']), 'Servings'),
+          (
+            '${((ver['expected_waste_bps'] as num? ?? 0) / 100).toStringAsFixed(0)}%',
+            'Waste',
+          ),
+        ]),
+      ),
+      if ('${ver['internal_notes'] ?? ''}'.isNotEmpty)
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          margin: const EdgeInsets.only(bottom: 24),
+          decoration: st.box(),
+          child: Text(
+            '${ver['internal_notes']}',
+            style: st.t(15).copyWith(height: 1.5),
+          ),
+        ),
+      lines(false),
+      lines(true),
+      if (draft) ...[
+        SettingsAction(
+          'Check and turn on',
+          busy: c.busy,
+          onPressed: editable ? () => lifecycle('activate') : null,
+        ),
+        const SizedBox(height: 24),
       ],
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'See the cost',
+            onTap: () => open(
+              versionId: widget.versionId,
+              branchId: '${recipe!['branch_id']}',
+              view: 'cost-preview',
+            ),
+          ),
+          if (c.writable)
+            SettingsRow(
+              'Make a bigger or smaller batch',
+              subtitle: 'See how much of each you need',
+              onTap: scale,
+            ),
+          if (draft) ...[
+            SettingsRow(
+              'Edit what it makes',
+              onTap: editable ? () => versionForm(edit: true) : null,
+            ),
+            SettingsRow(
+              'Check for problems',
+              onTap: c.writable ? validation : null,
+            ),
+          ],
+        ],
+      ),
+      if (ver['status'] == 'ACTIVE')
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Retire this version',
+              subtitle: 'Stop using it',
+              danger: true,
+              onTap: c.writable ? () => lifecycle('retire') : null,
+            ),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> costPage() => [
+    GrowTitle(
+      switch (widget.view) {
+        'cost-history' => 'Saved costs',
+        'cost-latest' => 'Last saved cost',
+        'cost-preview' => 'Cost of this version',
+        _ => 'What it costs now',
+      },
+      subtitle: switch (widget.view) {
+        'cost-history' => 'Costs you saved, newest first.',
+        'cost-preview' => 'Based on today’s ingredient prices.',
+        _ => null,
+      },
     ),
-  );
+    if (c.record != null) costCard(c.record!),
+    for (final r in c.rows) costCard(r),
+    if (!c.stale && c.record == null && c.rows.isEmpty)
+      const GrowEmpty(
+        icon: Icons.receipt_long_outlined,
+        title: 'No saved costs yet',
+        message: 'Open a version, see its cost and save it to keep a record.',
+      ),
+    if (widget.view == 'cost-preview') ...[
+      SettingsAction(
+        'Save this cost',
+        busy: c.busy,
+        onPressed: c.writable
+            ? () => command(
+                'POST',
+                '/api/v1/vendor/recipe-cost/versions/{versionId}/snapshots',
+                {},
+                parameters: {'versionId': widget.versionId!},
+                query: {'branch_id': widget.branchId!},
+                confirm: true,
+              )
+            : null,
+      ),
+      const SizedBox(height: 12),
+      SettingsGroup(
+        children: [
+          SettingsRow(
+            'Last saved cost',
+            onTap: () => open(versionId: widget.versionId, view: 'cost-latest'),
+          ),
+        ],
+      ),
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(
-          cost
-              ? 'Recipe costs'
-              : widget.versionId != null
-              ? 'Recipe version'
-              : 'Recipes',
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: preparing || c.busy || discovering ? null : () => load(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+    builder: (_, _) => GrowPage(
+      onRefresh: load,
+      children: [
+        if (preparing || c.loading)
+          const PremiumSkeleton(detail: true)
+        else ...[
+          if (loadError != null)
+            GrowNotice(
+              'Couldn’t load this recipe. Pull down to try again.',
+              tone: GrowTone.danger,
+              action: 'Try again',
+              onAction: load,
+            ),
+          if (c.error != null && loadError == null)
+            GrowNotice(c.error!, tone: GrowTone.danger),
+          if (c.pending != null)
+            GrowNotice(
+              'Your last change hasn’t been confirmed yet.',
+              tone: GrowTone.attention,
+              action: c.blocked || c.busy ? null : 'Try again',
+              onAction: () async {
+                final result = await c.save();
+                if (!mounted) return;
+                await settingsFeedback(
+                  this.context,
+                  title: result == null ? 'Still not confirmed' : 'Confirmed',
+                  message: c.error ?? '',
+                  success: result != null,
+                  warning: result == null,
+                );
+                if (result != null && mounted) await load();
+              },
+            ),
+          if (cost)
+            ...costPage()
+          else if (widget.recipeId == null)
+            ...listPage()
+          else if (widget.versionId == null && c.record != null)
+            ...recipePage(c.record!)
+          else if (v != null)
+            ...versionPage(v!),
+          if (c.hasMore)
+            SettingsAction(
+              'Show more',
+              secondary: true,
+              onPressed: c.busy ? null : () => load(more: true),
+            ),
         ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (preparing || c.loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              if (loadError != null) SettingsNote(loadError!),
-              if (c.error != null) SettingsNote(c.error!),
-              if (c.pending != null) ...[
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      const Text('A saved recipe change needs confirmation.'),
-                      const SizedBox(height: 16),
-                      SettingsAction(
-                        'Retry saved change',
-                        busy: c.busy,
-                        onPressed: c.blocked
-                            ? null
-                            : () async {
-                                final result = await c.save();
-                                if (mounted && context.mounted) {
-                                  await showOrderFeedback(
-                                    context,
-                                    title: result == null
-                                        ? 'Change needs attention'
-                                        : 'Change confirmed',
-                                    message:
-                                        c.error ??
-                                        'The saved request was confirmed.',
-                                    success: result != null,
-                                    warning: result == null,
-                                  );
-                                  if (result != null && mounted) await load();
-                                }
-                              },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (cost) ...[
-                if (c.record != null) costCard(c.record!),
-                for (final r in c.rows) ...[
-                  costCard(r),
-                  const SizedBox(height: 16),
-                ],
-                if (!c.stale && c.record == null && c.rows.isEmpty)
-                  const SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(Icons.receipt_long_outlined, size: 56),
-                        SizedBox(height: 16),
-                        Text('No saved cost snapshots yet'),
-                      ],
-                    ),
-                  ),
-                if (widget.view == 'cost-preview') ...[
-                  const SizedBox(height: 20),
-                  SettingsAction(
-                    'Save cost snapshot',
-                    busy: c.busy,
-                    onPressed: c.writable
-                        ? () => command(
-                            'POST',
-                            '/api/v1/vendor/recipe-cost/versions/{versionId}/snapshots',
-                            {},
-                            parameters: {'versionId': widget.versionId!},
-                            query: {'branch_id': widget.branchId!},
-                            confirm: true,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsLink(
-                    'Latest saved snapshot',
-                    Icons.history_rounded,
-                    onTap: () =>
-                        open(versionId: widget.versionId, view: 'cost-latest'),
-                  ),
-                ],
-              ] else if (widget.recipeId == null) ...[
-                SettingsAction(
-                  'Create recipe',
-                  icon: Icons.add_rounded,
-                  busy: discovering || c.busy,
-                  onPressed: c.writable && !discovering ? createRecipe : null,
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Search recipes',
-                    prefixIcon: Icon(Icons.search_rounded),
-                  ),
-                  onChanged: (value) {
-                    setState(() => search = value.trim());
-                    searchTimer?.cancel();
-                    searchTimer = Timer(const Duration(milliseconds: 400), () {
-                      c.searchQuery = search;
-                      unawaited(load());
-                    });
-                  },
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final s in ['', 'ACTIVE', 'ARCHIVED'])
-                      ChoiceChip(
-                        label: Text(s.isEmpty ? 'All' : dashboardLabel(s)),
-                        selected: status == s,
-                        onSelected: c.busy
-                            ? null
-                            : (_) {
-                                setState(() => status = s);
-                                unawaited(load());
-                              },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (!c.stale && c.rows.isEmpty)
-                  const SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(Icons.menu_book_outlined, size: 56),
-                        SizedBox(height: 16),
-                        Text('Your recipes start here'),
-                        SizedBox(height: 8),
-                        Text(
-                          'Link a catalogue item, then build its draft version.',
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows)
-                  card(
-                    r,
-                    () => open(
-                      recipeId: '${r['id']}',
-                      branchId: '${r['branch_id']}',
-                    ),
-                  ),
-              ] else if (widget.versionId == null && c.record != null) ...[
-                SettingsHeading('${c.record!['name']}'),
-                SettingsStatus(c.record!['status']),
-                const SizedBox(height: 20),
-                if ('${c.record!['internal_description'] ?? ''}'
-                    .isNotEmpty) ...[
-                  Text('${c.record!['internal_description']}'),
-                  const SizedBox(height: 20),
-                ],
-                SettingsAction(
-                  'Create draft version',
-                  busy: c.busy,
-                  onPressed: c.writable && c.record!['status'] != 'ARCHIVED'
-                      ? () => versionForm()
-                      : null,
-                ),
-                const SizedBox(height: 20),
-                for (final row in versions)
-                  card(
-                    row,
-                    () => open(versionId: '${row['id']}'),
-                    label: 'Version ${row['version_number']}',
-                  ),
-                if (versions.any((row) => row['status'] == 'ACTIVE'))
-                  SettingsLink(
-                    'Current recipe cost',
-                    Icons.price_change_outlined,
-                    onTap: () => open(
-                      branchId: '${c.record!['branch_id']}',
-                      view: 'cost-current',
-                    ),
-                  ),
-                SettingsLink(
-                  'Cost history',
-                  Icons.history_rounded,
-                  onTap: () => open(view: 'cost-history'),
-                ),
-                const SizedBox(height: 20),
-                if (versions.any((row) => row['status'] == 'ACTIVE'))
-                  const SettingsNote(
-                    'Retire the active version before archiving this recipe.',
-                    warning: true,
-                  ),
-                if (c.record!['status'] != 'ARCHIVED')
-                  SettingsAction(
-                    'Archive recipe',
-                    danger: true,
-                    onPressed:
-                        c.writable &&
-                            !versions.any((row) => row['status'] == 'ACTIVE')
-                        ? () => command(
-                            'POST',
-                            '$recipePath/archive',
-                            {},
-                            version: c.record!['version'] as int,
-                            confirm: true,
-                            danger: true,
-                          )
-                        : null,
-                  ),
-              ] else if (v != null) ...[
-                SettingsHeading(
-                  'Version ${v!['version_number']}',
-                  subtitle: '${recipe?['name'] ?? ''}',
-                ),
-                SettingsStatus(v!['status']),
-                const SizedBox(height: 20),
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Expected output',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '${v!['expected_output_numerator']} / ${v!['expected_output_denominator']} ${v!['output_unit_code']}',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '${v!['serving_count'] ?? 0} servings - ${((v!['expected_waste_bps'] as num) / 100).toStringAsFixed(2)}% expected waste',
-                      ),
-                      if ('${v!['internal_notes'] ?? ''}'.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text('${v!['internal_notes']}'),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                for (final packaging in [false, true]) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          packaging ? 'Packaging' : 'Ingredients',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 16),
-                        for (final line in c.collection(
-                          c.record![packaging
-                              ? 'packaging_requirements'
-                              : 'components'],
-                        ))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              '${materialNames[line[packaging ? 'packaging_material_id' : 'ingredient_id']] ?? line[packaging ? 'packaging_material_id' : 'ingredient_id']}\n${line['quantity_numerator']} / ${line['quantity_denominator']} ${line['unit_code']} - ${dashboardLabel(line['normalization_status'])}',
-                            ),
-                          ),
-                        if (v!['status'] == 'DRAFT')
-                          SettingsAction(
-                            packaging ? 'Edit packaging' : 'Edit ingredients',
-                            secondary: true,
-                            onPressed:
-                                c.writable && recipe?['status'] != 'ARCHIVED'
-                                ? () => requirements(packaging)
-                                : null,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (v!['status'] == 'DRAFT') ...[
-                  SettingsAction(
-                    'Edit yield and notes',
-                    secondary: true,
-                    onPressed: c.writable && recipe?['status'] != 'ARCHIVED'
-                        ? () => versionForm(edit: true)
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Validate recipe',
-                    secondary: true,
-                    onPressed: c.writable ? validation : null,
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Activate version',
-                    busy: c.busy,
-                    onPressed: c.writable && recipe?['status'] != 'ARCHIVED'
-                        ? () => lifecycle('activate')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (v!['status'] == 'ACTIVE') ...[
-                  SettingsAction(
-                    'Retire version',
-                    danger: true,
-                    onPressed: c.writable ? () => lifecycle('retire') : null,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (c.writable)
-                  SettingsLink(
-                    'Scale requirements',
-                    Icons.balance_outlined,
-                    onTap: () => scale(),
-                  ),
-                SettingsLink(
-                  'Cost preview',
-                  Icons.price_change_outlined,
-                  onTap: () => open(
-                    versionId: widget.versionId,
-                    branchId: '${recipe!['branch_id']}',
-                    view: 'cost-preview',
-                  ),
-                ),
-              ],
-              if (c.hasMore) ...[
-                const SizedBox(height: 16),
-                SettingsAction(
-                  'Load more',
-                  secondary: true,
-                  onPressed: c.busy ? null : () => load(more: true),
-                ),
-              ],
-            ],
-          ],
-        ),
-      ),
+      ],
     ),
   );
 }

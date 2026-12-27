@@ -218,10 +218,10 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('count-flour-1')), '8');
     await tester.enterText(find.byKey(const ValueKey('count-sugar-1')), '4');
     await tester.pump();
-    expect(find.text('Difference: -2'), findsOneWidget);
-    expect(find.text('Recorded in stock: 10 kg'), findsOneWidget);
-    expect(find.text('Recorded in stock: 4'), findsOneWidget);
-    expect(find.text('Matches stock'), findsOneWidget);
+    expect(find.textContaining('Off by -2'), findsOneWidget);
+    expect(find.textContaining('Should be 10 kg'), findsOneWidget);
+    expect(find.textContaining('Should be 4 '), findsOneWidget);
+    expect(find.textContaining('Matches'), findsOneWidget);
     await tester.ensureVisible(find.text('Save count'));
     await tester.tap(find.text('Save count'));
     await flush(tester);
@@ -235,8 +235,8 @@ void main() {
           server.calls('PUT', '/count').first.headers['idempotency-key'],
       isNotNull,
     );
-    expect(find.text('Stock count saved'), findsOneWidget);
-    expect(find.textContaining('Flour: -2'), findsOneWidget);
+    expect(find.text('Count saved'), findsOneWidget);
+    expect(find.text('-2'), findsOneWidget);
   });
 
   testWidgets('stale stock count asks for a recount in plain English', (
@@ -307,13 +307,13 @@ void main() {
       },
     ]);
     expect(server.calls('POST', '/transfers/t1/dispatch'), hasLength(1));
-    expect(find.text('Stock is on its way'), findsOneWidget);
+    expect(find.text('On its way'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('received-tl-flour-1')),
       '5',
     );
-    await tester.ensureVisible(find.text('Confirm received'));
-    await tester.tap(find.text('Confirm received'));
+    await tester.ensureVisible(find.text('Confirm what arrived'));
+    await tester.tap(find.text('Confirm what arrived'));
     await flush(tester);
     final receipt = jsonDecode(
       server.calls('POST', '/transfers/t1/receive').single.body,

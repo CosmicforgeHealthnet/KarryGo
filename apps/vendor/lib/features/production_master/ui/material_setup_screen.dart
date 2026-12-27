@@ -2,13 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/production_materials_controller.dart';
 
@@ -41,19 +40,19 @@ String? validateMaterialConversion(JsonObject body, JsonObject material) {
   if (from.isEmpty ||
       from == to ||
       to != '${material['default_unit_code']}'.toUpperCase()) {
-    return 'Use a different source unit and convert into the material default unit.';
+    return 'Pick a buying unit that is different from the usual unit.';
   }
   if (body['measurement_family'] != material['measurement_family']) {
-    return 'The measurement family must match this material.';
+    return 'It must be measured the same way as the item.';
   }
   if (body['conversion_mode'] == 'EXACT_AUTHORITATIVE' &&
       (!materialStandardUnits.contains(from) ||
           !materialStandardUnits.contains(to)) &&
       '${body['source_context'] ?? ''}'.trim().isEmpty) {
-    return 'Provide a material-specific source for a non-standard exact conversion.';
+    return 'Say where this comes from, e.g. “printed on the bag”.';
   }
   if ('${body['source_context'] ?? ''}'.length > 1000) {
-    return 'Keep the source context within 1,000 characters.';
+    return 'Keep the note under 1,000 letters.';
   }
   return null;
 }
@@ -120,62 +119,52 @@ class _MaterialBranchesScreenState extends State<MaterialBranchesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Branch configuration'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh',
-          onPressed: loading ? null : load,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (loading)
-            const PremiumSkeleton(detail: true)
-          else ...[
-            SettingsHeading(
-              '${widget.material['name']}',
-              subtitle:
-                  'Choose a branch to configure production use and stock tracking.',
-            ),
-            if (error != null) SettingsNote(error!),
-            if (error == null && branches.isEmpty)
-              const SettingsCard(
-                child: Column(
-                  children: [
-                    Icon(Icons.storefront_outlined, size: 56),
-                    SizedBox(height: 16),
-                    Text('No available branches'),
-                  ],
-                ),
-              ),
-            for (final branch in branches) ...[
-              SettingsLink(
-                '${branch['display_name'] ?? branch['name'] ?? 'Branch'}',
-                Icons.storefront_outlined,
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    MaterialSetupScreen(
-                      runtime: widget.runtime,
-                      ingredient: widget.ingredient,
-                      material: widget.material,
-                      branch: branch,
+  Widget build(BuildContext context) => GrowPage(
+    onRefresh: load,
+    children: [
+      GrowTitle(
+        'Branches',
+        subtitle:
+            'Choose a branch to set how ${widget.material['name']} is used and stocked there.',
+      ),
+      if (loading)
+        const PremiumSkeleton(detail: true)
+      else ...[
+        if (error != null)
+          GrowNotice(
+            'Couldn’t load your branches.',
+            tone: GrowTone.danger,
+            action: 'Try again',
+            onAction: load,
+          ),
+        if (error == null && branches.isEmpty)
+          const GrowEmpty(
+            icon: Icons.storefront_outlined,
+            title: 'No branches yet',
+            message: 'Add a branch in Account › Business first.',
+          ),
+        if (branches.isNotEmpty)
+          SettingsGroup(
+            children: [
+              for (final branch in branches)
+                SettingsRow(
+                  '${branch['display_name'] ?? branch['name'] ?? 'Branch'}',
+                  onTap: () => Navigator.push(
+                    context,
+                    setupRoute<void>(
+                      MaterialSetupScreen(
+                        runtime: widget.runtime,
+                        ingredient: widget.ingredient,
+                        material: widget.material,
+                        branch: branch,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
             ],
-          ],
-        ],
-      ),
-    ),
+          ),
+      ],
+    ],
   );
 }
 
@@ -256,8 +245,7 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
       c.record = null;
       if (mounted) {
         setState(
-          () => parentError =
-              'This material setup could not be loaded. Refresh before editing.',
+          () => parentError = 'Couldn’t load this. Pull down to try again.',
         );
       }
     } finally {
@@ -272,10 +260,10 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
       c.writable;
   Future<void> feedback(JsonObject? result) async {
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: result == null ? 'Change needs attention' : 'Setup saved',
-      message: c.error ?? 'Your production setup is up to date.',
+      title: result == null ? 'Couldn’t save' : 'Saved',
+      message: c.error ?? '',
       success: result != null,
       warning: result == null,
     );
@@ -289,23 +277,11 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
     final unit = '${m['default_unit_code']}';
     final body = await purchaseForm(
       context,
-      row == null ? 'Add conversion' : 'Edit conversion',
+      row == null ? 'Add a buying unit' : 'Edit buying unit',
       [
         PurchaseField(
-          'measurement_family',
-          'Measurement family',
-          kind: 'select',
-          required: true,
-          options: {
-            '${m['measurement_family']}': dashboardLabel(
-              m['measurement_family'],
-            ),
-          },
-          initial: m['measurement_family'],
-        ),
-        PurchaseField(
           'from_unit_code',
-          'From unit',
+          'You buy it by the',
           required: true,
           initial:
               r['from_unit_code'] ??
@@ -314,26 +290,11 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
                         ? 'KG'
                         : 'PACK')
                   : null),
-        ),
-        PurchaseField(
-          'to_unit_code',
-          'To default unit',
-          kind: 'select',
-          required: true,
-          options: {unit: unit},
-          initial: unit,
-        ),
-        PurchaseField(
-          'conversion_mode',
-          'Conversion use',
-          kind: 'select',
-          required: true,
-          options: purchaseEnums(['EXACT_AUTHORITATIVE', 'DISPLAY_ONLY']),
-          initial: r['conversion_mode'] ?? 'DISPLAY_ONLY',
+          hint: 'E.g. bag, carton, crate, kg.',
         ),
         PurchaseField(
           'numerator',
-          'Ratio numerator',
+          'Which holds this many ${unit.toLowerCase()}',
           kind: 'number',
           required: true,
           min: 1,
@@ -341,17 +302,29 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
           initial: r['numerator'] ?? (mock ? (unit == 'G' ? 1000 : 10) : null),
         ),
         PurchaseField(
+          'conversion_mode',
+          'Use it for',
+          kind: 'select',
+          required: true,
+          options: const {
+            'EXACT_AUTHORITATIVE': 'Stock and costs (exact)',
+            'DISPLAY_ONLY': 'Showing only (rough guide)',
+          },
+          initial: r['conversion_mode'] ?? 'DISPLAY_ONLY',
+        ),
+        PurchaseField(
           'denominator',
-          'Ratio denominator',
+          'Divided by',
           kind: 'number',
           required: true,
           min: 1,
           max: 1000000000000,
-          initial: r['denominator'] ?? (mock ? 1 : null),
+          initial: r['denominator'] ?? 1,
+          hint: 'Leave as 1.',
         ),
         PurchaseField(
           'source_context',
-          'Material-specific source',
+          'Where this comes from',
           kind: 'notes',
           initial:
               r['source_context'] ??
@@ -359,23 +332,34 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
         ),
         PurchaseField(
           'status',
-          'Status',
+          'In use',
           kind: 'select',
           required: true,
-          options: purchaseEnums(['ACTIVE', 'INACTIVE', 'ARCHIVED']),
+          options: const {
+            'ACTIVE': 'Yes',
+            'INACTIVE': 'Not for now',
+            'ARCHIVED': 'Remove it',
+          },
           initial: r['status'] ?? 'ACTIVE',
         ),
       ],
-      validate: (body) => validateMaterialConversion(body, m),
+      submitLabel: row == null ? 'Add' : 'Save',
+      validate: (body) => validateMaterialConversion({
+        ...body,
+        'measurement_family': m['measurement_family'],
+        'to_unit_code': unit,
+      }, m),
     );
     if (body == null || !mounted) return;
     body.removeWhere((key, value) => value == null);
     body['from_unit_code'] = '${body['from_unit_code']}'.trim().toUpperCase();
+    body['measurement_family'] = m['measurement_family'];
+    body['to_unit_code'] = unit;
     if (body['status'] == 'ARCHIVED' &&
         !await confirmSettings(
           context,
-          'Archive conversion?',
-          'This conversion will no longer be active.',
+          'Remove this buying unit?',
+          'It won’t be used any more.',
           danger: true,
         )) {
       return;
@@ -412,8 +396,7 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
           throw const FormatException('Inventory scope mismatch');
         }
         if (row['inventory_item_id'] is String) {
-          choices[row['inventory_item_id']] =
-              '${row['name'] ?? ''}'.isNotEmpty
+          choices[row['inventory_item_id']] = '${row['name'] ?? ''}'.isNotEmpty
               ? '${row['name']} (${row['on_hand'] ?? 0} on hand)'
               : 'Stock item ${choices.length + 1} (${row['on_hand'] ?? 0} on hand)';
         }
@@ -435,7 +418,7 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
       choices = await inventoryChoices();
     } catch (_) {
       referenceNotice =
-          'Inventory references could not be loaded. You can keep the saved mapping or use untracked stock.';
+          'Couldn’t load your stock list. You can still save without linking stock.';
     }
     if (!mounted) return;
     setState(() => referencesLoading = false);
@@ -445,48 +428,52 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
         () => 'Current stock item',
       );
     }
-    final mock = widget.runtime.mode == VendorDataMode.mock;
     final body = await purchaseForm(
       context,
-      'Configure ${widget.branch!['display_name'] ?? widget.branch!['name'] ?? 'branch'}',
+      '${widget.branch!['display_name'] ?? widget.branch!['name'] ?? 'Branch'}',
       [
         PurchaseField(
           'enabled',
-          'Enabled at this branch',
+          'Used at this branch',
           kind: 'bool',
-          initial: r['enabled'] ?? mock,
+          initial: r['enabled'] ?? true,
         ),
         PurchaseField(
           'production_eligible',
-          'Eligible for production',
+          'Kitchen can cook with it',
           kind: 'bool',
-          initial: r['production_eligible'] ?? mock,
+          initial: r['production_eligible'] ?? true,
         ),
         PurchaseField(
           'inventory_control_mode_override',
-          'Branch stock control',
+          'Stock at this branch',
           kind: 'select',
           options: {
-            '': 'Use material setting (${dashboardLabel(material!['inventory_control_mode'])})',
-            ...purchaseEnums(['UNTRACKED', 'INVENTORY_CONTROLLED']),
+            '': material!['inventory_control_mode'] == 'INVENTORY_CONTROLLED'
+                ? 'Same as the item (tracked)'
+                : 'Same as the item (not tracked)',
+            'UNTRACKED': 'Don’t track here',
+            'INVENTORY_CONTROLLED': 'Track here',
           },
           initial: r['inventory_control_mode_override'] ?? '',
         ),
         PurchaseField(
           'inventory_item_id',
-          'Stock item (leave empty to create one automatically)',
+          'Link to stock item',
           kind: 'select',
           options: choices,
           initial: r['inventory_item_id'],
+          hint: 'Leave empty and we’ll make one for you.',
         ),
       ],
+      submitLabel: 'Save',
       validate: (body) {
         final mode = (body['inventory_control_mode_override'] ?? '') == ''
             ? material!['inventory_control_mode']
             : body['inventory_control_mode_override'];
         final item = '${body['inventory_item_id'] ?? ''}';
         if (mode == 'UNTRACKED' && item.isNotEmpty) {
-          return 'Remove the inventory mapping when using untracked stock.';
+          return 'Unlink the stock item if you’re not tracking stock here.';
         }
         return null;
       },
@@ -499,213 +486,129 @@ class _MaterialSetupScreenState extends State<MaterialSetupScreen> {
     );
   }
 
+  String _u(Object? v) => '${v ?? ''}'.toLowerCase();
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(branchMode ? 'Branch setup' : 'Unit conversions'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: preparing || c.busy || referencesLoading ? null : load,
-            icon: const Icon(Icons.refresh_rounded),
+    builder: (_, _) {
+      final name = '${material?['name'] ?? widget.material['name']}';
+      final record = c.record;
+      return GrowPage(
+        onRefresh: load,
+        children: [
+          GrowTitle(
+            branchMode
+                ? '${widget.branch!['display_name'] ?? widget.branch!['name'] ?? 'Branch'}'
+                : 'Buying units',
+            subtitle: branchMode
+                ? 'How $name is used and stocked here.'
+                : 'How $name comes when you buy it, e.g. one bag is 50 kg.',
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (preparing || c.loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              SettingsHeading(
-                '${material?['name'] ?? widget.material['name']}',
-                subtitle: branchMode
-                    ? '${widget.branch!['display_name'] ?? widget.branch!['name'] ?? 'Branch'}'
-                    : '1 source unit = numerator / denominator default units.',
+          if (preparing || c.loading)
+            const PremiumSkeleton(detail: true)
+          else ...[
+            if (parentError != null)
+              GrowNotice(parentError!, tone: GrowTone.danger),
+            if (c.error != null && parentError == null)
+              GrowNotice(c.error!, tone: GrowTone.danger),
+            if (referenceNotice != null)
+              GrowNotice(referenceNotice!, tone: GrowTone.attention),
+            if (material?['status'] == 'ARCHIVED')
+              const GrowNotice(
+                'This item is archived, so you can look but not change it.',
               ),
-              if (parentError != null) SettingsNote(parentError!),
-              if (c.error != null) SettingsNote(c.error!),
-              if (referenceNotice != null)
-                SettingsNote(referenceNotice!, warning: true),
-              if (material?['status'] == 'ARCHIVED')
-                const SettingsNote(
-                  'This material is archived. Its setup is available to view.',
-                  warning: true,
-                ),
-              if (c.pending != null) ...[
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      const Text(
-                        'A saved change needs confirmation before another update.',
-                      ),
-                      const SizedBox(height: 16),
-                      SettingsAction(
-                        'Retry saved change',
-                        busy: c.busy,
-                        onPressed: c.blocked
+            if (c.pending != null)
+              GrowNotice(
+                'Your last change hasn’t been confirmed yet.',
+                tone: GrowTone.attention,
+                action: c.blocked || c.busy ? null : 'Try again',
+                onAction: () async => feedback(await c.save()),
+              ),
+            if (!branchMode) ...[
+              if (!c.stale && c.rows.isEmpty)
+                GrowEmpty(
+                  icon: Icons.swap_horiz_rounded,
+                  title: 'No buying units yet',
+                  message:
+                      'Add how it comes from your supplier, so stock and costs add up.',
+                  action: 'Add a buying unit',
+                  onAction: editable && c.allowed('POST', path)
+                      ? () => conversion()
+                      : null,
+                )
+              else ...[
+                SettingsGroup(
+                  children: [
+                    for (final r in c.rows)
+                      SettingsRow(
+                        '1 ${_u(r['from_unit_code'])} = ${growNumber((r['numerator'] as num? ?? 0) / ((r['denominator'] as num?) ?? 1))} ${_u(r['to_unit_code'])}',
+                        subtitle: r['conversion_mode'] == 'EXACT_AUTHORITATIVE'
+                            ? 'Used for stock and costs'
+                            : 'Rough guide only',
+                        trailingWidget: r['status'] == 'ACTIVE'
                             ? null
-                            : () async => feedback(await c.save()),
+                            : GrowTag(
+                                r['status'] == 'ARCHIVED' ? 'Removed' : 'Off',
+                              ),
+                        onTap:
+                            editable && c.allowed('PUT', '$path/{conversionId}')
+                            ? () => conversion(r)
+                            : null,
                       ),
-                    ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-              ],
-              if (!branchMode) ...[
                 SettingsAction(
-                  'Add conversion',
-                  icon: Icons.add_rounded,
+                  'Add a buying unit',
+                  secondary: true,
                   busy: c.busy,
                   onPressed: editable && c.allowed('POST', path)
                       ? () => conversion()
                       : null,
                 ),
-                const SizedBox(height: 20),
-                if (!c.stale && c.rows.isEmpty)
-                  const SettingsCard(
-                    child: Column(
-                      children: [
-                        Icon(Icons.swap_horiz_rounded, size: 56),
-                        SizedBox(height: 16),
-                        Text('No unit conversions yet'),
-                        SizedBox(height: 8),
-                        Text(
-                          'Add a source unit and its ratio to the default unit.',
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final r in c.rows) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.swap_horiz_rounded,
-                              color: KarryamColors.tealInk.forInk(context),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                '${r['from_unit_code']} to ${r['to_unit_code']}',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            SettingsStatus(r['status']),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          '1 ${r['from_unit_code']} = ${r['numerator']} / ${r['denominator']} ${r['to_unit_code']}',
-                        ),
-                        const SizedBox(height: 10),
-                        Text(dashboardLabel(r['conversion_mode'])),
-                        if ('${r['source_context'] ?? ''}'.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text('${r['source_context']}'),
-                        ],
-                        const SizedBox(height: 20),
-                        SettingsAction(
-                          'Edit conversion',
-                          secondary: true,
-                          onPressed:
-                              editable &&
-                                  c.allowed('PUT', '$path/{conversionId}')
-                              ? () => conversion(r)
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ] else ...[
-                SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.hub_outlined,
-                        size: 48,
-                        color: KarryamColors.tealInk.forInk(context),
-                      ),
-                      const SizedBox(height: 20),
-                      if (c.record == null)
-                        const Text('No saved configuration for this branch.')
-                      else ...[
-                        Wrap(
-                          spacing: 20,
-                          runSpacing: 20,
-                          children: [
-                            for (final entry in {
-                              'Availability': c.record!['enabled'] == true
-                                  ? 'Enabled'
-                                  : 'Disabled',
-                              'Production use':
-                                  c.record!['production_eligible'] == true
-                                  ? 'Eligible'
-                                  : 'Not eligible',
-                              'Effective stock control': dashboardLabel(
-                                c.record!['effective_inventory_control_mode'],
-                              ),
-                              'Inventory mapping': dashboardLabel(
-                                c.record!['inventory_mapping_status'],
-                              ),
-                            }.entries)
-                              SizedBox(
-                                width: 140,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.key,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      entry.value,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleSmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                        if ('${c.record!['inventory_item_id'] ?? ''}'
-                            .isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          const Text('Inventory item'),
-                          const SizedBox(height: 6),
-                          SelectableText('${c.record!['inventory_item_id']}'),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SettingsAction(
-                  c.record == null ? 'Configure branch' : 'Edit branch setup',
-                  busy: referencesLoading || c.busy,
-                  onPressed:
-                      editable && !referencesLoading && c.allowed('PUT', path)
-                      ? configure
-                      : null,
-                ),
               ],
+            ] else ...[
+              if (record == null)
+                const GrowNotice(
+                  'Not set up here yet. It uses the item’s own settings.',
+                )
+              else
+                GrowFacts([
+                  ('Used here', record['enabled'] == true ? 'Yes' : 'No'),
+                  (
+                    'Kitchen can cook with it',
+                    record['production_eligible'] == true ? 'Yes' : 'No',
+                  ),
+                  (
+                    'Stock',
+                    record['effective_inventory_control_mode'] ==
+                            'INVENTORY_CONTROLLED'
+                        ? 'Tracked'
+                        : 'Not tracked',
+                  ),
+                  (
+                    'Linked stock item',
+                    '${record['inventory_item_id'] ?? ''}'.isEmpty
+                        ? 'None'
+                        : record['inventory_mapping_status'] == 'MAPPED' ||
+                              record['inventory_mapping_status'] == null
+                        ? 'Linked'
+                        : dashboardLabel(record['inventory_mapping_status']),
+                  ),
+                ]),
+              SettingsAction(
+                record == null ? 'Set up for this branch' : 'Change setup',
+                secondary: record != null,
+                busy: referencesLoading || c.busy,
+                onPressed:
+                    editable && !referencesLoading && c.allowed('PUT', path)
+                    ? configure
+                    : null,
+              ),
             ],
           ],
-        ),
-      ),
-    ),
+        ],
+      );
+    },
   );
 }

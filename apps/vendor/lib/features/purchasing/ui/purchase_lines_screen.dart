@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
-import '../../dashboard/ui/dashboard_format.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/purchasing_workspace_controller.dart';
 import 'purchasing_forms.dart';
@@ -33,11 +33,13 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
   String productLabel(JsonObject? p) {
     if (p == null) return 'Unavailable product';
     final sku = '${p['supplier_sku'] ?? ''}'.trim();
-    final name = itemNames['${p['inventory_item_id']}'] ??
+    final name =
+        itemNames['${p['inventory_item_id']}'] ??
         (sku.isNotEmpty ? sku : 'Supplier product');
     final unit = '${p['purchase_unit_name'] ?? ''}'.trim();
     return unit.isEmpty ? name : '$name ($unit)';
   }
+
   String? error;
   @override
   void initState() {
@@ -110,10 +112,7 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => error =
-              'Supplier products could not be loaded. Return and try again.',
-        );
+        setState(() => error = 'load');
       }
     } finally {
       if (mounted) setState(() => loading = false);
@@ -131,11 +130,11 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
         .toList();
     final result = await purchaseForm(
       context,
-      index == null ? 'Add order line' : 'Edit order line',
+      index == null ? 'Add an item' : 'Edit item',
       [
         PurchaseField(
           'supplier_product_id',
-          'Supplier product',
+          'Item',
           kind: 'select',
           required: true,
           options: {for (final p in available) '${p['id']}': productLabel(p)},
@@ -147,7 +146,7 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
         ),
         PurchaseField(
           'purchase_quantity',
-          'Purchase quantity',
+          'How many',
           kind: 'number',
           required: true,
           min: 1,
@@ -155,11 +154,13 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
         ),
         PurchaseField(
           'unit_cost_minor',
-          'Unit cost (${widget.currency})',
+          'Price each',
           kind: 'money',
           initial: current?['unit_cost_minor'],
+          hint: 'Leave empty to use the usual price.',
         ),
       ],
+      submitLabel: index == null ? 'Add' : 'Save',
       validate: (body) {
         final product = products
             .where((p) => p['id'] == body['supplier_product_id'])
@@ -170,11 +171,11 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
         if (q < (product['minimum_order_quantity'] as int) ||
             multiple < 1 ||
             q % multiple != 0) {
-          return 'Quantity must meet the minimum and purchase multiple for this product.';
+          return 'Order at least ${product['minimum_order_quantity']}, in steps of ${product['purchase_multiple']}.';
         }
         if (body['unit_cost_minor'] == null &&
             product['typical_cost_minor'] == null) {
-          return 'Enter a unit cost; this product has no typical cost.';
+          return 'Enter the price; this item has no usual price.';
         }
         return null;
       },
@@ -192,55 +193,69 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Order lines')),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SettingsAction(
-          'Review order',
-          onPressed:
-              loading ||
-                  error != null ||
-                  lines.isEmpty ||
-                  lines.any(
-                    (l) => !products.any(
-                      (p) => p['id'] == l['supplier_product_id'],
-                    ),
-                  )
-              ? null
-              : () => Navigator.pop(context, lines),
-        ),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final ready =
+        !loading &&
+        error == null &&
+        lines.isNotEmpty &&
+        !lines.any(
+          (l) => !products.any((p) => p['id'] == l['supplier_product_id']),
+        );
+    var total = 0;
+    var known = true;
+    for (final l in lines) {
+      final p = products
+          .where((p) => p['id'] == l['supplier_product_id'])
+          .firstOrNull;
+      final cost = l['unit_cost_minor'] ?? p?['typical_cost_minor'];
+      if (cost is int) {
+        total += cost * (l['purchase_quantity'] as int);
+      } else {
+        known = false;
+      }
+    }
+    return GrowPage(
+      bottom: SettingsAction(
+        lines.isEmpty
+            ? 'Add items first'
+            : 'Continue with ${growCount(lines.length, 'item')}',
+        onPressed: ready ? () => Navigator.pop(context, lines) : null,
       ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (loading)
-            const PremiumSkeleton()
-          else ...[
-            if (error != null) SettingsNote(error!),
-            if (products.isEmpty && error == null)
-              const SettingsCard(
-                child: Text(
-                  'No active supplier products match this branch and currency. Add a supplier product first.',
-                ),
-              ),
-            if (products.isNotEmpty) ...[
-              SettingsAction(
-                'Add order line',
-                icon: Icons.add_rounded,
-                onPressed: () => edit(),
-              ),
-              const SizedBox(height: 18),
-            ],
-            for (var i = 0; i < lines.length; i++) ...[
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+      children: [
+        const GrowTitle(
+          'What are you ordering?',
+          subtitle: 'Pick what to buy from this supplier and how many.',
+        ),
+        if (loading)
+          const PremiumSkeleton()
+        else ...[
+          if (error != null)
+            GrowNotice(
+              'Couldn’t load what this supplier sells.',
+              tone: GrowTone.danger,
+            ),
+          if (products.isEmpty && error == null)
+            const GrowEmpty(
+              icon: Icons.inventory_2_outlined,
+              title: 'Nothing to order yet',
+              message:
+                  'Open the supplier and add what they sell to this branch first.',
+            )
+          else if (products.isNotEmpty) ...[
+            if (lines.isEmpty)
+              GrowEmpty(
+                icon: Icons.shopping_cart_outlined,
+                title: 'No items yet',
+                message: 'Add the first thing you want to order.',
+                action: 'Add an item',
+                onAction: () => edit(),
+              )
+            else ...[
+              SettingsGroup(
+                children: [
+                  for (var i = 0; i < lines.length; i++)
+                    SettingsRow(
                       productLabel(
                         products
                             .where(
@@ -248,47 +263,39 @@ class _PurchaseLinesScreenState extends State<PurchaseLinesScreen> {
                             )
                             .firstOrNull,
                       ),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+                      subtitle: [
+                        '× ${lines[i]['purchase_quantity']}',
+                        if (lines[i]['unit_cost_minor'] != null)
+                          '${growMoney(lines[i]['unit_cost_minor'], widget.currency)} each'
+                        else
+                          'Usual price',
+                      ].join(' · '),
+                      trailingWidget: IconButton(
+                        tooltip: 'Remove',
+                        onPressed: () => setState(() => lines.removeAt(i)),
+                        icon: Icon(Icons.close_rounded, color: st.muted),
                       ),
+                      onTap: () => edit(i),
                     ),
-                    const SizedBox(height: 12),
-                    Text('Quantity ${lines[i]['purchase_quantity']}'),
-                    Text(
-                      lines[i]['unit_cost_minor'] == null
-                          ? 'Use current supplier cost'
-                          : dashboardMoney(
-                              lines[i]['unit_cost_minor'],
-                              widget.currency,
-                            ),
-                    ),
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => edit(i),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Edit'),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => setState(() => lines.removeAt(i)),
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          label: const Text('Remove'),
-                        ),
-                      ],
-                    ),
-                  ],
+                ],
+              ),
+              if (known)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 16),
+                  child: Text(
+                    'About ${growMoney(total, widget.currency)} in total',
+                    style: st.t(15, w: FontWeight.w600),
+                  ),
                 ),
+              SettingsAction(
+                'Add an item',
+                secondary: true,
+                onPressed: () => edit(),
               ),
-              const SizedBox(height: 12),
             ],
-            if (lines.isEmpty && products.isNotEmpty)
-              const Text(
-                'Choose the products and quantities to order. Prices are confirmed by the server.',
-              ),
           ],
         ],
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }

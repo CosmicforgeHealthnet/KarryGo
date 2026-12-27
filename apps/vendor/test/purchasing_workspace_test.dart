@@ -374,7 +374,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Supply overview'), findsOneWidget);
+    expect(find.text('Buy supplies'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final branch = (await tester.runAsync(() => branchOf(runtime)))!;
     await tester.pumpWidget(
@@ -389,10 +389,10 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Add order line'), findsOneWidget);
-    await tester.tap(find.text('Add order line'));
+    expect(find.text('Add an item'), findsOneWidget);
+    await tester.tap(find.text('Add an item'));
     await tester.pumpAndSettle();
-    expect(find.text('Purchase quantity'), findsOneWidget);
+    expect(find.text('How many'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     runtime.dispose();

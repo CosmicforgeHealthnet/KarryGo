@@ -318,7 +318,8 @@ class PurchasingWorkspaceController extends ChangeNotifier {
     } catch (e) {
       if (e is VendorContractException) {
         // Raised before anything is sent, so the saved attempt can be dropped.
-        error = 'This change could not be sent. Check the details and try again.';
+        error =
+            'This change could not be sent. Check the details and try again.';
         try {
           await storage.write(recoveryKey, '{}');
           pending = null;

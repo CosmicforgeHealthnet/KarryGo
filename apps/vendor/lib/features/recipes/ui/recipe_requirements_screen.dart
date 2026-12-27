@@ -4,6 +4,7 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../purchasing/ui/purchasing_forms.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 
 class RecipeRequirementsScreen extends StatefulWidget {
@@ -71,10 +72,7 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
       if (mounted) setState(() => masters = result);
     } catch (_) {
       if (mounted) {
-        setState(
-          () =>
-              error = 'Materials could not be loaded. Refresh before editing.',
-        );
+        setState(() => error = 'load');
       }
     } finally {
       if (mounted) setState(() => loading = false);
@@ -93,12 +91,12 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
     final body = await purchaseForm(
       context,
       index == null
-          ? 'Add ${widget.packaging ? 'packaging' : 'ingredient'}'
-          : 'Edit requirement',
+          ? 'Add ${widget.packaging ? 'packaging' : 'an ingredient'}'
+          : 'Edit ${widget.packaging ? 'packaging' : 'ingredient'}',
       [
         PurchaseField(
           refKey,
-          widget.packaging ? 'Packaging material' : 'Ingredient',
+          widget.packaging ? 'Packaging item' : 'Ingredient',
           kind: 'select',
           required: true,
           options: options,
@@ -108,7 +106,7 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
         ),
         PurchaseField(
           'quantity_numerator',
-          'Quantity used',
+          'How much',
           kind: 'number',
           required: true,
           min: 1,
@@ -118,15 +116,18 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
         ),
         PurchaseField(
           'quantity_denominator',
-          'Divided by (usually 1)',
+          'Divided by',
           kind: 'number',
           required: true,
           min: 1,
           initial: r['quantity_denominator'] ?? 1,
+          hint: 'Leave as 1. Use 2 for half, 4 for a quarter.',
         ),
         PurchaseField(
           'unit_code',
-          "Unit (leave empty to use the material's own unit)",
+          'Unit',
+          hint:
+              'E.g. g, kg, ml, piece. Leave empty to use the item’s usual unit.',
           initial:
               r['unit_code'] ??
               (mock && masters.isNotEmpty
@@ -136,7 +137,7 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
         if (!widget.packaging) ...[
           PurchaseField(
             'expected_waste_bps',
-            'Expected waste (%)',
+            'Expected waste',
             kind: 'percent',
             required: true,
             max: 9999,
@@ -144,27 +145,29 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
           ),
           PurchaseField(
             'optional',
-            'Optional ingredient',
+            'Optional',
+            hint: 'The dish can be made without it.',
             kind: 'bool',
             initial: r['optional'],
           ),
           PurchaseField(
             'preparation_note',
-            'Preparation note',
+            'How to prepare it',
             kind: 'notes',
             initial: r['preparation_note'],
           ),
         ],
       ],
+      submitLabel: index == null ? 'Add' : 'Save',
       validate: (body) {
         if (rows.indexed.any(
           (entry) => entry.$1 != index && entry.$2[refKey] == body[refKey],
         )) {
-          return 'Each material can appear only once.';
+          return 'That’s already in the list.';
         }
         if ('${body['unit_code'] ?? ''}'.length > 80 ||
             '${body['preparation_note'] ?? ''}'.length > 1000) {
-          return 'Shorten the unit code or preparation note.';
+          return 'Shorten the unit or the note.';
         }
         return null;
       },
@@ -172,10 +175,11 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
     if (body == null || !mounted) return;
     body.removeWhere((key, value) => value == null);
     final unit = '${body['unit_code'] ?? ''}'.trim();
-    body['unit_code'] = (unit.isEmpty
-            ? '${masters.where((m) => m['id'] == body[refKey]).firstOrNull?['default_unit_code'] ?? ''}'
-            : unit)
-        .toUpperCase();
+    body['unit_code'] =
+        (unit.isEmpty
+                ? '${masters.where((m) => m['id'] == body[refKey]).firstOrNull?['default_unit_code'] ?? ''}'
+                : unit)
+            .toUpperCase();
     body['sequence'] = r['sequence'] ?? rows.length;
     setState(() {
       if (index == null) {
@@ -186,122 +190,99 @@ class _RecipeRequirementsScreenState extends State<RecipeRequirementsScreen> {
     });
   }
 
+  String _qty(JsonObject r) {
+    final n = r['quantity_numerator'] as num? ?? 0;
+    final d = r['quantity_denominator'] as num? ?? 1;
+    final v = n / (d == 0 ? 1 : d);
+    final text = v == v.roundToDouble()
+        ? growNumber(v)
+        : v.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    return '$text ${'${r['unit_code'] ?? ''}'.toLowerCase()}'.trim();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.packaging ? 'Packaging requirements' : 'Recipe ingredients',
-      ),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh materials',
-          onPressed: loading ? null : load,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          if (loading)
-            const PremiumSkeleton(detail: true)
-          else ...[
-            if (error != null) SettingsNote(error!),
-            if (masters.isEmpty && error == null)
-              const SettingsNote(
-                'Create active production materials first. Existing requirements can still be reviewed.',
-                warning: true,
-              ),
-            for (final entry in rows.indexed) ...[
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      masters
-                              .where((m) => m['id'] == entry.$2[refKey])
-                              .firstOrNull?['name']
-                              ?.toString() ??
-                          '${entry.$2[refKey]}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '${entry.$2['quantity_numerator']} / ${entry.$2['quantity_denominator']} ${entry.$2['unit_code']}',
-                    ),
-                    if (!widget.packaging) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        entry.$2['optional'] == true
-                            ? 'Optional ingredient'
-                            : 'Required ingredient',
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: error == null
-                                ? () => edit(entry.$1)
-                                : null,
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Edit'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        IconButton(
-                          tooltip: 'Remove requirement',
-                          onPressed: () =>
-                              setState(() => rows.removeAt(entry.$1)),
-                          icon: const Icon(Icons.delete_outline_rounded),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (rows.isEmpty)
-              SettingsCard(
-                child: Column(
-                  children: [
-                    Icon(
-                      widget.packaging
-                          ? Icons.takeout_dining_outlined
-                          : Icons.eco_outlined,
-                      size: 56,
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('Add the materials this recipe needs.'),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 20),
-            SettingsAction(
-              'Add ${widget.packaging ? 'packaging' : 'ingredient'}',
-              icon: Icons.add_rounded,
-              onPressed:
-                  error == null &&
-                      masters.isNotEmpty &&
-                      rows.length < (widget.packaging ? 100 : 500)
-                  ? () => edit()
-                  : null,
-            ),
-          ],
-        ],
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.all(20),
-      child: SettingsAction(
-        'Review requirements',
+  Widget build(BuildContext context) {
+    final what = widget.packaging ? 'packaging' : 'ingredient';
+    final canAdd =
+        error == null &&
+        masters.isNotEmpty &&
+        rows.length < (widget.packaging ? 100 : 500);
+    return GrowPage(
+      onRefresh: load,
+      bottom: SettingsAction(
+        'Save list',
         onPressed: loading || error != null
             ? null
             : () => Navigator.pop(context, rows),
       ),
-    ),
-  );
+      children: [
+        GrowTitle(
+          widget.packaging ? 'Packaging' : 'Ingredients',
+          subtitle: widget.packaging
+              ? 'Boxes, bags and containers one batch uses.'
+              : 'Everything that goes into one batch.',
+        ),
+        if (loading)
+          const PremiumSkeleton(detail: true)
+        else ...[
+          if (error != null)
+            GrowNotice(
+              'Couldn’t load your ${widget.packaging ? 'packaging items' : 'ingredients'}.',
+              tone: GrowTone.danger,
+              action: 'Try again',
+              onAction: load,
+            ),
+          if (masters.isEmpty && error == null)
+            GrowNotice(
+              'Add ${widget.packaging ? 'packaging items' : 'ingredients'} in Kitchen tools › Ingredients & supplies first.',
+              tone: GrowTone.attention,
+            ),
+          if (rows.isEmpty)
+            GrowEmpty(
+              icon: widget.packaging
+                  ? Icons.takeout_dining_outlined
+                  : Icons.eco_outlined,
+              title: widget.packaging
+                  ? 'No packaging yet'
+                  : 'No ingredients yet',
+              message: 'Add what one batch needs, with how much of each.',
+              action: 'Add $what',
+              onAction: canAdd ? () => edit() : null,
+            )
+          else ...[
+            SettingsGroup(
+              children: [
+                for (final entry in rows.indexed)
+                  SettingsRow(
+                    masters
+                            .where((m) => m['id'] == entry.$2[refKey])
+                            .firstOrNull?['name']
+                            ?.toString() ??
+                        'No longer in your list',
+                    subtitle: [
+                      _qty(entry.$2),
+                      if (entry.$2['optional'] == true) 'Optional',
+                    ].join(' · '),
+                    trailingWidget: IconButton(
+                      tooltip: 'Remove',
+                      onPressed: () => setState(() => rows.removeAt(entry.$1)),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: SettingsStyle(context).muted,
+                      ),
+                    ),
+                    onTap: error == null ? () => edit(entry.$1) : null,
+                  ),
+              ],
+            ),
+            SettingsAction(
+              'Add $what',
+              secondary: true,
+              onPressed: canAdd ? () => edit() : null,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
 }

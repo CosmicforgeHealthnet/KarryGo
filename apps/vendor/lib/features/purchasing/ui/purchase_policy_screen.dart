@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../dashboard/ui/dashboard_format.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import 'purchasing_forms.dart';
 
@@ -48,27 +48,27 @@ class _PurchasePolicyScreenState extends State<PurchasePolicyScreen> {
       [
         PurchaseField(
           'branch_id',
-          'Branch',
+          'Which branch',
           kind: 'select',
           options: purchaseChoices(widget.branches, label: 'display_name'),
           initial: r?['branch_id'],
         ),
         PurchaseField(
           'minimum_amount_minor',
-          'Minimum amount',
+          'Orders from',
           kind: 'money',
           required: true,
           initial: r?['minimum_amount_minor'] ?? 0,
         ),
         PurchaseField(
           'maximum_amount_minor',
-          'Maximum amount (exclusive)',
+          'Up to',
           kind: 'money',
           initial: r?['maximum_amount_minor'],
         ),
         PurchaseField(
           'required_approval_count',
-          'Required approvals',
+          'How many approvals',
           kind: 'number',
           required: true,
           min: 1,
@@ -77,15 +77,18 @@ class _PurchasePolicyScreenState extends State<PurchasePolicyScreen> {
         ),
         PurchaseField(
           'approval_scope',
-          'Approver scope',
+          'Who can approve',
           kind: 'select',
           required: true,
-          options: purchaseEnums(['BRANCH_OR_BUSINESS', 'BUSINESS_ONLY']),
+          options: const {
+            'BRANCH_OR_BUSINESS': 'Branch or business managers',
+            'BUSINESS_ONLY': 'Business managers only',
+          },
           initial: r?['approval_scope'] ?? 'BRANCH_OR_BUSINESS',
         ),
         PurchaseField(
           'required_permission_code',
-          'Approval permission',
+          'Approver level',
           kind: 'select',
           required: true,
           options: {
@@ -98,15 +101,16 @@ class _PurchasePolicyScreenState extends State<PurchasePolicyScreen> {
         ),
         PurchaseField(
           'step_up_required',
-          'Require OTP verification',
+          'Ask for a code to approve',
           kind: 'bool',
           initial: r?['step_up_required'],
         ),
       ],
+      submitLabel: index == null ? 'Add rule' : 'Save rule',
       validate: (body) =>
           body['maximum_amount_minor'] != null &&
               body['maximum_amount_minor'] <= body['minimum_amount_minor']
-          ? 'Maximum must exceed minimum.'
+          ? '“Up to” must be more than “Orders from”.'
           : null,
     );
     if (result != null && mounted) {
@@ -133,7 +137,7 @@ class _PurchasePolicyScreenState extends State<PurchasePolicyScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Approval ranges for the same branch must not overlap.',
+                'Two rules for the same branch cover the same amounts.',
               ),
             ),
           );
@@ -150,84 +154,98 @@ class _PurchasePolicyScreenState extends State<PurchasePolicyScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Approval policy')),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SettingsAction(
-          'Review policy',
-          onPressed: name.text.trim().isEmpty || rules.isEmpty ? null : finish,
-        ),
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    String money(Object? m) => growMoney(m, 'NGN');
+    return GrowPage(
+      bottom: SettingsAction(
+        'Save rules',
+        onPressed: name.text.trim().isEmpty || rules.isEmpty ? null : finish,
       ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(
-            controller: name,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Policy name'),
+      children: [
+        const GrowTitle(
+          'Approval rules',
+          subtitle: 'Bigger orders can need someone to approve them first.',
+        ),
+        TextField(
+          controller: name,
+          onChanged: (_) => setState(() {}),
+          style: st.t(16),
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            helperText: 'E.g. “Standard buying rules”.',
           ),
-          const SizedBox(height: 18),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Allow self-approval'),
-            subtitle: const Text(
-              'Allow order creators to make approval decisions.',
-            ),
-            value: selfApproval,
-            onChanged: (v) => setState(() => selfApproval = v),
-          ),
-          const SizedBox(height: 18),
-          for (var i = 0; i < rules.length; i++) ...[
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${rules[i]['branch_id'] == null ? 'All branches' : widget.branches.where((b) => b['id'] == rules[i]['branch_id']).firstOrNull?['display_name'] ?? 'Branch'}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
+        ),
+        const SizedBox(height: 18),
+        Container(
+          decoration: st.box(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          margin: const EdgeInsets.only(bottom: 24),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'People can approve their own orders',
+                      style: st.t(15, w: FontWeight.w500),
                     ),
-                  ),
-                  Text(
-                    '${rules[i]['required_approval_count']} approval${rules[i]['required_approval_count'] == 1 ? '' : 's'} · ${dashboardLabel(rules[i]['approval_scope'])}',
-                  ),
-                  Text(
-                    'From ${dashboardMoney(rules[i]['minimum_amount_minor'], 'NGN')} to ${rules[i]['maximum_amount_minor'] == null ? 'no upper limit' : dashboardMoney(rules[i]['maximum_amount_minor'], 'NGN')}',
-                  ),
-                  if (rules[i]['step_up_required'] == true)
-                    const Text('OTP verification required'),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => edit(i),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Edit'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => setState(() => rules.removeAt(i)),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        label: const Text('Remove'),
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      'Turn off so someone else always checks.',
+                      style: st.t(13, c: st.muted),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
+              Switch.adaptive(
+                value: selfApproval,
+                onChanged: (v) => setState(() => selfApproval = v),
+              ),
+            ],
+          ),
+        ),
+        if (rules.isEmpty)
+          GrowEmpty(
+            icon: Icons.approval_outlined,
+            title: 'No rules yet',
+            message: 'For example: orders over ₦100,000 need 1 approval.',
+            action: 'Add a rule',
+            onAction: () => edit(),
+          )
+        else ...[
+          SettingsGroup(
+            title: 'Rules',
+            children: [
+              for (var i = 0; i < rules.length; i++)
+                SettingsRow(
+                  rules[i]['maximum_amount_minor'] == null
+                      ? 'From ${money(rules[i]['minimum_amount_minor'])}'
+                      : '${money(rules[i]['minimum_amount_minor'])} to ${money(rules[i]['maximum_amount_minor'])}',
+                  subtitle: [
+                    growCount(rules[i]['required_approval_count'], 'approval'),
+                    rules[i]['branch_id'] == null
+                        ? 'All branches'
+                        : '${widget.branches.where((b) => b['id'] == rules[i]['branch_id']).firstOrNull?['display_name'] ?? 'One branch'}',
+                    if (rules[i]['step_up_required'] == true) 'Code check',
+                  ].join(' · '),
+                  trailingWidget: IconButton(
+                    tooltip: 'Remove',
+                    onPressed: () => setState(() => rules.removeAt(i)),
+                    icon: Icon(Icons.close_rounded, color: st.muted),
+                  ),
+                  onTap: () => edit(i),
+                ),
+            ],
+          ),
           SettingsAction(
-            'Add approval rule',
+            'Add a rule',
             secondary: true,
-            icon: Icons.add_rounded,
             onPressed: () => edit(),
           ),
         ],
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
