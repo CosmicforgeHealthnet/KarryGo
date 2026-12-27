@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -77,6 +78,30 @@ func (a *section17CQuoteAuthority) RequestQuote(
 // section17CVendorDelivery adapts the delivery feature to the planner's port.
 type section17CVendorDelivery struct {
 	service *delivery.Service
+	db      *pgxpool.Pool
+}
+
+// riderPresenceWindow is how long a switched-on rider counts as free after
+// their app last checked in. Phones sit locked in pockets between jobs, so
+// this is hours, not minutes; it exists to catch a rider who forgot to
+// switch off at the end of the day.
+const riderPresenceWindow = 3 * time.Hour
+
+// RiderSupply counts the branch's own riders who are switched on and free
+// (their app checked in, or they finished a job, recently) and those out on a
+// delivery right now.
+func (a section17CVendorDelivery) RiderSupply(ctx context.Context, businessID, branchID string) (int, int, error) {
+	if a.db == nil {
+		return 0, 0, errors.New("rider supply: no database")
+	}
+	var free, busy int
+	err := a.db.QueryRow(ctx, `SELECT
+		COUNT(*) FILTER (WHERE r.state='AVAILABLE' AND GREATEST(r.last_seen_at, r.updated_at) > now() - make_interval(secs => $3)),
+		COUNT(*) FILTER (WHERE r.state='BUSY')
+		FROM commerce_vendor_rider_availability r
+		JOIN vendor_staff s ON s.id=r.staff_id AND s.vendor_id=r.business_id AND s.status='active'
+		WHERE r.business_id=$1 AND r.branch_id=$2`, businessID, branchID, riderPresenceWindow.Seconds()).Scan(&free, &busy)
+	return free, busy, err
 }
 
 func (a section17CVendorDelivery) PlatformEnabled() bool {
@@ -341,7 +366,7 @@ func newSection17CPlanner(
 	return fulfilment.NewPlanner(fulfilment.Options{
 		Logistics: newSection17CLogisticsAuthority(db),
 		Branches:  newSection17CBranchAuthority(db),
-		VendorOwn: section17CVendorDelivery{service: deliveryService},
+		VendorOwn: section17CVendorDelivery{service: deliveryService, db: db},
 
 		Dispatch: newSection17CQuoteAuthority(
 			cfg.Flags.DispatchCommerceIntegrationEnabled,

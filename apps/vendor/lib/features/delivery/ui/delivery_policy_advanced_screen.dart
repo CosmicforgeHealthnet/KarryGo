@@ -93,7 +93,7 @@ class _DeliveryPolicyAdvancedScreenState
   }
 
   static const triggers = {
-    'OWN_RIDER_FIRST': 'Always try my riders first',
+    'OWN_RIDER_FIRST': 'None of my riders are free',
     'DISTANCE_OVERFLOW': 'Too far for my riders',
     'TIME_OVERFLOW': 'Outside my delivery hours',
     'CAPACITY_OVERFLOW': 'Order too big for my riders',
@@ -254,32 +254,6 @@ class _DeliveryPolicyAdvancedScreenState
             style: st.t(13, c: st.muted),
           ),
         ),
-        GrowField(
-          label: 'Are your riders available?',
-          value: switch ('${values['rider_availability'] ?? 'UNKNOWN'}') {
-            'AVAILABLE' => 'Yes',
-            'UNAVAILABLE' => 'No',
-            _ => 'Not sure',
-          },
-          onTap: widget.readOnly
-              ? () {}
-              : () async {
-                  final pick = await growPick(
-                    context,
-                    'Are your riders available?',
-                    const {
-                      'AVAILABLE': 'Yes',
-                      'UNAVAILABLE': 'No',
-                      'UNKNOWN': 'Not sure',
-                    },
-                    selected: '${values['rider_availability'] ?? 'UNKNOWN'}',
-                  );
-                  if (pick != null && pick.isNotEmpty) {
-                    setState(() => values['rider_availability'] = pick);
-                  }
-                },
-        ),
-        const SizedBox(height: 28),
         SettingsGroup(
           title: 'When to use a Karryam rider',
           children: [

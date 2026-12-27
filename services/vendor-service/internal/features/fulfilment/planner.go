@@ -131,6 +131,31 @@ type VendorDeliveryAuthority interface {
 	) (delivery.Policy, bool, error)
 }
 
+// RiderSupplyReader is the live state of a branch's own riders: how many are
+// switched on and free, and how many are out on a delivery. An authority that
+// does not implement it leaves the policy's stored rider availability in use.
+type RiderSupplyReader interface {
+	RiderSupply(ctx context.Context, businessID, branchID string) (free, busy int, err error)
+}
+
+// liveRiderAvailability turns the branch's live riders into the evaluator's
+// answer. A free rider means yes. Riders who are all out on deliveries mean
+// yes for a shop that only uses its own riders (the order waits for the next
+// one) and no for a shop with Karryam as backup (a Karryam rider takes it).
+// No rider switched on, or a read that fails, means no.
+func liveRiderAvailability(mode delivery.DeliveryMode, free, busy int, err error) delivery.RiderAvailability {
+	switch {
+	case err != nil:
+		return delivery.RiderUnavailable
+	case free > 0:
+		return delivery.RiderAvailable
+	case busy > 0 && mode == delivery.ModeVendor:
+		return delivery.RiderAvailable
+	default:
+		return delivery.RiderUnavailable
+	}
+}
+
 // Options configures the planner.
 type Options struct {
 	Logistics    LogisticsAuthority
@@ -669,6 +694,11 @@ func (p *Planner) tryVendorOwn(
 		return delivery.Decision{}, delivery.Evaluation{}, false
 	}
 	if policy.Mode != "" {
+		riders := policy.RiderAvailability
+		if supply, ok := p.vendorOwn.(RiderSupplyReader); ok {
+			free, busy, supplyErr := supply.RiderSupply(ctx, group.BusinessID, group.BranchID)
+			riders = liveRiderAvailability(policy.Mode, free, busy, supplyErr)
+		}
 		originLat, originLng := outcome.branch.Latitude, outcome.branch.Longitude
 		if outcome.branch.HasServiceArea {
 			originLat, originLng = outcome.branch.AreaCenterLatitude, outcome.branch.AreaCenterLongitude
@@ -684,7 +714,7 @@ func (p *Planner) tryVendorOwn(
 			PackageCount:            outcome.requirement.PackageCount,
 			WeightGrams:             outcome.requirement.TotalWeightGrams,
 			VolumeMl:                outcome.requirement.TotalVolumeMl,
-			VendorRiderAvailability: policy.RiderAvailability,
+			VendorRiderAvailability: riders,
 			BeforeCustody:           true,
 
 			// The requirement engine's answer, handed to the vendor policy so

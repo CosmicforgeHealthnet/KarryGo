@@ -203,6 +203,9 @@ func (s *Service) RiderAvailability(ctx context.Context, actor production.Actor)
 	if err := s.guard(); err != nil {
 		return RiderAvailability{}, err
 	}
+	// Reading their own status is the rider's app checking in. A failed touch
+	// must not hide the status from the rider.
+	_ = s.store.TouchRiderPresence(ctx, actor.VendorID, actor.StaffID, s.now().UTC())
 	return s.store.GetRiderAvailability(ctx, actor.VendorID, actor.StaffID)
 }
 

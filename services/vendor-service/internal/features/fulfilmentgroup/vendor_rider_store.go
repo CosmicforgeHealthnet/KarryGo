@@ -52,7 +52,7 @@ func (s *Store) SetRiderAvailability(ctx context.Context, businessID, staffID, b
 		if expectedVersion != 0 {
 			return RiderAvailability{}, ErrVersionConflict
 		}
-		existing, err = scanRiderAvailability(tx.QueryRow(ctx, `INSERT INTO commerce_vendor_rider_availability(staff_id,business_id,branch_id,state,version,updated_at) VALUES($1,$2,$3,$4,1,$5) RETURNING `+riderAvailabilityColumns, staffID, businessID, branchID, state, now))
+		existing, err = scanRiderAvailability(tx.QueryRow(ctx, `INSERT INTO commerce_vendor_rider_availability(staff_id,business_id,branch_id,state,version,updated_at,last_seen_at) VALUES($1,$2,$3,$4,1,$5,$5) RETURNING `+riderAvailabilityColumns, staffID, businessID, branchID, state, now))
 		if err != nil {
 			return RiderAvailability{}, translateConstraint(err)
 		}
@@ -73,7 +73,7 @@ func (s *Store) SetRiderAvailability(ctx context.Context, businessID, staffID, b
 	if existing.State == RiderBusy || existing.CurrentVendorMissionID != "" {
 		return RiderAvailability{}, ErrConflict
 	}
-	existing, err = scanRiderAvailability(tx.QueryRow(ctx, `UPDATE commerce_vendor_rider_availability SET branch_id=$2,state=$3,version=version+1,updated_at=$4 WHERE staff_id=$1 AND version=$5 RETURNING `+riderAvailabilityColumns, staffID, branchID, state, now, expectedVersion))
+	existing, err = scanRiderAvailability(tx.QueryRow(ctx, `UPDATE commerce_vendor_rider_availability SET branch_id=$2,state=$3,version=version+1,updated_at=$4,last_seen_at=$4 WHERE staff_id=$1 AND version=$5 RETURNING `+riderAvailabilityColumns, staffID, branchID, state, now, expectedVersion))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RiderAvailability{}, ErrVersionConflict
 	}
@@ -92,6 +92,16 @@ func (s *Store) GetRiderAvailability(ctx context.Context, businessID, staffID st
 		return v, ErrNotFound
 	}
 	return v, err
+}
+
+// TouchRiderPresence records that the rider's app just checked in. It does not
+// change the rider's state or version.
+func (s *Store) TouchRiderPresence(ctx context.Context, businessID, staffID string, now time.Time) error {
+	if !s.Ready() {
+		return ErrDependencyMissing
+	}
+	_, err := s.db.Exec(ctx, `UPDATE commerce_vendor_rider_availability SET last_seen_at=$3 WHERE staff_id=$1 AND business_id=$2 AND last_seen_at<$3`, staffID, businessID, now)
+	return err
 }
 
 func assertEligibleRider(ctx context.Context, q querier, businessID, staffID, branchID string) error {

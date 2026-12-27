@@ -124,6 +124,22 @@ class RiderWorkspaceController extends ChangeNotifier {
     }
   }
 
+  /// Tells the server the rider's app is open, so a switched-on rider keeps
+  /// counting as free at checkout. Quiet: a failure changes nothing on screen.
+  Future<void> checkIn() async {
+    if (loading || busy || disposed || id != null) return;
+    try {
+      final value = (await attempt.app.deliveryApi.request(
+        'GET',
+        '/api/v1/vendor/delivery/rider/availability',
+      )).object;
+      validateAvailability(value);
+      if (disposed) return;
+      availability = value;
+      emit();
+    } catch (_) {}
+  }
+
   Future<void> load() async {
     if (loading || busy || disposed) return;
     loading = true;

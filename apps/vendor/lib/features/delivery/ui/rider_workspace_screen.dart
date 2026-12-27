@@ -1,5 +1,6 @@
 import '../../chat/ui/rider_chat_contacts.dart';
 import 'package:karryam_chat/karryam_chat.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -49,16 +50,29 @@ class RiderWorkspaceScreen extends StatefulWidget {
   State<RiderWorkspaceScreen> createState() => _RiderWorkspaceScreenState();
 }
 
-class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
+class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
+    with WidgetsBindingObserver {
   late final c = RiderWorkspaceController(widget.runtime, id: widget.id);
+  Timer? checkIn;
   @override
   void initState() {
     super.initState();
     c.load();
+    if (widget.id == null) {
+      WidgetsBinding.instance.addObserver(this);
+      checkIn = Timer.periodic(const Duration(minutes: 10), (_) => c.checkIn());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) c.checkIn();
   }
 
   @override
   void dispose() {
+    checkIn?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     c.dispose();
     super.dispose();
   }
