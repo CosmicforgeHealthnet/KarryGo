@@ -97,7 +97,7 @@ class _RiderAssignmentScreenState extends State<RiderAssignmentScreen> {
                 icon: Icons.delivery_dining_outlined,
                 title: 'No riders yet',
                 message:
-                    'Give a team member the Rider role at this branch in Account › Team.',
+                    'Give a team member the Rider role at this branch in More › Team.',
               )
             else
               SettingsGroup(

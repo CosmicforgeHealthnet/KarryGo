@@ -169,7 +169,7 @@ class SettingsHub extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Account', style: a.t(28, w: FontWeight.w700)),
+        Text('More', style: a.t(28, w: FontWeight.w700)),
         const SizedBox(height: 20),
         _header(context, a, name),
         _AccountGroup(

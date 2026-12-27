@@ -31,6 +31,7 @@ class VendorTabBar extends StatelessWidget {
               (1, 'Orders'),
               (2, food ? 'Menu' : 'Products'),
               (3, 'Earnings'),
+              (4, 'More'),
             ])
               VendorTabItem(
                 index: i,
@@ -136,8 +137,11 @@ class _TabSymbol extends StatelessWidget {
       2 =>
         // A shopping bag.
         '<path d="M4.5 8h15l-1.2 11Q18 21 16 21H8Q6 21 5.7 19Z" fill="$fill" stroke="$ink"/><path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" fill="none" stroke="$ink"/><path d="M9.5 13.5q2.5 2 5 0" fill="none" stroke="$line"/>',
-      _ =>
+      3 =>
         '<path d="M19 7V4.5L7 3Q4 2.5 4 5.5V8M6 7h12q3 0 3 3v8q0 3-3 3H6q-3 0-3-3v-8q0-3 3-3Z" fill="$fill" stroke="$ink"/><path d="M21 12h-6v5h6" fill="none" stroke="$line"/><path d="M17.5 14.5h.01" fill="none" stroke="$line"/>',
+      _ =>
+        // Four rounded tiles: everything else lives here.
+        '<rect x="3.5" y="3.5" width="7" height="7" rx="2" fill="$fill" stroke="$ink"/><rect x="13.5" y="3.5" width="7" height="7" rx="2" fill="$fill" stroke="$ink"/><rect x="3.5" y="13.5" width="7" height="7" rx="2" fill="$fill" stroke="$ink"/><rect x="13.5" y="13.5" width="7" height="7" rx="2" fill="$fill" stroke="$ink"/>',
     };
     return SvgPicture.string(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">$shape</g></svg>',

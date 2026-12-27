@@ -141,7 +141,7 @@ class _MaterialBranchesScreenState extends State<MaterialBranchesScreen> {
           const GrowEmpty(
             icon: Icons.storefront_outlined,
             title: 'No branches yet',
-            message: 'Add a branch in Account › Business first.',
+            message: 'Add a branch in More › Business first.',
           ),
         if (branches.isNotEmpty)
           SettingsGroup(

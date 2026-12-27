@@ -149,7 +149,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.byType(VendorTabItem), findsNWidgets(4));
+    expect(find.byType(VendorTabItem), findsNWidgets(5));
     // Home leads with today's sales and the quick actions; the balance
     // lives on Earnings.
     expect(find.text('Net sales'), findsOneWidget);
@@ -238,18 +238,14 @@ void main() {
     await tab('Earnings');
     expect(find.text('Earnings'), findsWidgets);
     expect(tester.takeException(), isNull);
-    // Account and settings open from the logo, not a tab.
-    await tab('Home');
-    await tester.tap(find.byTooltip('Account'));
-    await flush(tester);
+    // Settings, team and tools live in the More tab.
+    await tab('More');
     expect(find.text('Verification'), findsOneWidget);
     await tester.ensureVisible(find.text('Branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lekki branch'));
-    await flush(tester);
-    Navigator.of(tester.element(find.text('Account'))).pop();
     await flush(tester);
     await tab('Home');
     await tester.dragUntilVisible(

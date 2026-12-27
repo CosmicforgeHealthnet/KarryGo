@@ -151,33 +151,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ?.toString();
   }
 
-  /// Settings, staff, branches and tools: one tap on the logo, not a tab.
-  Future<void> _openAccount() => Navigator.push(
-    context,
-    setupRoute<void>(
-      // Built inside the route, so a theme switch recolours it at once.
-      Builder(
-        builder: (context) => Scaffold(
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF141517)
-              : const Color(0xFFF8FAF8),
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
-            toolbarHeight: 48,
-          ),
-          body: AnimatedBuilder(
-            animation: c,
-            builder: (context, _) => ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-              children: [..._more(), if (!kReleaseMode) _sampleSwitch()],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
   String _filter = 'Needs action';
   String _catalogueType = 'Food';
   @override
@@ -459,6 +432,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                     controller: finance,
                                     onChanged: c.load,
                                   ),
+                                  // Settings, team, branches and tools.
+                                  _page('more', [
+                                    ..._more(),
+                                    if (!kReleaseMode) _sampleSwitch(),
+                                  ]),
                                 ],
                               ),
                             ),
@@ -914,21 +892,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
         child: Row(
           children: [
-            Tooltip(
-              message: 'Account',
-              child: Semantics(
-                button: true,
-                label: 'Account and settings',
-                child: InkWell(
-                  onTap: _openAccount,
-                  customBorder: const CircleBorder(),
-                  child: V2BusinessAvatar(
-                    named ? _businessName : '',
-                    logo: _logo,
-                  ),
-                ),
-              ),
-            ),
+            V2BusinessAvatar(named ? _businessName : '', logo: _logo),
             const SizedBox(width: 12),
             Expanded(
               child: !named
