@@ -179,7 +179,7 @@ void main() {
       await tester.tap(representative);
       await flushRequests(tester);
       await tester.pumpAndSettle();
-      expect(find.text('The person behind the business.'), findsOneWidget);
+      expect(find.text('Person in charge'), findsOneWidget);
       expect(
         tester
             .widget<SetupStepIndicator>(find.byType(SetupStepIndicator))
@@ -227,7 +227,7 @@ void main() {
       await tester.tap(save);
       await flushRequests(tester);
       await tester.pumpAndSettle();
-      expect(find.text('What does your business do?'), findsOneWidget);
+      expect(find.text('What you sell'), findsOneWidget);
       expect(
         tester
             .widget<SetupStepIndicator>(find.byType(SetupStepIndicator))
@@ -282,7 +282,7 @@ void main() {
       await tester.tap(next);
       await flushRequests(tester);
       await tester.pumpAndSettle();
-      expect(find.text('Trust starts here.'), findsOneWidget);
+      expect(find.text('Documents'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await flushRequests(tester);
@@ -329,14 +329,14 @@ void main() {
 
     await tapLabel('Business details');
     await tapLabel('Save & continue');
-    expect(find.text('The person behind the business.'), findsOneWidget);
+    expect(find.text('Person in charge'), findsOneWidget);
     await tapLabel('Save & continue');
     await tapLabel('Save & continue');
-    expect(find.text('Built for your business.'), findsOneWidget);
-    await tapLabel('Add branch');
+    expect(find.text('Your branches'), findsOneWidget);
+    await tapLabel('Add a branch');
     await tapLabel('Save & continue');
     await tapLabel('Continue to documents');
-    expect(find.text('Trust starts here.'), findsOneWidget);
+    expect(find.text('Documents'), findsOneWidget);
     // The demo document is read from the asset bundle (real I/O).
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 300)),

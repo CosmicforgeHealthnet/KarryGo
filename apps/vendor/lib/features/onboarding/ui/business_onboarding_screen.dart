@@ -168,11 +168,24 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
           record: record,
           journey: true,
           onSettings: widget.onSettings,
+          onDone: _done,
         ),
       ),
     );
     if (mounted) await controller.load();
     if (mounted && controller.submitted && !controller.blocked) {
+      widget.onSubmitted?.call();
+    }
+  }
+
+  /// The last step was submitted from inside the step pages: open the
+  /// dashboard straight away instead of leaving the person to tap back.
+  Future<void> _done() async {
+    await controller.load();
+    if (!mounted) return;
+    if (controller.activated) {
+      widget.onActivated?.call();
+    } else if (controller.submitted && !controller.blocked) {
       widget.onSubmitted?.call();
     }
   }
@@ -451,6 +464,7 @@ class _SetupForm extends StatefulWidget {
     required this.onSettings,
     this.record,
     this.journey = false,
+    this.onDone,
   });
   final BusinessOnboardingController controller;
   final VendorRuntime runtime;
@@ -458,6 +472,9 @@ class _SetupForm extends StatefulWidget {
   final JsonObject? record;
   final bool journey;
   final VoidCallback onSettings;
+
+  /// Called after the business is submitted from the last step.
+  final Future<void> Function()? onDone;
   @override
   State<_SetupForm> createState() => _SetupFormState();
 }
@@ -905,6 +922,7 @@ class _SetupFormState extends State<_SetupForm> {
           kind: steps[index + 1],
           journey: true,
           onSettings: widget.onSettings,
+          onDone: widget.onDone,
         ),
       ),
     );
@@ -1036,8 +1054,17 @@ class _SetupFormState extends State<_SetupForm> {
           params: {...params, if (version != 0) 'branchId': _record['id']},
         );
       case 'capabilities':
+        if (_capability.isEmpty && c.capabilities.isNotEmpty) {
+          // Already has a type and isn't adding another: just move on.
+          if (widget.journey) {
+            await _advance();
+          } else {
+            Navigator.pop(context);
+          }
+          return;
+        }
         if (_capability.isEmpty) {
-          throw const FormatException('Choose a business type.');
+          throw const FormatException('Choose what your business sells.');
         }
         await _saved(
           'POST',
@@ -1328,7 +1355,7 @@ class _SetupFormState extends State<_SetupForm> {
     setState(() {});
     await _feedback(
       'Documents submitted',
-      'Your ${_label(_dimension).toLowerCase()} documents are under review. You can continue with your remaining checks.',
+      'We’re checking your ${_checkName(_dimension).toLowerCase()}. Carry on with the other checks.',
     );
     if (!mounted) return;
     for (final requirement in c.requirements) {
@@ -1345,12 +1372,12 @@ class _SetupFormState extends State<_SetupForm> {
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
     onBack: _working ? null : () => Navigator.pop(context),
-    leading: const Text(
-      'BUSINESS SETUP',
+    leading: Text(
+      'Business setup',
       style: TextStyle(
-        fontSize: 11,
-        letterSpacing: 1.5,
-        fontWeight: FontWeight.w700,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: KarryamColors.gray.forInk(context),
       ),
     ),
     footer: widget.kind == 'locations'
@@ -1449,18 +1476,25 @@ class _SetupFormState extends State<_SetupForm> {
         : <String, dynamic>{};
     return switch (widget.kind) {
       'business' => [
-        const SetupSectionLabel(
-          label: 'BUSINESS IDENTITY',
-          caption: 'A name to build on.',
+        const SetupSectionLabel(label: 'Name', caption: 'Your business name'),
+        _input('legal_name', 'Registered business name', min: 2, max: 200),
+        _input(
+          'trading_name',
+          'Name customers see (optional)',
+          required: false,
+          max: 200,
         ),
-        _input('legal_name', 'Legal business name', min: 2, max: 200),
-        _input('trading_name', 'Trading name', required: false, max: 200),
         const SetupSectionLabel(
-          label: 'CONTACT',
-          caption: 'Keep the conversation open.',
+          label: 'Contact',
+          caption: 'How customers can reach you',
         ),
-        _input('support_email', 'Support email', required: false, email: true),
-        _input('support_phone', 'Support phone', required: false),
+        _input(
+          'support_email',
+          'Business email (optional)',
+          required: false,
+          email: true,
+        ),
+        _input('support_phone', 'Business phone (optional)', required: false),
         // Karryam operates in Nigeria only: naira and Lagos time are fixed,
         // so they are sent without asking the user to type codes.
         Offstage(
@@ -1471,15 +1505,19 @@ class _SetupFormState extends State<_SetupForm> {
             ],
           ),
         ),
-        const Text(
-          'Prices are in Nigerian Naira (₦) and times use Lagos time (WAT).',
-          style: TextStyle(fontSize: 12, height: 1.6),
+        Text(
+          'Prices are in Naira (₦) and times use Lagos time.',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: KarryamColors.gray.forInk(context),
+          ),
         ),
       ],
       'representative' => [
         const SetupSectionLabel(
-          label: 'REPRESENTATIVE',
-          caption: 'Who is representing you?',
+          label: 'About them',
+          caption: 'Who runs the business',
         ),
         _choice(
           label: 'Role',
@@ -1495,14 +1533,14 @@ class _SetupFormState extends State<_SetupForm> {
         _input('first_name', 'First name', max: 100),
         _input('last_name', 'Last name', max: 100),
         const SetupSectionLabel(
-          label: 'CONTACT DETAILS',
-          caption: 'Stay within reach.',
+          label: 'Contact',
+          caption: 'How we can reach them',
         ),
         _input('email', 'Email', email: true),
         _input('phone', 'Phone', min: 7, max: 32),
         _input(
           'ownership_percent',
-          'Ownership percentage (optional)',
+          'How much they own, in % (optional)',
           required: false,
           number: true,
         ),
@@ -1552,8 +1590,8 @@ class _SetupFormState extends State<_SetupForm> {
           const SizedBox(height: 18),
         ],
         const SetupSectionLabel(
-          label: 'ACCOUNT DETAILS',
-          caption: 'Your business banking.',
+          label: 'Account',
+          caption: 'Your business bank account',
         ),
         _input('bank_code', 'Bank code', min: 2),
         _input(
@@ -1736,45 +1774,53 @@ class _SetupFormState extends State<_SetupForm> {
         ),
       ],
       'locations' => [
-        const Text(
-          'Brands',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        for (final brand in c.brands)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(brand['display_name'].toString()),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open('brand', record: brand),
-          ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => _open('brand'),
-          icon: const Icon(Icons.add),
-          label: const Text('Add brand'),
-        ),
-        const SizedBox(height: 28),
-        const Text(
-          'Branches',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        for (final branch in c.branches)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(branch['display_name'].toString()),
-            subtitle: Text(_label(branch['status'])),
-            trailing: IconButton(
-              tooltip: 'Branch hours, service area and business types',
-              onPressed: () => _branchSettings(branch),
-              icon: const Icon(Icons.tune_rounded),
+        SettingsGroup(
+          title: 'Branches',
+          children: [
+            for (final branch in c.branches)
+              SettingsRow(
+                branch['display_name'].toString(),
+                subtitle: 'Tap to edit · hours and delivery area in settings',
+                trailingWidget: IconButton(
+                  tooltip: 'Hours, delivery area and business types',
+                  onPressed: () => _branchSettings(branch),
+                  icon: Icon(
+                    Icons.tune_rounded,
+                    color: KarryamColors.gray.forInk(context),
+                  ),
+                ),
+                onTap: () => _open('branch', record: branch),
+              ),
+            SettingsRow(
+              'Add a branch',
+              trailingWidget: Icon(
+                Icons.add_rounded,
+                color: KarryamColors.tealInk.forInk(context),
+              ),
+              onTap: () => _open('branch'),
             ),
-            onTap: () => _open('branch', record: branch),
-          ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => _open('branch'),
-          icon: const Icon(Icons.add),
-          label: const Text('Add branch'),
+          ],
+        ),
+        SettingsGroup(
+          title: 'Brands (optional)',
+          children: [
+            for (final brand in c.brands)
+              SettingsRow(
+                brand['display_name'].toString(),
+                onTap: () => _open('brand', record: brand),
+              ),
+            SettingsRow(
+              'Add a brand',
+              subtitle: c.brands.isEmpty
+                  ? 'Only if you sell under more than one name'
+                  : null,
+              trailingWidget: Icon(
+                Icons.add_rounded,
+                color: KarryamColors.tealInk.forInk(context),
+              ),
+              onTap: () => _open('brand'),
+            ),
+          ],
         ),
       ],
       'verification' => _verification(),
@@ -1904,8 +1950,8 @@ class _SetupFormState extends State<_SetupForm> {
             ),
           ),
           title: Text(
-            _label(documentCheck ? r['dimension'] : r['code']),
-            style: const TextStyle(fontWeight: FontWeight.w700),
+            documentCheck ? _checkName(r['dimension']) : _label(r['code']),
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
           ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 5),
@@ -1918,10 +1964,10 @@ class _SetupFormState extends State<_SetupForm> {
                     : pending
                     ? 'Under review'
                     : attention
-                    ? 'Needs attention - replace and resubmit'
+                    ? 'Needs a new document'
                     : documentCheck
-                    ? 'Document required - tap to continue'
-                    : 'Details required - tap to complete',
+                    ? 'Upload a document'
+                    : 'Add the missing details',
               ].where((v) => v.isNotEmpty).join('\n'),
               style: TextStyle(color: color, height: 1.5),
             ),
@@ -1943,6 +1989,17 @@ class _SetupFormState extends State<_SetupForm> {
     );
   }
 
+  /// What each check asks for, in plain words.
+  String _checkName(Object? dimension) => switch ('$dimension') {
+    'IDENTITY' => 'ID of the person in charge',
+    'BUSINESS' => 'Business registration',
+    'LOCATION' => 'Proof of address',
+    'FOOD_KITCHEN' => 'Food safety permit',
+    'BRAND' => 'Brand ownership',
+    'BANK' => 'Bank account',
+    _ => _label(dimension),
+  };
+
   Future<void> _feedback(String title, String message) =>
       _showSetupFeedback(context, title, message);
 
@@ -1957,9 +2014,12 @@ class _SetupFormState extends State<_SetupForm> {
       c.activated ? 'Your business is ready' : 'Business submitted',
       c.activated
           ? 'Your setup is complete.'
-          : 'Your business has been submitted for review. You can return here to track each check.',
+          : 'We’ll let you know when it’s approved, usually within one working day. You can set up your menu in the meantime.',
     );
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    final done = widget.onDone;
+    Navigator.pop(context);
+    await done?.call();
   }, 'finish');
 
   List<Widget> _verification() {
@@ -1967,9 +2027,8 @@ class _SetupFormState extends State<_SetupForm> {
     final docs = c.documents.where((d) => _matchesDocument(d, subject));
     return [
       const SetupSectionLabel(
-        label: 'REQUIRED CHECKS',
-        caption:
-            'Choose a check, attach its documents, then submit for review.',
+        label: 'Checks',
+        caption: 'Upload a document for each one',
       ),
       for (final requirement in c.requirements) _requirementCard(requirement),
       const SizedBox(height: 20),
@@ -1980,8 +2039,8 @@ class _SetupFormState extends State<_SetupForm> {
         ),
       ] else ...[
         Text(
-          '${_label(_dimension)} documents',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          _checkName(_dimension),
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 6),
         Text(
