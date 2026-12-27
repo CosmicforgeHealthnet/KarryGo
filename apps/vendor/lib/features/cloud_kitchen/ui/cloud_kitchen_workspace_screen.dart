@@ -407,7 +407,8 @@ class _CloudKitchenWorkspaceScreenState
         }
         if (!mounted) return;
         final choice = await crmChoose(context, 'Choose kitchen', {
-          for (final b in branches) '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
+          for (final b in branches)
+            '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
         }, initial: mock ? ['${branches.first['id']}'] : []);
         if (choice == null || !mounted) return;
         branch = choice.single;
@@ -1359,6 +1360,34 @@ class _CloudKitchenWorkspaceScreenState
             .join(', ')
       : '';
 
+  Widget? kitchenPicker() {
+    if (!(area == KitchenArea.settings && branches.length > 1)) return null;
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          'Kitchen',
+          trailing: branchName(branchId),
+          onTap: c.loading || preparing || readingCloud
+              ? null
+              : () async {
+                  final pick = await growPick(context, 'Which kitchen', {
+                    for (final b in branches)
+                      '${b['id']}':
+                          '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
+                  }, selected: branchId);
+                  if (pick == null || pick.isEmpty || !mounted) return;
+                  setState(() {
+                    branchId = pick;
+                    c.data = null;
+                    c.record = null;
+                  });
+                  load();
+                },
+        ),
+      ],
+    );
+  }
+
   List<Widget> detailWidgets() {
     final row = c.record!;
     final archived = row['status'] == 'ARCHIVED';
@@ -1368,6 +1397,7 @@ class _CloudKitchenWorkspaceScreenState
           'Kitchen settings',
           subtitle: 'How big orders and company plans are handled here.',
         ),
+        ?kitchenPicker(),
         GrowFacts([
           if (row['bulk_order_threshold'] != null)
             (
@@ -1665,35 +1695,6 @@ class _CloudKitchenWorkspaceScreenState
       builder: (_, _) => GrowPage(
         onRefresh: load,
         children: [
-          if (area == KitchenArea.settings && branches.length > 1)
-            SettingsGroup(
-              children: [
-                SettingsRow(
-                  'Kitchen',
-                  trailing: branchName(branchId),
-                  onTap: c.loading || preparing || readingCloud
-                      ? null
-                      : () async {
-                          final pick = await growPick(
-                            context,
-                            'Which kitchen',
-                            {
-                              for (final b in branches)
-                                '${b['id']}': '${b['display_name'] ?? b['name'] ?? 'Kitchen'}',
-                            },
-                            selected: branchId,
-                          );
-                          if (pick == null || pick.isEmpty || !mounted) return;
-                          setState(() {
-                            branchId = pick;
-                            c.data = null;
-                            c.record = null;
-                          });
-                          load();
-                        },
-                ),
-              ],
-            ),
           if (!single) ...[
             GrowTitle(
               switch (area) {
@@ -1813,7 +1814,23 @@ class _CloudKitchenWorkspaceScreenState
                 ],
               ),
           ],
-          if (single && c.record != null) ...detailWidgets(),
+          if (single && c.record != null)
+            ...detailWidgets()
+          else if (area == KitchenArea.settings && c.data != null) ...[
+            const GrowTitle(
+              'Kitchen settings',
+              subtitle: 'How big orders and company plans are handled here.',
+            ),
+            ?kitchenPicker(),
+            GrowEmpty(
+              icon: Icons.tune_rounded,
+              title: 'Not set up yet',
+              message:
+                  'Set how much notice you need and how far ahead to book.',
+              action: 'Set up',
+              onAction: tap(edit),
+            ),
+          ],
         ],
       ),
     );

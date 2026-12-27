@@ -278,6 +278,20 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
     if (kind == null || kind.isEmpty || !mounted) return;
     final type = {'target_type': kind};
     setState(() => discovering = true);
+    // Loading every dish can take a moment, so say so instead of looking stuck.
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    var loaderOpen = true;
+    void closeLoader() {
+      if (loaderOpen && mounted) {
+        loaderOpen = false;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
     try {
       final app = widget.runtime.backend;
       final targets = <JsonObject>[];
@@ -328,6 +342,7 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
       final active = targets
           .where((r) => r['status'] != 'ARCHIVED' && r['status'] != 'INACTIVE')
           .toList();
+      closeLoader();
       if (!mounted) return;
       if (active.isEmpty) {
         await settingsFeedback(
@@ -399,6 +414,7 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
         );
       }
     } catch (_) {
+      closeLoader();
       if (mounted) {
         await settingsFeedback(
           context,
@@ -408,6 +424,7 @@ class _RecipesWorkspaceScreenState extends State<RecipesWorkspaceScreen> {
         );
       }
     } finally {
+      closeLoader();
       if (mounted) setState(() => discovering = false);
     }
   }
