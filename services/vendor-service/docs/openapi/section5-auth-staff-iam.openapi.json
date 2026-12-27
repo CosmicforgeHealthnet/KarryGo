@@ -59,7 +59,7 @@
       "post": {
         "operationId": "vendorAuthVerify",
         "summary": "Verify the OTP and obtain access/refresh tokens.",
-        "description": "Rate-limited (bucket auth_verify). If the login identity has staff access at more than one vendor and vendor_id is omitted, returns requires_vendor_choice=true with available_vendor_ids and does NOT consume the OTP — resubmit with vendor_id using the same still-active code.",
+        "description": "Rate-limited (bucket auth_verify). If the login identity has staff access at more than one vendor and vendor_id is omitted, returns requires_vendor_choice=true with available_vendor_ids and available_vendors (each id with its business name) and does NOT consume the OTP — resubmit with vendor_id using the same still-active code.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "type": "object", "required": ["otp", "challenge_id"], "properties": {

@@ -14,6 +14,7 @@ class VendorAuthController extends ChangeNotifier {
   VendorChallenge? challenge;
   VendorSession? session;
   List<String> availableVendorIds = const [];
+  Map<String, String> vendorNames = const {};
   bool busy = false;
   Object? error;
   String? _phone, _email, _pendingOtp, _deviceId;
@@ -144,6 +145,7 @@ class VendorAuthController extends ChangeNotifier {
     }
     if (value.requiresVendorChoice) {
       availableVendorIds = value.availableVendorIds;
+      vendorNames = value.vendorNames;
       phase = VendorAuthPhase.vendorChoice;
     } else {
       await client.acceptSession(value.session!);

@@ -51,11 +51,19 @@ class VendorVerification {
       availableVendorIds = List<String>.from(
         json['available_vendor_ids'] as List? ?? const [],
       ),
+      vendorNames = {
+        for (final v in json['available_vendors'] as List? ?? const [])
+          if (v is Map && '${v['name'] ?? ''}'.isNotEmpty)
+            '${v['id']}': '${v['name']}',
+      },
       session = json['requires_vendor_choice'] == true
           ? null
           : VendorSession.fromJson(json);
   final bool requiresVendorChoice;
   final List<String> availableVendorIds;
+
+  /// Business names by ID, when the server sends them.
+  final Map<String, String> vendorNames;
   final VendorSession? session;
 }
 

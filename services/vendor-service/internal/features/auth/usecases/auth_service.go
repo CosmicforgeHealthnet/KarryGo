@@ -49,6 +49,19 @@ type StaffAffiliation struct {
 	Active   bool
 }
 
+// VendorNameResolver names businesses for the choose-a-business step, so a
+// person on several businesses sees names instead of IDs. Optional: without
+// it the choice carries IDs only.
+type VendorNameResolver interface {
+	VendorNames(ctx context.Context, vendorIDs []string) (map[string]string, error)
+}
+
+// VendorChoice is one business a signed-in person can pick.
+type VendorChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // NotificationSender is the narrow port for OTP delivery via
 // notification-service (see internal/features/auth/clients).
 type NotificationSender interface {
@@ -71,6 +84,7 @@ type AuthService struct {
 	sessions     *vendorauthrepositories.SessionRepository
 	stepUps      *vendorauthrepositories.StepUpRepository
 	staff        StaffResolver
+	names        VendorNameResolver
 	registration OwnerRegistration
 	notifier     NotificationSender
 
@@ -94,6 +108,7 @@ type Options struct {
 	Sessions     *vendorauthrepositories.SessionRepository
 	StepUps      *vendorauthrepositories.StepUpRepository
 	Staff        StaffResolver
+	Names        VendorNameResolver
 	Registration OwnerRegistration
 	Notifier     NotificationSender
 
@@ -113,7 +128,7 @@ type Options struct {
 func NewAuthService(opts Options) *AuthService {
 	return &AuthService{
 		users: opts.Users, challenges: opts.Challenges, sessions: opts.Sessions, stepUps: opts.StepUps,
-		staff: opts.Staff, notifier: opts.Notifier, registration: opts.Registration,
+		staff: opts.Staff, names: opts.Names, notifier: opts.Notifier, registration: opts.Registration,
 		accessSigner:  sharedauth.NewTokenSigner(opts.AccessTokenSecret),
 		otpSecret:     opts.OTPSecret,
 		refreshSecret: opts.RefreshTokenSecret,
@@ -259,6 +274,7 @@ type VerifyResult struct {
 	Tokens               *TokenResult
 	RequiresVendorChoice bool
 	AvailableVendorIDs   []string
+	AvailableVendors     []VendorChoice
 }
 
 func (s *AuthService) Verify(ctx context.Context, in VerifyInput) (VerifyResult, error) {
@@ -334,7 +350,7 @@ func (s *AuthService) verify(ctx context.Context, in VerifyInput, registration *
 			for i, a := range affiliations {
 				ids[i] = a.VendorID
 			}
-			return VerifyResult{RequiresVendorChoice: true, AvailableVendorIDs: ids}, nil
+			return VerifyResult{RequiresVendorChoice: true, AvailableVendorIDs: ids, AvailableVendors: s.vendorChoices(ctx, ids)}, nil
 		}
 	}
 
@@ -544,4 +560,20 @@ func parseSessionID(refreshToken string) (string, error) {
 		return "", apperrors.Unauthorized("Your session has expired. Please sign in again.", nil)
 	}
 	return refreshToken[:idx], nil
+}
+
+// vendorChoices names each business; a failed lookup leaves names empty
+// rather than blocking sign-in.
+func (s *AuthService) vendorChoices(ctx context.Context, ids []string) []VendorChoice {
+	names := map[string]string{}
+	if s.names != nil {
+		if found, err := s.names.VendorNames(ctx, ids); err == nil {
+			names = found
+		}
+	}
+	out := make([]VendorChoice, len(ids))
+	for i, id := range ids {
+		out[i] = VendorChoice{ID: id, Name: names[id]}
+	}
+	return out
 }

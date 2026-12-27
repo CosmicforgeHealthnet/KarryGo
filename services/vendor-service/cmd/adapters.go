@@ -557,3 +557,27 @@ func (a mediaAuthorityAdapter) AuthorizeOnboardingUpload(ctx context.Context, bu
 		URL: grant.URL, Token: grant.Token, ExpiresAt: grant.ExpiresAt,
 		MaxBytes: grant.MaxBytes, AllowedMIMETypes: grant.AllowedMIMETypes}, err
 }
+
+// vendorNameAdapter names businesses for the choose-a-business sign-in step:
+// the trading name when set, otherwise the legal name.
+type vendorNameAdapter struct{ db *pgxpool.Pool }
+
+func (a vendorNameAdapter) VendorNames(ctx context.Context, vendorIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if a.db == nil || len(vendorIDs) == 0 {
+		return out, nil
+	}
+	rows, err := a.db.Query(ctx, `SELECT id, COALESCE(NULLIF(trading_name,''), legal_name) FROM vendor_businesses WHERE id = ANY($1)`, vendorIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err = rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}

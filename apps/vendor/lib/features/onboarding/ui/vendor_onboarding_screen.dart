@@ -45,8 +45,6 @@ class _VendorOnboardingScreenState extends State<VendorOnboardingScreen> {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark,
     child: VendorScreenFrame(
-      modeLabel: widget.modeLabel,
-      onSettings: widget.onSettings,
       onSkip: widget.onFinish,
       body: PageView(
         controller: _pages,

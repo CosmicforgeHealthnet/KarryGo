@@ -168,7 +168,7 @@ void main() {
       expect(find.text('Set up your business'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(find.text('Your activation checklist'), findsNothing);
-      final representative = find.text('Authorized representative');
+      final representative = find.text('Person in charge');
       await tester.scrollUntilVisible(
         representative,
         180,
@@ -208,7 +208,7 @@ void main() {
         );
         await tester.enterText(field, entry.value);
       }
-      final authorized = find.text('Authorized to represent this business');
+      final authorized = find.text('This person can act for the business');
       await tester.scrollUntilVisible(
         authorized,
         120,
@@ -266,7 +266,7 @@ void main() {
       );
       await flushRequests(tester);
       await tester.pumpAndSettle();
-      final locations = find.text('Brands & branches');
+      final locations = find.text('Branches');
       await tester.scrollUntilVisible(
         locations,
         180,

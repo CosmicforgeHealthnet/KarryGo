@@ -263,8 +263,6 @@ class _BranchSetupScreenState extends State<BranchSetupScreen> {
 
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: widget.runtime.mode.name,
-    onSettings: widget.onSettings,
     onBack: _busy ? null : () => Navigator.pop(context),
     leading: const Text(
       'BRANCH SETUP',

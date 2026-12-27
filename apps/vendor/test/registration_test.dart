@@ -109,7 +109,7 @@ void main() {
         home: VendorSignInScreen(runtime: runtime, onSettings: () {}),
       ),
     );
-    expect(find.text('Create account'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
     expect(find.text('Legal business name'), findsNothing);
     expect(find.text('Currency'), findsNothing);
     expect(find.text('Timezone'), findsNothing);

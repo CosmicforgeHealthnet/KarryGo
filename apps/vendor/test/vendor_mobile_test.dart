@@ -327,7 +327,7 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Use your registered phone number or email.'),
+      find.text('Use the phone number or email you signed up with.'),
       findsOneWidget,
     );
     expect(
@@ -349,9 +349,14 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
-    await tester.tap(find.byKey(const Key('verify-code')));
+    // The sixth digit checks a typed code by itself; a filled-in test code
+    // still waits for the tap.
     await tester.pumpAndSettle();
-    expect(find.text('Choose a business.'), findsOneWidget);
+    if (find.byKey(const Key('verify-code')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('verify-code')));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Choose a business'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     runtime.dispose();

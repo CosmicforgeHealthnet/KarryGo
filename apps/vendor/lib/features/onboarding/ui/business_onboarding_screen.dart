@@ -16,6 +16,8 @@ import '../../../core/widgets/nigerian_phone_prefix.dart';
 import '../state/setup_progress.dart';
 import '../state/business_onboarding_controller.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
+import '../../settings/ui/grow_kit.dart';
+import '../../settings/ui/settings_design.dart';
 
 String _label(Object? value) =>
     value
@@ -193,7 +195,7 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
             ? 'Activation requested'
             : 'Business submitted',
         controller.activated
-            ? 'Your setup is complete. Let?s get started.'
+            ? 'Your setup is complete. Let’s get started.'
             : activation
             ? 'Your activation request has been received. Return here to track its status.'
             : 'Your business has been submitted for review. Your documents do not need to be submitted again. Return here to track each check.',
@@ -211,8 +213,6 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: controller,
     builder: (context, _) => VendorScreenFrame(
-      modeLabel: widget.runtime.mode.name,
-      onSettings: widget.onSettings,
       body: RefreshIndicator(
         onRefresh: controller.load,
         color: KarryamColors.tealInk.forInk(context),
@@ -223,7 +223,7 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
               const Text(
                 "Set up your business",
                 style: TextStyle(
-                  fontSize: 32,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   height: 1.12,
                 ),
@@ -295,34 +295,50 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                     : 'Finish each one to go live',
               ),
               _step(
+                'business',
                 'Business details',
-                'Legal name, contact and business type',
+                'Name and contact details',
                 Icons.storefront_outlined,
                 () => _edit('business'),
               ),
               _step(
-                'Authorized representative',
+                'representative',
+                'Person in charge',
                 controller.representative.isEmpty
-                    ? 'Introduce the person representing your business'
+                    ? 'The owner or manager of the business'
                     : '${controller.representative['first_name']} ${controller.representative['last_name']}',
                 Icons.person_outline_rounded,
                 () => _edit('representative'),
               ),
               _step(
-                'Business types',
-                '${controller.capabilities.length} business types added',
+                'capabilities',
+                'What you sell',
+                controller.capabilities.isEmpty
+                    ? 'Food, groceries, products and more'
+                    : growCount(
+                        controller.capabilities.length,
+                        'business type',
+                      ),
                 Icons.category_outlined,
                 () => _edit('capabilities'),
               ),
               _step(
-                'Brands & branches',
-                '${controller.branches.length} branches / ${controller.brands.length} brands',
+                'locations',
+                'Branches',
+                [
+                  growCount(controller.branches.length, 'branch'),
+                  if (controller.brands.isNotEmpty)
+                    growCount(controller.brands.length, 'brand'),
+                ].join(' · '),
                 Icons.location_on_outlined,
                 () => _edit('locations'),
               ),
               _step(
-                'Documents & verification',
-                '${controller.documents.length} documents / track every review',
+                'verification',
+                'Documents',
+                controller.documents.isEmpty
+                    ? 'Upload what we need to check your business'
+                    : '${growCount(controller.documents.length, 'document')} uploaded',
                 Icons.verified_user_outlined,
                 () => _edit('verification'),
               ),
@@ -334,14 +350,27 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                   label: 'Open dashboard',
                   onPressed: controller.busy ? null : widget.onSubmitted,
                 ),
+                if (controller.readiness['ready'] != true) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'We’ll let you know as soon as your checks are approved.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: KarryamColors.gray.forInk(context),
+                      height: 1.5,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
               ],
-              if (!controller.blocked && !controller.activated) ...[
+              if (!controller.blocked &&
+                  !controller.activated &&
+                  (!controller.submitted ||
+                      controller.readiness['ready'] == true)) ...[
                 PrimaryAction(
                   label: controller.readiness['ready'] == true
                       ? 'Request activation'
-                      : controller.submitted
-                      ? 'Business under review'
                       : 'Submit business for review',
                   busy: controller.busy,
                   onPressed: !canFinishSetup(controller)
@@ -350,8 +379,8 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  controller.submitted
-                      ? 'We’ll let you know as soon as your checks are approved.'
+                  controller.readiness['ready'] == true
+                      ? 'Your checks are approved.'
                       : 'Finish each step, then submit for review.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -377,6 +406,7 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
     ),
   );
   Widget _step(
+    String kind,
     String title,
     String subtitle,
     IconData icon,
@@ -385,14 +415,7 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
     title: title,
     subtitle: subtitle,
     icon: icon,
-    progress: stepProgress(controller, switch (title) {
-      'Business details' => 'business',
-      'Authorized representative' => 'representative',
-      'Business types' => 'capabilities',
-      'Brands & branches' => 'locations',
-      'Bank details' => 'bank',
-      _ => 'verification',
-    }),
+    progress: stepProgress(controller, kind),
     onTap: controller.busy || controller.blocked ? null : action,
   );
 }
@@ -694,25 +717,17 @@ class _SetupFormState extends State<_SetupForm> {
     final current = field.text.trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
-      child: DropdownButtonFormField<String>(
-        key: ValueKey('document-type-$_dimension-$current'),
-        isExpanded: true,
-        initialValue: options.containsKey(current) ? current : null,
-        decoration: InputDecoration(
-          labelText: 'Document type',
-          errorText: _fieldErrors['document_type'],
-        ),
-        items: [
-          for (final e in options.entries)
-            DropdownMenuItem(value: e.key, child: Text(e.value)),
-        ],
-        validator: (v) => v == null ? 'Choose the type of document' : null,
-        onChanged: _working
-            ? null
-            : (v) => setState(() {
-                field.text = v ?? '';
-                _fieldErrors.remove('document_type');
-              }),
+      child: _choice(
+        key: ValueKey('document-type-$_dimension'),
+        label: 'Document type',
+        options: options,
+        value: options.containsKey(current) ? current : null,
+        error: _fieldErrors['document_type'],
+        required: 'Choose the type of document',
+        onPicked: (v) => setState(() {
+          field.text = v;
+          _fieldErrors.remove('document_type');
+        }),
       ),
     );
   }
@@ -766,27 +781,53 @@ class _SetupFormState extends State<_SetupForm> {
         .firstOrNull;
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
-      child: DropdownButtonFormField<String>(
-        isExpanded: true,
-        initialValue: match,
-        decoration: InputDecoration(
-          labelText: 'State',
-          errorText: _fieldErrors['region'],
-        ),
-        items: [
-          for (final state in _nigerianStates)
-            DropdownMenuItem(value: state, child: Text(state)),
-        ],
-        validator: (v) => v == null ? 'Choose your state' : null,
-        onChanged: _working
-            ? null
-            : (v) => setState(() {
-                field.text = v ?? '';
-                _fieldErrors.remove('region');
-              }),
+      child: _choice(
+        label: 'State',
+        options: {for (final s in _nigerianStates) s: s},
+        value: match,
+        error: _fieldErrors['region'],
+        required: 'Choose your state',
+        onPicked: (v) => setState(() {
+          field.text = v;
+          _fieldErrors.remove('region');
+        }),
       ),
     );
   }
+
+  /// A tap-to-choose field: the app's choice sheet instead of a dropdown.
+  Widget _choice({
+    Key? key,
+    required String label,
+    required Map<String, String> options,
+    required String? value,
+    required ValueChanged<String> onPicked,
+    String? error,
+    String? required,
+  }) => FormField<String>(
+    key: key ?? ValueKey('$label-$value'),
+    initialValue: value,
+    validator: required == null
+        ? null
+        : (v) => v == null || v.isEmpty ? required : null,
+    builder: (state) => GrowField(
+      label: label,
+      value: state.value == null ? null : options[state.value],
+      error: error ?? state.errorText,
+      onTap: () async {
+        if (_working) return;
+        final pick = await growPick(
+          context,
+          label,
+          options,
+          selected: state.value,
+        );
+        if (pick == null || !mounted) return;
+        state.didChange(pick);
+        onPicked(pick);
+      },
+    ),
+  );
 
   String _text(String key) {
     final value = _fields[key]?.text.trim() ?? '';
@@ -1237,26 +1278,13 @@ class _SetupFormState extends State<_SetupForm> {
     }
   }, 'upload');
   Future<void> _deleteDocument(JsonObject doc) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove draft document?'),
-        content: const Text(
-          'You can upload a replacement whenever you are ready.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep document'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmSettings(
+      context,
+      'Remove this document?',
+      'You can upload a replacement whenever you’re ready.',
+      danger: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await _task(() async {
       await c.request(
         'DELETE',
@@ -1316,8 +1344,6 @@ class _SetupFormState extends State<_SetupForm> {
   }, 'submit');
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: widget.runtime.mode.name,
-    onSettings: widget.onSettings,
     onBack: _working ? null : () => Navigator.pop(context),
     leading: const Text(
       'BUSINESS SETUP',
@@ -1455,22 +1481,15 @@ class _SetupFormState extends State<_SetupForm> {
           label: 'REPRESENTATIVE',
           caption: 'Who is representing you?',
         ),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _capacity,
-          decoration: const InputDecoration(labelText: 'Role'),
-          items: [
-            for (final v in ['OWNER', 'DIRECTOR', 'AUTHORIZED_SIGNATORY'])
-              DropdownMenuItem(
-                value: v,
-                child: Text(
-                  _label(v),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: _working ? null : (v) => setState(() => _capacity = v!),
+        _choice(
+          label: 'Role',
+          options: const {
+            'OWNER': 'Owner',
+            'DIRECTOR': 'Director',
+            'AUTHORIZED_SIGNATORY': 'Manager allowed to sign',
+          },
+          value: _capacity,
+          onPicked: (v) => setState(() => _capacity = v),
         ),
         const SizedBox(height: 18),
         _input('first_name', 'First name', max: 100),
@@ -1487,11 +1506,26 @@ class _SetupFormState extends State<_SetupForm> {
           required: false,
           number: true,
         ),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Authorized to represent this business'),
-          value: _authorized,
-          onChanged: _working ? null : (v) => setState(() => _authorized = v),
+        Container(
+          margin: const EdgeInsets.only(bottom: 18),
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          decoration: SettingsStyle(context).box(),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'This person can act for the business',
+                  style: SettingsStyle(context).t(15),
+                ),
+              ),
+              Switch.adaptive(
+                value: _authorized,
+                onChanged: _working
+                    ? null
+                    : (v) => setState(() => _authorized = v),
+              ),
+            ],
+          ),
         ),
         if (_challenge != null) ...[
           InlineNotice(
@@ -1562,23 +1596,15 @@ class _SetupFormState extends State<_SetupForm> {
       ],
       'branch' => [
         _input('display_name', 'Branch name', min: 2, max: 160),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: _brand,
-          decoration: const InputDecoration(labelText: 'Brand (optional)'),
-          items: [
-            const DropdownMenuItem(value: '', child: Text('No brand')),
+        _choice(
+          label: 'Brand (optional)',
+          options: {
+            '': 'No brand',
             for (final b in c.brands)
-              DropdownMenuItem(
-                value: b['id'] as String,
-                child: Text(
-                  b['display_name'].toString(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: _working ? null : (v) => setState(() => _brand = v!),
+              b['id'] as String: b['display_name'].toString(),
+          },
+          value: _brand,
+          onPicked: (v) => setState(() => _brand = v),
         ),
         const SizedBox(height: 18),
         Offstage(
@@ -1687,30 +1713,26 @@ class _SetupFormState extends State<_SetupForm> {
             title: Text(_label(cap['capability_type'])),
             subtitle: Text(_label(cap['status'])),
           ),
-        DropdownButtonFormField<String>(
+        _choice(
           key: ValueKey(
             c.capabilities.map((cap) => cap['capability_type']).join(','),
           ),
-          initialValue:
+          label: 'Add a business type',
+          options: {
+            for (final cap in c.catalogue.where(
+              (v) =>
+                  !c.capabilities.any((a) => a['capability_type'] == v['type']),
+            ))
+              cap['type'] as String: _label(cap['type']),
+          },
+          value:
               _capability.isEmpty ||
                   c.capabilities.any(
                     (cap) => cap['capability_type'] == _capability,
                   )
               ? null
               : _capability,
-          decoration: const InputDecoration(labelText: 'Add a business type'),
-          isExpanded: true,
-          items: [
-            for (final cap in c.catalogue.where(
-              (v) =>
-                  !c.capabilities.any((a) => a['capability_type'] == v['type']),
-            ))
-              DropdownMenuItem(
-                value: cap['type'] as String,
-                child: Text(_label(cap['type'])),
-              ),
-          ],
-          onChanged: _working ? null : (v) => setState(() => _capability = v!),
+          onPicked: (v) => setState(() => _capability = v),
         ),
       ],
       'locations' => [
@@ -1988,25 +2010,45 @@ class _SetupFormState extends State<_SetupForm> {
         ),
         const SizedBox(height: 24),
         for (final doc in docs)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(_label(doc['document_type'])),
-            subtitle: Text(
-              _label(doc['status']),
-              style: TextStyle(
-                color: (verificationColor(doc['status'])).forInk(context),
-              ),
-            ),
-            value: _selectedDocs.contains(doc['id']),
-            onChanged: _working
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _working
                 ? null
-                : (v) => setState(() {
-                    if (v == true) {
+                : () => setState(() {
+                    if (!_selectedDocs.remove(doc['id'])) {
                       _selectedDocs.add(doc['id']);
-                    } else {
-                      _selectedDocs.remove(doc['id']);
                     }
                   }),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  SettingsTick(_selectedDocs.contains(doc['id'])),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _label(doc['document_type']),
+                          style: SettingsStyle(context).t(15),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _label(doc['status']),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: (verificationColor(
+                              doc['status'],
+                            )).forInk(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         for (final doc in docs.where((d) => d['status'] == 'DRAFT'))
           Row(

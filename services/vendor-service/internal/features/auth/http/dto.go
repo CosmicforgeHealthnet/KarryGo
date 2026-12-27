@@ -1,5 +1,7 @@
 package vendorauthhttp
 
+import vendorauthusecases "cosmicforge/logistics/services/vendor-service/internal/features/auth/usecases"
+
 type startRequest struct {
 	Phone string `json:"phone"`
 	Email string `json:"email"`
@@ -34,6 +36,8 @@ type verifyResponse struct {
 	VendorID             string   `json:"vendor_id,omitempty"`
 	RequiresVendorChoice bool     `json:"requires_vendor_choice,omitempty"`
 	AvailableVendorIDs   []string `json:"available_vendor_ids,omitempty"`
+	// The same businesses with their names, for the choose-a-business step.
+	AvailableVendors []vendorauthusecases.VendorChoice `json:"available_vendors,omitempty"`
 }
 
 type refreshRequest struct {

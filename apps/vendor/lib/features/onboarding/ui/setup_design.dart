@@ -17,11 +17,14 @@ class SetupSectionLabel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          // Call sites write labels in capitals; shown in sentence case like
+          // the rest of the app.
+          label.isEmpty
+              ? label
+              : label[0].toUpperCase() + label.substring(1).toLowerCase(),
           style: TextStyle(
-            fontSize: 10,
-            letterSpacing: 2,
-            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
             color: KarryamColors.tealInk.forInk(context),
           ),
         ),

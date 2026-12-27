@@ -17,8 +17,6 @@ class VendorScreenFrame extends StatelessWidget {
   const VendorScreenFrame({
     super.key,
     required this.body,
-    required this.modeLabel,
-    required this.onSettings,
     this.footer,
     this.onBack,
     this.onSkip,
@@ -28,8 +26,7 @@ class VendorScreenFrame extends StatelessWidget {
   final Widget body;
   final Widget? leading;
   final Widget? footer;
-  final String modeLabel;
-  final VoidCallback? onSettings, onBack, onSkip;
+  final VoidCallback? onBack, onSkip;
   final bool dark;
   @override
   Widget build(BuildContext context) => Scaffold(

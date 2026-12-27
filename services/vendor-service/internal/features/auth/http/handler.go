@@ -114,7 +114,7 @@ func (h *Handler) Verify(c *gin.Context) {
 		return
 	}
 	if result.RequiresVendorChoice {
-		respondOK(c, verifyResponse{RequiresVendorChoice: true, AvailableVendorIDs: result.AvailableVendorIDs})
+		respondOK(c, verifyResponse{RequiresVendorChoice: true, AvailableVendorIDs: result.AvailableVendorIDs, AvailableVendors: result.AvailableVendors})
 		return
 	}
 	respondOK(c, verifyResponse{
@@ -153,7 +153,7 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 	if result.RequiresVendorChoice {
-		respondOK(c, verifyResponse{RequiresVendorChoice: true, AvailableVendorIDs: result.AvailableVendorIDs})
+		respondOK(c, verifyResponse{RequiresVendorChoice: true, AvailableVendorIDs: result.AvailableVendorIDs, AvailableVendors: result.AvailableVendors})
 		return
 	}
 	respondOK(c, verifyResponse{

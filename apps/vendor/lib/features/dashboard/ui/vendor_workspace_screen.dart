@@ -83,8 +83,6 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
   Widget build(BuildContext context) {
     if (_loading || _error != null) {
       return VendorScreenFrame(
-        modeLabel: widget.runtime.mode.name,
-        onSettings: widget.onSettings,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

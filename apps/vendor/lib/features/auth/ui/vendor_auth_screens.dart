@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
@@ -65,8 +66,6 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
 
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: runtime.mode.name,
-    onSettings: runtime.busy ? null : widget.onSettings,
     onBack: null,
     body: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
@@ -79,14 +78,19 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
             const SizedBox(height: 12),
             Text(
               _registering
-                  ? 'Verify your phone number or email to get started.'
-                  : 'Use your registered phone number or email.',
+                  ? 'Enter your phone number or email. We’ll send you a code.'
+                  : 'Use the phone number or email you signed up with.',
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.45,
+                color: KarryamColors.gray.forInk(context),
+              ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: Color(0xFFE6ECE6).forSurface(context),
+                color: const Color(0xFFF0F3F4).forSurface(context),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
@@ -112,12 +116,7 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            Text(
-              _useEmail ? 'Email address' : 'Phone number',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 20),
             TextFormField(
               key: ValueKey(_useEmail),
               controller: _useEmail ? _email : _phone,
@@ -139,7 +138,10 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('\u{1F1F3}\u{1F1EC}', style: TextStyle(fontSize: 22)),
+                            Text(
+                              '\u{1F1F3}\u{1F1EC}',
+                              style: TextStyle(fontSize: 22),
+                            ),
                             SizedBox(width: 8),
                             Text(
                               '+234',
@@ -166,14 +168,16 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
             const SizedBox(height: 10),
             Text(
               _useEmail
-                  ? 'We will send you a verification code.'
-                  : 'Enter your Nigerian number with or without the first zero.',
-              style: const TextStyle(fontSize: 12, height: 1.6),
+                  ? 'We’ll send a code to this email.'
+                  : 'With or without the first zero.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: KarryamColors.gray.forInk(context),
+              ),
             ),
-            const SizedBox(height: 22),
-
             if (runtime.error != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               InlineNotice(
                 message: runtime.error!,
                 error: true,
@@ -192,10 +196,10 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
           label: runtime.retrySeconds > 0
               ? 'Try again in ${runtime.retrySeconds}s'
               : runtime.busy
-              ? 'Sending your code…'
+              ? 'Sending code…'
               : _registering
-              ? 'Create account'
-              : 'Send verification code',
+              ? 'Continue'
+              : 'Send code',
           busy: runtime.busy,
           onPressed: runtime.canRequest ? _submit : null,
         ),
@@ -242,9 +246,9 @@ class _MethodTab extends StatelessWidget {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: (selected ? KarryamColors.tealInk : KarryamColors.indigo)
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: (selected ? KarryamColors.tealInk : KarryamColors.gray)
                   .forInk(context),
             ),
           ),
@@ -271,6 +275,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   final _focus = FocusNode();
   String? _challenge;
   String? _lastTestCode;
+  bool _autoSent = false;
   String? get _testCode => widget.runtime.testVerificationCode;
 
   VendorRuntime get runtime => widget.runtime;
@@ -285,7 +290,16 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   }
 
   void _update() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // Check the code as soon as all six digits are in, once per code. A
+    // filled-in test code still waits for a tap.
+    if (_code.text.length < 6) {
+      _autoSent = false;
+    } else if (!_autoSent && _testCode == null && !runtime.busy) {
+      _autoSent = true;
+      unawaited(_submit());
+    }
   }
 
   @override
@@ -327,8 +341,6 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     final timer =
         '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
     return VendorScreenFrame(
-      modeLabel: runtime.mode.name,
-      onSettings: runtime.busy ? null : widget.onSettings,
       onBack: runtime.busy ? null : runtime.editContact,
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
@@ -343,46 +355,41 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                     ? Icons.mail_outline_rounded
                     : Icons.lock_outline_rounded,
               ),
-              const SizedBox(height: 25),
+              const SizedBox(height: 24),
               Text(
-                expired
-                    ? 'Your code\nhas expired.'
-                    : _testCode != null
-                    ? 'Verify your\nsign-in.'
-                    : runtime.useEmail
-                    ? 'Check your\nemail.'
-                    : 'Check your\nmessages.',
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _testCode != null
-                    ? 'Test sign-in for'
-                    : 'Enter the 6-digit code sent to',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                runtime.maskedIdentifier,
+                expired ? 'Code expired' : 'Enter your code',
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: -.5,
+                  height: 1.15,
                 ),
               ),
-              TextButton(
-                onPressed: runtime.busy ? null : runtime.editContact,
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                child: Text(
-                  runtime.useEmail
-                      ? 'Change email address →'
-                      : 'Change phone number →',
+              const SizedBox(height: 8),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: expired
+                          ? 'Request a new code for '
+                          : 'We sent a 6-digit code to ',
+                    ),
+                    TextSpan(
+                      text: runtime.maskedIdentifier,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: KarryamColors.navy.forInk(context),
+                      ),
+                    ),
+                  ],
+                ),
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.45,
+                  color: KarryamColors.gray.forInk(context),
                 ),
               ),
-              const SizedBox(height: 18),
-              const Text(
-                'Verification code',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               SizedBox(
                 height: 58,
                 child: Stack(
@@ -472,32 +479,30 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                   onRetry: runtime.canRetry ? runtime.retry : null,
                 ),
               ],
-              if (expired) ...[
-                const SizedBox(height: 16),
-                const InlineNotice(
-                  message: 'Request a new code to continue signing in.',
-                  error: true,
+              if (!expired) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Code expires in $timer',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: KarryamColors.gray.forInk(context),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: runtime.canRequest ? runtime.resend : null,
+                      child: Text(
+                        runtime.retrySeconds > 0
+                            ? 'Try again in ${runtime.retrySeconds}s'
+                            : 'Resend code',
+                      ),
+                    ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      expired ? 'Code expired' : 'Code expires in $timer',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: runtime.canRequest ? runtime.resend : null,
-                    child: Text(
-                      runtime.retrySeconds > 0
-                          ? 'Wait ${runtime.retrySeconds}s'
-                          : 'Resend code',
-                    ),
-                  ),
-                ],
-              ),
               if (_testCode != null && !expired)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -506,50 +511,23 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                         'Test code: $_testCode. Filled in for staging testing.',
                   ),
                 ),
-              const SizedBox(height: 20),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.lock_outline_rounded, size: 14),
-                  SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Keep your sign-in code private.',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
       ),
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PrimaryAction(
-            key: const Key('verify-code'),
-            label: runtime.busy
-                ? 'Verifying your code…'
-                : expired
-                ? 'Send a new code'
-                : 'Verify and continue',
-            busy: runtime.busy,
-            onPressed: runtime.canRequest && (expired || _code.text.length == 6)
-                ? expired
-                      ? runtime.resend
-                      : _submit
-                : null,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            _testCode != null
-                ? 'Test code filled in. Tap Verify and continue.'
-                : 'Use the latest code sent to you.\nYou can paste it directly into the code field.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, height: 1.6),
-          ),
-        ],
+      footer: PrimaryAction(
+        key: const Key('verify-code'),
+        label: runtime.busy
+            ? 'Checking…'
+            : expired
+            ? 'Send a new code'
+            : 'Verify and continue',
+        busy: runtime.busy,
+        onPressed: runtime.canRequest && (expired || _code.text.length == 6)
+            ? expired
+                  ? runtime.resend
+                  : _submit
+            : null,
       ),
     );
   }
@@ -565,8 +543,6 @@ class VendorChoiceScreen extends StatelessWidget {
   final VoidCallback onSettings;
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: runtime.mode.name,
-    onSettings: runtime.busy ? null : onSettings,
     onBack: runtime.busy ? null : runtime.editContact,
     body: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
@@ -574,17 +550,27 @@ class VendorChoiceScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const AccessArtwork(Icons.shopping_bag_outlined),
-          const SizedBox(height: 25),
-          Text(
-            'Choose a business.',
-            style: Theme.of(context).textTheme.headlineLarge,
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 24),
           const Text(
-            'Select the business you want to manage.',
+            'Choose a business',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.5,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'You work with more than one business. Pick the one to open.',
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.45,
+              color: KarryamColors.gray.forInk(context),
+            ),
           ),
           const SizedBox(height: 28),
-          for (final id in runtime.auth.availableVendorIds)
+          for (final (index, id) in runtime.auth.availableVendorIds.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Semantics(
@@ -623,21 +609,14 @@ class VendorChoiceScreen extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Vendor ID',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
                                 Text(
-                                  id.replaceAll('-', '-\u200B'),
-                                  semanticsLabel: id,
+                                  runtime.auth.vendorNames[id] ??
+                                      'Business ${index + 1}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 11,
-                                    letterSpacing: 0,
-                                    height: 1.6,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
@@ -662,11 +641,6 @@ class VendorChoiceScreen extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 12),
-          const InlineNotice(
-            message:
-                'Continue with the same sign-in code.\nYou do not need to request another one.',
-          ),
           if (runtime.error != null) ...[
             const SizedBox(height: 16),
             InlineNotice(
@@ -703,8 +677,6 @@ class VendorSessionScreen extends StatelessWidget {
   final bool denied;
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: runtime.mode.name,
-    onSettings: runtime.busy ? null : onSettings,
     body: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
@@ -735,43 +707,40 @@ class VendorSessionScreen extends StatelessWidget {
                     .forInk(context),
               ),
             ),
-            const SizedBox(height: 34),
-            if (!denied) ...[
-              Text(
-                'YOU’RE CONNECTED',
-                style: TextStyle(
-                  fontSize: 11,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-              ),
-              const SizedBox(height: 18),
-            ],
+            const SizedBox(height: 32),
             Text(
               denied
                   ? runtime.suspended
-                        ? 'Your access\nhas been suspended.'
+                        ? 'Your access is paused'
                         : runtime.noBusinessAccess
-                        ? 'No business\naccount found.'
-                        : 'Sign-in not permitted.'
-                  : 'Welcome back.',
+                        ? 'No business found'
+                        : 'You can’t sign in here'
+                  : 'Welcome back',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineLarge,
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.5,
+                height: 1.15,
+              ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              denied
-                  ? runtime.noBusinessAccess
-                        ? '${runtime.maskedIdentifier} is not registered as a '
-                              'Karryam vendor. Create your business account to '
-                              'get started, or sign in with the number or email '
-                              'you registered with.'
-                        : runtime.error ??
-                              'Contact your business owner to check your access.'
-                  : 'You are signed in.',
-              textAlign: TextAlign.center,
-            ),
+            if (denied) ...[
+              const SizedBox(height: 12),
+              Text(
+                runtime.noBusinessAccess
+                    ? '${runtime.maskedIdentifier} isn’t linked to a business yet. '
+                          'Create your business, or sign in with the number or '
+                          'email you signed up with.'
+                    : runtime.error ??
+                          'Ask your business owner to check your access.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.45,
+                  color: KarryamColors.gray.forInk(context),
+                ),
+              ),
+            ],
             if (!denied && runtime.mode == VendorDataMode.mock)
               const Padding(
                 padding: EdgeInsets.only(top: 24),
@@ -788,7 +757,7 @@ class VendorSessionScreen extends StatelessWidget {
       children: [
         if (denied && runtime.noBusinessAccess) ...[
           PrimaryAction(
-            label: 'Create a business account',
+            label: 'Create your business',
             onPressed: runtime.busy ? null : runtime.createAccount,
           ),
           TextButton(
@@ -805,12 +774,6 @@ class VendorSessionScreen extends StatelessWidget {
             onPressed: runtime.busy ? null : runtime.signOut,
             child: const Text('Sign out'),
           ),
-        if (!denied)
-          const Text(
-            'Your business session is ready.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12),
-          ),
       ],
     ),
   );
@@ -826,8 +789,6 @@ class VendorConnectionScreen extends StatelessWidget {
   final VoidCallback onSettings;
   @override
   Widget build(BuildContext context) => VendorScreenFrame(
-    modeLabel: runtime.mode.name,
-    onSettings: runtime.busy ? null : onSettings,
     onBack: runtime.busy ? null : runtime.editContact,
     body: Center(
       child: SingleChildScrollView(
@@ -875,15 +836,15 @@ class _SignInIntro extends StatelessWidget {
   final bool registering;
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 170,
+    height: 132,
     child: Stack(
       children: [
         Positioned(
           right: 0,
           top: 0,
           child: Container(
-            width: 94,
-            height: 140,
+            width: 80,
+            height: 116,
             padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               color: Colors.white.forSurface(context),
@@ -910,8 +871,8 @@ class _SignInIntro extends StatelessWidget {
           ),
         ),
         Positioned(
-          right: 2,
-          top: 117,
+          right: 0,
+          top: 94,
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -934,21 +895,21 @@ class _SignInIntro extends StatelessWidget {
               Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: registering ? 'Join\n' : 'Sign in to\n'),
                     TextSpan(
-                      text: 'Karryam.',
+                      text: registering ? 'Create your\n' : 'Sign in to\n',
+                    ),
+                    TextSpan(
+                      text: registering ? 'Karryam account' : 'Karryam',
                       style: TextStyle(
                         color: KarryamColors.tealInk.forInk(context),
-                        backgroundColor: KarryamColors.canvas.forSurface(
-                          context,
-                        ),
                       ),
                     ),
                   ],
                 ),
                 style: Theme.of(context).textTheme.headlineLarge!.copyWith(
-                  fontSize: 40,
-                  letterSpacing: -2,
+                  fontSize: 28,
+                  letterSpacing: -.5,
+                  height: 1.2,
                 ),
               ),
             ],
