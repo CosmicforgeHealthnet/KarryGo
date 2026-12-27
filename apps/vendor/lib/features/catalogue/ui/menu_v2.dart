@@ -479,6 +479,48 @@ class _MenuListViewState extends State<MenuListView> {
     }
   }
 
+  /// The page's other tools, in a sheet like the app's other choices.
+  Future<void> _moreSheet() async {
+    final actions = <(String, VoidCallback)>[
+      for (final tool in widget.tools) (tool.$1, tool.$2),
+      if (widget.onCategories != null)
+        ('Categories & removed items', widget.onCategories!),
+      if (widget.onExtras != null) ('Extras', widget.onExtras!),
+    ];
+    final picked = await _sheet<VoidCallback>(context, (context, _) {
+      final m = _M(context);
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('More', style: m.t(20, w: FontWeight.w700)),
+              const SizedBox(height: 12),
+              for (final (label, run) in actions)
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.pop(context, run),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(label, style: m.t(15))),
+                        Icon(Icons.chevron_right_rounded, color: m.muted),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    });
+    picked?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
@@ -517,41 +559,29 @@ class _MenuListViewState extends State<MenuListView> {
                     .copyWith(letterSpacing: -.8, height: 1.1),
               ),
             ),
-            IconButton(
-              tooltip: _searching ? 'Close search' : 'Search',
-              onPressed: () => setState(() {
-                _searching = !_searching;
-                if (!_searching) _query = '';
-              }),
-              icon: Icon(
-                _searching ? Icons.close_rounded : Icons.search_rounded,
-                color: m.ink,
+            // Nothing to search or add from the header while the menu is
+            // empty: the empty state below has the one Add button.
+            if (widget.entries.isNotEmpty)
+              IconButton(
+                tooltip: _searching ? 'Close search' : 'Search',
+                onPressed: () => setState(() {
+                  _searching = !_searching;
+                  if (!_searching) _query = '';
+                }),
+                icon: Icon(
+                  _searching ? Icons.close_rounded : Icons.search_rounded,
+                  color: m.ink,
+                ),
               ),
-            ),
             if (widget.onCategories != null ||
                 widget.onExtras != null ||
                 widget.tools.isNotEmpty)
-              PopupMenuButton<String>(
+              IconButton(
                 tooltip: 'More',
                 icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-                onSelected: (v) => switch (v) {
-                  'categories' => widget.onCategories?.call(),
-                  'extras' => widget.onExtras?.call(),
-                  _ => widget.tools[int.parse(v)].$2(),
-                },
-                itemBuilder: (_) => [
-                  for (var i = 0; i < widget.tools.length; i++)
-                    PopupMenuItem(value: '$i', child: Text(widget.tools[i].$1)),
-                  if (widget.onCategories != null)
-                    const PopupMenuItem(
-                      value: 'categories',
-                      child: Text('Categories & removed items'),
-                    ),
-                  if (widget.onExtras != null)
-                    const PopupMenuItem(value: 'extras', child: Text('Extras')),
-                ],
+                onPressed: _moreSheet,
               ),
-            if (widget.onAdd != null) ...[
+            if (widget.onAdd != null && widget.entries.isNotEmpty) ...[
               const SizedBox(width: 4),
               Tooltip(
                 message: widget.food ? 'Add a dish' : 'Add a product',
