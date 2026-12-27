@@ -4,7 +4,7 @@ import '../../catalogue/state/catalogue_controller.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
-import '../../settings/ui/grow_kit.dart';
+import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
 import 'dart:io';
@@ -2047,10 +2047,79 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// A business that sells both food and products says which it is adding.
   Future<void> _addItem() async {
-    final kind = await growPick(context, 'What are you adding?', const {
-      'dish': 'A dish',
-      'product': 'A product',
-    });
+    final kind = await settingsSheet<String>(
+      context,
+      Builder(
+        builder: (context) {
+          final st = SettingsStyle(context);
+          Widget choice(String key, IconData icon, String title, String text) =>
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => Navigator.pop(context, key),
+                    child: Ink(
+                      padding: const EdgeInsets.all(16),
+                      decoration: st.box(),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: st.tint,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Icon(icon, color: st.teal, size: 26),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: st.t(17, w: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(text, style: st.t(13, c: st.muted)),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: st.muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('What are you adding?', style: st.t(20, w: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('Choose one to get started.', style: st.t(14, c: st.muted)),
+              const SizedBox(height: 20),
+              choice(
+                'dish',
+                Icons.restaurant_rounded,
+                'Dish',
+                'Something your kitchen makes',
+              ),
+              choice(
+                'product',
+                Icons.shopping_bag_outlined,
+                'Product',
+                'Something you stock and sell',
+              ),
+            ],
+          );
+        },
+      ),
+    );
     if (!mounted || kind == null || kind.isEmpty) return;
     await (kind == 'dish' ? _addDish() : _addShopProduct());
   }
