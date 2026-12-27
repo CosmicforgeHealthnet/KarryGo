@@ -676,6 +676,13 @@ func TestCommerceLifecycleE2E_ShopVendorOwnDelivery(t *testing.T) {
 	if _, err := policy.UpsertPolicy(ctx, manager, env.branchA1, 0, delivery.PolicyInput{Enabled: true, Mode: delivery.ModeVendor, FeeRule: delivery.FeeFlat, Currency: "NGN", BaseFeeMinor: 250, OperatingTimezone: "Africa/Lagos", SupportedVehicleClasses: []string{"MOTORCYCLE"}, RiderAvailability: delivery.RiderAvailable, Reason: "Configured own rider delivery"}); err != nil {
 		t.Fatal("own policy:", err)
 	}
+	// Checkout counts the branch's riders who are switched on, so the rider
+	// is on before the customer orders.
+	riderID, userID := "rider_"+env.suffix, "rider_user_"+env.suffix
+	lifecycleExec(t, env, `INSERT INTO vendor_users(id,email) VALUES($1,$2)`, userID, userID+"@example.test")
+	lifecycleExec(t, env, `INSERT INTO vendor_staff(id,vendor_id,user_id,status) VALUES($1,$2,$3,'active')`, riderID, env.businessA, userID)
+	lifecycleExec(t, env, `INSERT INTO vendor_staff_role_assignments(id,staff_id,role_id,branch_id) VALUES($1,$2,'role_vendor_rider',$3)`, "rider_role_"+env.suffix, riderID, env.branchA1)
+	lifecycleExec(t, env, `INSERT INTO commerce_vendor_rider_availability(staff_id,business_id,branch_id,state) VALUES($1,$2,$3,'AVAILABLE')`, riderID, env.businessA, env.branchA1)
 	customer := env.customer("own_delivery")
 	run := runToPaidOrder(t, env, customer, env.seedShopCart(customer, s17bCartLine{Item: item, Quantity: 1}), env.branchA1)
 	vo := run.order.VendorOrders[0]
@@ -714,14 +721,7 @@ func TestCommerceLifecycleE2E_ShopVendorOwnDelivery(t *testing.T) {
 	if mission.ID == "" {
 		t.Fatal("no canonical own delivery mission")
 	}
-	riderID, userID := "rider_"+env.suffix, "rider_user_"+env.suffix
-	lifecycleExec(t, env, `INSERT INTO vendor_users(id,email) VALUES($1,$2)`, userID, userID+"@example.test")
-	lifecycleExec(t, env, `INSERT INTO vendor_staff(id,vendor_id,user_id,status) VALUES($1,$2,$3,'active')`, riderID, env.businessA, userID)
-	lifecycleExec(t, env, `INSERT INTO vendor_staff_role_assignments(id,staff_id,role_id,branch_id) VALUES($1,$2,'role_vendor_rider',$3)`, "rider_role_"+env.suffix, riderID, env.branchA1)
 	rider := production.Actor{StaffID: riderID, VendorID: env.businessA, SessionID: "session_" + riderID, CommandRef: "available_" + env.suffix}
-	if _, err = run.groups.SetRiderAvailability(ctx, rider, env.branchA1, fulfilmentgroup.RiderAvailable, 0); err != nil {
-		t.Fatal(err)
-	}
 	if mission, err = run.groups.AssignRider(ctx, manager, mission.ID, riderID, mission.Version); err != nil {
 		t.Fatal(err)
 	}
