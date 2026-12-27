@@ -150,18 +150,18 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Waiting Readiness'), findsWidgets);
+    expect(find.text('Waiting for the order to be ready'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
-      find.text('Override authority'),
+      find.text('Change who delivers'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.drag(find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Override authority'));
+    await tester.tap(find.text('Change who delivers'));
     await tester.pumpAndSettle();
-    expect(find.text('Override reason'), findsOneWidget);
+    expect(find.text('Why'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     app.dispose();

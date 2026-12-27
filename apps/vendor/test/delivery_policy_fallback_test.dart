@@ -94,7 +94,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Base delivery fee'), findsOneWidget);
+    expect(find.text('Delivery fee'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final mission = (await tester.runAsync(
       () => app.deliveryApi.getFulfilmentVendorMissionsMissionId(
@@ -108,7 +108,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Fallback reason'), findsOneWidget);
+    expect(find.text('Why'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

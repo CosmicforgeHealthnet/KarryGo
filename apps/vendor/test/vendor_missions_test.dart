@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vendor/core/theme/vendor_theme.dart';
 import 'package:vendor/features/delivery/state/vendor_missions_controller.dart';
 import 'package:vendor/features/delivery/ui/vendor_missions_screen.dart';
+import 'package:vendor/features/settings/ui/settings_design.dart';
 import 'finance_test.dart' show FinanceTransport, financeApp;
 import 'order_support_test.dart' show SupportRuntime;
 
@@ -70,9 +71,8 @@ void main() {
         ),
       );
       await flush(tester);
-      await tester.tap(find.text('View delivery').first);
+      await tester.tap(find.byType(SettingsRow).first);
       await flush(tester);
-      expect(find.text('Delivery'), findsOneWidget);
       expect(find.text('Route'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

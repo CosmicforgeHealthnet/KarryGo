@@ -3,8 +3,8 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/hybrid_fallback_controller.dart';
 
 class HybridFallbackScreen extends StatefulWidget {
@@ -37,23 +37,50 @@ class _HybridFallbackScreenState extends State<HybridFallbackScreen> {
     super.dispose();
   }
 
+  static const reasons = {
+    'OWN_RIDER_FIRST': 'My rider couldn’t take it',
+    'DISTANCE_OVERFLOW': 'Too far for my rider',
+    'TIME_OVERFLOW': 'My rider would be too late',
+    'CAPACITY_OVERFLOW': 'My riders are all busy',
+    'VEHICLE_OVERFLOW': 'Order is too big for my rider',
+    'SLA_OVERFLOW': 'It’s running late',
+    'PROVIDER_UNAVAILABLE': 'Delivery partner unavailable',
+    'VENDOR_UNAVAILABLE': 'My shop can’t deliver now',
+    'CUSTOMER_APPROVED_CHANGE': 'The customer agreed to the change',
+    'MISSION_REPLACED': 'Replacing this delivery',
+    'RETURN': 'It’s a return',
+    'TRANSFER': 'Moving it to another delivery',
+  };
+
+  String reasonWord(Object? r) => reasons['$r'] ?? dashboardLabel(r);
+
+  String stateWord(Object? v) => switch ('$v') {
+    'REQUESTED' || 'PENDING' => 'Asking for a Karryam rider',
+    'APPROVED' || 'ACCEPTED' => 'A Karryam rider is on it',
+    'COMPLETED' || 'APPLIED' => 'A Karryam rider is on it',
+    'REJECTED' || 'DENIED' => 'A Karryam rider isn’t available',
+    'FAILED' => 'This didn’t go through',
+    'CANCELLED' => 'Cancelled',
+    _ => dashboardLabel(v),
+  };
+
   Future<void> submit() async {
     if (c.attempt.pending == null) {
       final confirm = await confirmSettings(
         context,
-        'Request platform fallback',
-        '${dashboardLabel(reason)}. This requests a new delivery plan and its authorized funding transition. The server confirms whether the fallback can proceed.',
+        'Use a Karryam rider?',
+        'We’ll find a Karryam rider to deliver this order instead of your own rider.',
       );
       if (!confirm || !mounted) return;
     }
     final ok = await c.request(reason);
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: ok ? 'Fallback updated' : 'Fallback needs attention',
+      title: ok ? 'Request sent' : 'Couldn’t send the request',
       message: ok
-          ? dashboardLabel(c.record!['State'])
-          : c.error ?? 'Refresh and retry the same request.',
+          ? stateWord(c.record!['State'])
+          : c.error ?? 'Please try again.',
       success: ok,
     );
   }
@@ -61,110 +88,87 @@ class _HybridFallbackScreenState extends State<HybridFallbackScreen> {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => PopScope(
-      canPop: !c.busy,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Platform fallback'),
-          actions: [
-            IconButton(
-              tooltip: 'Refresh fallback',
-              onPressed: c.loading || c.busy ? null : c.load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (c.loading)
-              const PremiumSkeleton(detail: true)
-            else ...[
-              if (c.error != null) ...[
-                Text(
-                  c.error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                const SizedBox(height: 16),
-              ],
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SettingsHeading(
-                      c.record == null
-                          ? 'Request delivery fallback'
-                          : dashboardLabel(c.record!['State']),
-                      subtitle:
-                          'Change delivery authority before pickup custody.',
-                    ),
-                    const SizedBox(height: 20),
-                    if (c.record == null)
-                      DropdownButtonFormField<String>(
-                        initialValue: reason,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Fallback reason',
-                        ),
-                        items: [
-                          for (final r in fallbackReasons)
-                            DropdownMenuItem(
-                              value: r,
-                              child: Text(dashboardLabel(r)),
-                            ),
-                        ],
-                        onChanged: c.attempt.pending != null
-                            ? null
-                            : (v) => setState(() => reason = v),
-                      ),
-                    if (c.record != null)
-                      for (final field in {
-                        'OperationRef': 'Operation',
-                        'ReasonCode': 'Reason',
-                        'FailureReason': 'Failure reason',
-                        'PlatformMissionRefID': 'Platform mission',
-                        'TargetPlanVersion': 'New plan version',
-                      }.entries)
-                        if (c.record![field.key]?.toString().isNotEmpty == true)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: SettingsFact(
-                              field.value,
-                              field.key == 'ReasonCode'
-                                  ? dashboardLabel(c.record![field.key])
-                                  : c.record![field.key].toString(),
-                            ),
-                          ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (c.canRequest || c.attempt.pending != null)
-                SettingsAction(
+    builder: (context, _) {
+      final r = c.record;
+      final canSend = c.canRequest || c.attempt.pending != null;
+      return PopScope(
+        canPop: !c.busy,
+        child: GrowPage(
+          onRefresh: c.load,
+          bottom: c.loading || !canSend
+              ? null
+              : SettingsAction(
                   c.attempt.pending == null
-                      ? 'Review fallback'
-                      : 'Retry original fallback',
+                      ? 'Find a Karryam rider'
+                      : 'Try again',
                   busy: c.busy,
-                  icon: Icons.alt_route_rounded,
                   onPressed:
                       c.attempt.blocked ||
                           c.attempt.pending == null && reason == null
                       ? null
                       : submit,
                 ),
+          children: [
+            const GrowTitle(
+              'Use a Karryam rider',
+              subtitle:
+                  'Hand this delivery to a Karryam rider before your rider picks it up.',
+            ),
+            if (c.loading)
+              const PremiumSkeleton(detail: true)
+            else ...[
+              if (c.error != null)
+                GrowNotice(
+                  c.error!,
+                  tone: GrowTone.danger,
+                  action: c.busy ? null : 'Try again',
+                  onAction: c.load,
+                ),
               if (c.attempt.pending != null)
-                const Padding(
-                  padding: EdgeInsets.only(top: 16),
-                  child: Text(
-                    'Keep the original request while its result is being confirmed.',
-                  ),
+                const GrowNotice(
+                  'Your last request hasn’t been confirmed yet.',
+                  tone: GrowTone.attention,
                 ),
               if (c.attempt.blocked)
-                Text(c.attempt.error ?? 'Recovery unavailable.'),
+                GrowNotice(
+                  c.attempt.error ?? 'Close this page and open it again.',
+                ),
+              if (r == null)
+                GrowField(
+                  label: 'Why',
+                  value: reason == null ? null : reasonWord(reason),
+                  onTap: c.attempt.pending != null
+                      ? () {}
+                      : () async {
+                          final pick = await growPick(context, 'Why', {
+                            for (final k in fallbackReasons) k: reasonWord(k),
+                          }, selected: reason);
+                          if (pick != null && pick.isNotEmpty) {
+                            setState(() => reason = pick);
+                          }
+                        },
+                )
+              else ...[
+                GrowNotice(
+                  stateWord(r['State']),
+                  title: 'Status',
+                  tone:
+                      '${r['State']}' == 'REJECTED' ||
+                          '${r['State']}' == 'FAILED'
+                      ? GrowTone.danger
+                      : GrowTone.info,
+                ),
+                GrowFacts([
+                  if ('${r['ReasonCode'] ?? ''}'.isNotEmpty)
+                    ('Why', reasonWord(r['ReasonCode'])),
+                  if ('${r['FailureReason'] ?? ''}'.isNotEmpty)
+                    ('What went wrong', dashboardLabel(r['FailureReason'])),
+                ]),
+              ],
             ],
           ],
         ),
-      ),
-    ),
+      );
+    },
   );
 }

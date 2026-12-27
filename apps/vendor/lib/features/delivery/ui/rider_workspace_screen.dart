@@ -5,23 +5,40 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
-import '../../dashboard/ui/dashboard_empty_state.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/rider_workspace_controller.dart';
 
 String riderActionLabel(String action) => switch (action) {
-  'acknowledge' => 'Accept assignment',
-  'start-pickup' => 'Head to pickup',
-  'arrive-pickup' => 'I?m at pickup',
-  'complete-pickup' => 'Confirm verified pickup',
-  'start-receiver' => 'Head to receiver',
-  'arrive-receiver' => 'I?ve arrived',
-  'complete-delivery' => 'Verify delivery',
-  'receiver-unavailable' => 'Receiver unavailable',
-  'start-return' => 'Return to branch',
-  _ => 'Verify return',
+  'acknowledge' => 'Accept the job',
+  'start-pickup' => 'Head to the shop',
+  'arrive-pickup' => 'I’m at the shop',
+  'complete-pickup' => 'I have the order',
+  'start-receiver' => 'Head to the customer',
+  'arrive-receiver' => 'I’ve arrived',
+  'complete-delivery' => 'Hand it to the customer',
+  'receiver-unavailable' => 'Customer isn’t there',
+  'start-return' => 'Take it back to the shop',
+  _ => 'Confirm the return',
+};
+
+String riderStage(Object? stage) => switch ('$stage') {
+  'ASSIGNED' => 'New job',
+  'ACKNOWLEDGED' => 'Accepted',
+  'EN_ROUTE_PICKUP' => 'Going to the shop',
+  'ARRIVED_PICKUP' => 'At the shop',
+  'IN_CUSTODY' => 'Order picked up',
+  'EN_ROUTE_RECEIVER' => 'On the way to the customer',
+  'ARRIVED_RECEIVER' => 'At the customer',
+  'RECEIVER_UNAVAILABLE' => 'Customer not there',
+  'RETURNING' => 'Bringing it back',
+  'COMPLETED' => 'Delivered',
+  'RETURNED' => 'Returned to the shop',
+  'FAILED' => 'Didn’t go through',
+  'FALLBACK_STARTED' || 'FALLBACK_COMPLETED' => 'Given to a Karryam rider',
+  'PLANNED' => 'Coming up',
+  _ => dashboardLabel(stage),
 };
 
 class RiderWorkspaceScreen extends StatefulWidget {
@@ -48,12 +65,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
 
   Future<void> feedback(bool ok) async {
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: ok ? 'Delivery updated' : 'Update needs attention',
-      message: ok
-          ? 'Your delivery progress has been saved.'
-          : c.error ?? 'Refresh and try again.',
+      title: ok ? 'Done' : 'Couldn’t update',
+      message: ok ? '' : c.error ?? 'Please try again.',
       success: ok,
     );
   }
@@ -83,28 +98,27 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
           builder: (context, set) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SettingsHeading(
+              Text(
                 riderActionLabel(action),
-                subtitle: secure
-                    ? (action == 'return'
-                          ? 'Use the verification code issued for this return.'
-                          : 'Ask the customer for their delivery code.')
-                    : null,
+                style: SettingsStyle(context).t(20, w: FontWeight.w700),
               ),
+              if (secure) ...[
+                const SizedBox(height: 6),
+                Text(
+                  action == 'return'
+                      ? 'Enter the return code from the shop.'
+                      : 'Ask the customer for their delivery code.',
+                  style: SettingsStyle(
+                    context,
+                  ).t(14, c: SettingsStyle(context).muted),
+                ),
+              ],
               const SizedBox(height: 20),
               if (secure) ...[
                 SegmentedButton<String>(
                   segments: const [
-                    ButtonSegment(
-                      value: 'OTP',
-                      label: Text('OTP'),
-                      icon: Icon(Icons.password_rounded),
-                    ),
-                    ButtonSegment(
-                      value: 'QR',
-                      label: Text('QR value'),
-                      icon: Icon(Icons.qr_code_rounded),
-                    ),
+                    ButtonSegment(value: 'OTP', label: Text('Code')),
+                    ButtonSegment(value: 'QR', label: Text('QR code')),
                   ],
                   selected: {method},
                   showSelectedIcon: false,
@@ -123,8 +137,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                       : TextInputType.text,
                   decoration: InputDecoration(
                     labelText: method == 'OTP'
-                        ? 'Verification code'
-                        : 'QR credential',
+                        ? (action == 'return' ? 'Return code' : 'Delivery code')
+                        : 'QR code text',
                   ),
                   onChanged: (_) => set(() {}),
                 ),
@@ -133,12 +147,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                   controller: reason,
                   maxLines: 3,
                   readOnly: pending != null,
-                  decoration: const InputDecoration(labelText: 'Reason'),
+                  decoration: const InputDecoration(labelText: 'What happened'),
                   onChanged: (_) => set(() {}),
                 ),
               const SizedBox(height: 24),
               SettingsAction(
-                'Review verification',
+                'Continue',
                 onPressed: secure
                     ? (credential.text.isEmpty
                           ? null
@@ -166,13 +180,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         context,
         riderActionLabel(action),
         action == 'complete-pickup'
-            ? 'Confirm the branch has verified the pickup handover before taking custody.'
+            ? 'Only confirm once the shop has handed you the order.'
             : action == 'start-return'
-            ? 'Confirm you are returning the order to the branch. Your return code will appear next.'
+            ? 'You’ll get a return code to show at the shop.'
             : secure
-            ? 'Verify this handover with the issued credential?'
-            : input['reason']?.toString() ??
-                  'Confirm this delivery progress update.',
+            ? 'This completes the handover.'
+            : input['reason']?.toString() ?? 'Update this delivery?',
       );
       if (!confirm || !mounted) return;
     }
@@ -202,144 +215,241 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
     if (!c.branches.any((b) => b['id'] == branch)) {
       branch = c.branches.length == 1
           ? c.branches.single['id'] as String
-          : null;
+          : await growPick(context, 'Which branch are you at?', {
+              for (final b in c.branches)
+                b['id'] as String: '${b['display_name'] ?? 'Branch'}',
+            });
     }
-    String state = c.availability?['state'] == 'AVAILABLE'
-        ? 'OFFLINE'
-        : 'AVAILABLE';
-    final input = await settingsSheet<JsonObject>(
-      context,
-      StatefulBuilder(
-        builder: (context, set) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SettingsHeading('Rider availability'),
-            const SizedBox(height: 20),
-            DropdownButtonFormField<String>(
-              initialValue: branch,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Branch'),
-              items: [
-                for (final b in c.branches)
-                  DropdownMenuItem(
-                    value: b['id'] as String,
-                    child: Text(
-                      b['display_name']?.toString() ?? b['id'].toString(),
-                    ),
-                  ),
-              ],
-              onChanged: (v) => set(() => branch = v),
-            ),
-            const SizedBox(height: 16),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'AVAILABLE', label: Text('Available')),
-                ButtonSegment(value: 'OFFLINE', label: Text('Offline')),
-              ],
-              selected: {state},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => set(() => state = v.single),
-            ),
-            const SizedBox(height: 24),
-            SettingsAction(
-              'Save availability',
-              onPressed: branch == null
-                  ? null
-                  : () => Navigator.pop(context, {
-                      'branch': branch,
-                      'state': state,
-                    }),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (input == null || !mounted) return;
+    if (branch == null || branch.isEmpty || !mounted) return;
     await feedback(
       await c.setAvailability(
-        input['branch'] as String,
-        input['state'] as String,
+        branch,
+        c.availability?['state'] == 'AVAILABLE' ? 'OFFLINE' : 'AVAILABLE',
       ),
     );
   }
 
-  Widget card(JsonObject value) {
-    final mission = jsonObject(value['mission']);
-    final stage = value['stage'];
-    return SettingsCard(
+  Future<void> openJob(JsonObject mission) async {
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        RiderWorkspaceScreen(
+          runtime: widget.runtime,
+          id: mission['vendor_mission_id'] as String,
+        ),
+      ),
+    );
+    if (mounted) await c.load();
+  }
+
+  Widget code(String title, JsonObject? value, String? error, String help) {
+    final st = SettingsStyle(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.all(20),
+      decoration: st.box(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  dashboardLabel(stage),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              SettingsStatus(mission['status']),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (widget.id != null) ...[
-            for (final stop in (mission['stops'] as List? ?? []).map(
-              jsonObject,
-            ))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: SettingsFact(
-                  dashboardLabel(stop['stop_type']),
-                  stop['address']?.toString() ?? 'Address not supplied',
-                ),
-              ),
-            if (widget.runtime.riderChat case final hub?)
-              RiderChatContacts(
-                hub: hub,
-                missionId:
-                    mission['vendor_mission_id']?.toString() ?? widget.id!,
-              ),
-            if (value['receiver_unavailable_reason'] != null)
-              SettingsFact(
-                'Receiver unavailable',
-                value['receiver_unavailable_reason'].toString(),
-              ),
-            if (stage == 'COMPLETED' || stage == 'RETURNED')
-              const SettingsHeading('Handover complete'),
+          Text(title, style: st.t(15, c: st.muted)),
+          const SizedBox(height: 8),
+          if (value != null) ...[
+            Text(
+              '${value['otp']}',
+              style: st.t(32, w: FontWeight.w800).copyWith(letterSpacing: 6),
+            ),
+            const SizedBox(height: 8),
+            Text(help, style: st.t(13, c: st.muted)),
           ] else
-            SettingsAction(
-              'Open assigned delivery',
-              secondary: true,
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    RiderWorkspaceScreen(
-                      runtime: widget.runtime,
-                      id: mission['vendor_mission_id'] as String,
-                    ),
-                  ),
-                );
-                if (mounted) await c.load();
-              },
+            Text(
+              error ?? '',
+              style: st.t(14, c: Theme.of(context).colorScheme.error),
             ),
         ],
       ),
     );
   }
 
+  List<Widget> listPage() {
+    final st = SettingsStyle(context);
+    final state = c.availability?['state'];
+    final on = state == 'AVAILABLE' || state == 'BUSY';
+    final locked =
+        c.busy ||
+        c.loading ||
+        c.attempt.blocked ||
+        c.branchError != null && c.attempt.pending == null ||
+        c.attempt.pending == null &&
+            (state == 'BUSY' ||
+                c.availability?['current_vendor_mission_id']
+                        ?.toString()
+                        .isNotEmpty ==
+                    true);
+    return [
+      const GrowTitle(
+        'My delivery jobs',
+        subtitle: 'Deliveries your shop has given you.',
+      ),
+      Container(
+        margin: const EdgeInsets.only(bottom: 28),
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+        decoration: on
+            ? BoxDecoration(
+                color: st.tint,
+                borderRadius: BorderRadius.circular(22),
+              )
+            : st.box(),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    state == 'BUSY'
+                        ? 'You’re on a job'
+                        : on
+                        ? 'You’re available'
+                        : 'You’re offline',
+                    style: st.t(17, w: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    state == 'BUSY'
+                        ? 'Finish this delivery to go offline.'
+                        : on
+                        ? 'You can get new deliveries.'
+                        : 'Turn on when you can take deliveries.',
+                    style: st.t(14, c: on ? st.ink : st.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Switch.adaptive(
+              value: on,
+              onChanged: locked ? null : (_) => availability(),
+            ),
+          ],
+        ),
+      ),
+      if (c.branchError != null) GrowNotice(c.branchError!),
+      if (c.attempt.pending != null)
+        GrowNotice(
+          'Your last change hasn’t been confirmed yet.',
+          tone: GrowTone.attention,
+          action: locked ? null : 'Try again',
+          onAction: availability,
+        ),
+      if (c.missions.isEmpty && c.error == null)
+        const GrowEmpty(
+          icon: Icons.delivery_dining_outlined,
+          title: 'No jobs right now',
+          message: 'When your shop gives you a delivery, it shows here.',
+        )
+      else if (c.missions.isNotEmpty)
+        SettingsGroup(
+          title: 'Your jobs',
+          children: [
+            for (final value in c.missions)
+              () {
+                final mission = jsonObject(value['mission']);
+                final stops = (mission['stops'] as List? ?? const [])
+                    .map(jsonObject)
+                    .toList();
+                final drop = stops.where((x) => x['stop_type'] != 'PICKUP');
+                return SettingsRow(
+                  riderStage(value['stage']),
+                  subtitle: drop.isEmpty
+                      ? null
+                      : '${drop.last['address'] ?? ''}',
+                  onTap: () => openJob(mission),
+                );
+              }(),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> jobPage(JsonObject value) {
+    final mission = jsonObject(value['mission']);
+    final stage = value['stage'];
+    final stops = (mission['stops'] as List? ?? const [])
+        .map(jsonObject)
+        .toList();
+    final done = stage == 'COMPLETED' || stage == 'RETURNED';
+    return [
+      GrowTitle(
+        riderStage(stage),
+        subtitle: done ? 'This job is finished.' : 'Follow the steps below.',
+        trailing: done ? const GrowTag('Done', level: 0) : null,
+      ),
+      if (stops.isNotEmpty)
+        SettingsGroup(
+          title: 'Route',
+          children: [
+            for (final (i, stop) in stops.indexed)
+              SettingsRow(switch ('${stop['stop_type']}') {
+                'PICKUP' => 'Pick up',
+                'DROPOFF' || 'DELIVERY' || 'RECEIVER' => 'Deliver to',
+                'RETURN' => 'Return to',
+                _ => 'Stop ${i + 1}',
+              }, subtitle: '${stop['address'] ?? 'No address given'}'),
+          ],
+        ),
+      if (value['receiver_unavailable_reason'] != null)
+        GrowNotice(
+          '${value['receiver_unavailable_reason']}',
+          title: 'Customer wasn’t there',
+          tone: GrowTone.attention,
+        ),
+      if (widget.runtime.riderChat case final hub?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: RiderChatContacts(
+            hub: hub,
+            missionId: mission['vendor_mission_id']?.toString() ?? widget.id!,
+          ),
+        ),
+      if (c.pickupCode != null || c.pickupCodeError != null)
+        code(
+          'Your pickup code',
+          c.pickupCode,
+          c.pickupCodeError,
+          'Show this to the shop staff before they hand you the order.',
+        ),
+      if (c.returnCode != null || c.returnCodeError != null)
+        code(
+          'Your return code',
+          c.returnCode,
+          c.returnCodeError,
+          'Use this to confirm the return when you’re back at the shop.',
+        ),
+      if (c.attempt.pending != null)
+        GrowNotice(
+          'Your last step hasn’t been confirmed yet.',
+          tone: GrowTone.attention,
+          action: c.busy || c.loading || c.attempt.blocked ? null : 'Try again',
+          onAction: () => action(
+            jsonObject(c.attempt.pending!['params'])['action'] as String,
+          ),
+        ),
+      if (c.attempt.blocked)
+        GrowNotice(c.attempt.error ?? 'Close this page and open it again.'),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => PopScope(
-      canPop: !c.busy,
-      child: Scaffold(
-        appBar: settingsTitledBar(
-          context,
-          widget.id == null ? 'My delivery jobs' : 'Delivery job',
+    builder: (context, _) {
+      final steps = widget.id == null || c.attempt.pending != null
+          ? const <String>[]
+          : c.actions;
+      return PopScope(
+        canPop: !c.busy,
+        child: GrowPage(
+          onRefresh: c.load,
           actions: [
             if (widget.id == null && widget.runtime.riderChat != null)
               ListenableBuilder(
@@ -349,208 +459,42 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                     : ChatHeaderButton(hub: widget.runtime.riderChat!),
               ),
           ],
-        ),
-        body: RefreshIndicator(
-          onRefresh: c.load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            children: [
-              if (c.loading && c.record == null && c.missions.isEmpty)
-                const PremiumSkeleton(detail: true)
-              else ...[
-                if (c.error != null) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SettingsHeading('Update needs attention'),
-                        Text(
-                          c.error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        SettingsAction(
-                          'Refresh',
-                          secondary: true,
-                          onPressed: c.busy || c.loading ? null : c.load,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (widget.id == null) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SettingsHeading(
-                          c.availability == null
-                              ? 'Set your availability'
-                              : dashboardLabel(c.availability!['state']),
-                          subtitle: 'Turn this on when you can take deliveries',
-                        ),
-                        const SizedBox(height: 16),
-                        SettingsAction(
-                          c.attempt.pending != null
-                              ? 'Retry availability update'
-                              : 'Update availability',
-                          secondary: true,
-                          icon: Icons.toggle_on_outlined,
-                          onPressed:
-                              c.busy ||
-                                  c.loading ||
-                                  c.attempt.blocked ||
-                                  c.branchError != null &&
-                                      c.attempt.pending == null ||
-                                  c.attempt.pending == null &&
-                                      (c.availability?['state'] == 'BUSY' ||
-                                          c.availability?['current_vendor_mission_id']
-                                                  ?.toString()
-                                                  .isNotEmpty ==
-                                              true)
-                              ? null
-                              : availability,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  if (c.branchError != null) Text(c.branchError!),
-                  if (c.missions.isEmpty && c.error == null)
-                    const DashboardEmptyState(
-                      story: EmptyStory.orders,
-                      title: 'No assigned deliveries',
-                      message: 'Your assigned deliveries will appear here.',
-                      iconOverride: Icons.delivery_dining_rounded,
-                      detailIconOverride: Icons.route_outlined,
-                    ),
-                ],
-                if (c.record != null) card(c.record!),
-                for (final value in c.missions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: card(value),
-                  ),
-                if (c.busy)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+          bottom: steps.isEmpty
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (i, a) in steps.indexed) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      SettingsAction(
+                        riderActionLabel(a),
+                        busy: c.busy && i == 0,
+                        secondary:
+                            a == 'receiver-unavailable' || a == 'start-return',
+                        onPressed: c.busy ? null : () => action(a),
                       ),
-                    ),
-                  ),
-                if (c.pickupCode != null || c.pickupCodeError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SettingsHeading('Your pickup code'),
-                          if (c.pickupCode != null) ...[
-                            Text(
-                              c.pickupCode!['otp'].toString(),
-                              style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 6,
-                                  ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Show this code to branch staff. They check it before handing over the order.',
-                            ),
-                          ] else
-                            Text(
-                              c.pickupCodeError!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (c.returnCode != null || c.returnCodeError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SettingsHeading('Your return code'),
-                          if (c.returnCode != null) ...[
-                            Text(
-                              c.returnCode!['otp'].toString(),
-                              style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 6,
-                                  ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Use this code to confirm the return when you are back at the branch.',
-                            ),
-                          ] else
-                            Text(
-                              c.returnCodeError!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                for (final a in c.actions)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsAction(
-                      riderActionLabel(a),
-                      secondary: a == 'receiver-unavailable',
-                      icon: a == 'receiver-unavailable'
-                          ? Icons.person_off_outlined
-                          : [
-                              'complete-pickup',
-                              'complete-delivery',
-                              'return',
-                            ].contains(a)
-                          ? Icons.verified_user_outlined
-                          : Icons.route_outlined,
-                      onPressed: () => action(a),
-                    ),
-                  ),
-                if (c.attempt.pending != null && widget.id != null) ...[
-                  const SizedBox(height: 20),
-                  const Text(
-                    'The previous action could not be confirmed. Retry it with the same details.',
-                  ),
-                  const SizedBox(height: 12),
-                  SettingsAction(
-                    'Retry original action',
-                    icon: Icons.refresh_rounded,
-                    onPressed: c.busy || c.loading || c.attempt.blocked
-                        ? null
-                        : () => action(
-                            jsonObject(c.attempt.pending!['params'])['action']
-                                as String,
-                          ),
-                  ),
-                ],
-                if (c.attempt.blocked)
-                  Text(c.attempt.error ?? 'Recovery unavailable.'),
-              ],
+                    ],
+                  ],
+                ),
+          children: [
+            if (c.loading && c.record == null && c.missions.isEmpty)
+              const PremiumSkeleton(detail: true)
+            else ...[
+              if (c.error != null)
+                GrowNotice(
+                  c.error!,
+                  tone: GrowTone.danger,
+                  action: c.busy || c.loading ? null : 'Try again',
+                  onAction: c.load,
+                ),
+              if (widget.id == null)
+                ...listPage()
+              else if (c.record != null)
+                ...jobPage(c.record!),
             ],
-          ),
+          ],
         ),
-      ),
-    ),
+      );
+    },
   );
 }

@@ -4,27 +4,18 @@ import 'rider_assignment_screen.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
-import '../../dashboard/ui/dashboard_empty_state.dart';
 import '../../onboarding/ui/setup_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../support/ui/order_support_screen.dart' show supportDate;
 import '../state/vendor_missions_controller.dart';
 
 String missionActionLabel(String status) => switch (status) {
-  'READY_FOR_PICKUP' => 'Ready for pickup',
-  'OUT_FOR_DELIVERY' => 'Out for delivery',
-  'RETURN_REQUIRED' => 'Require return',
-  _ => 'Report delivery failure',
-};
-Color missionColor(Object? status) => switch (status) {
-  'DELIVERED' || 'RETURNED' => KarryamColors.tealInk,
-  'FAILED' => KarryamColors.error,
-  'RETURN_REQUIRED' => const Color(0xFF986013),
-  _ => const Color(0xFF326AA2),
+  'READY_FOR_PICKUP' => 'Ready for the rider',
+  'OUT_FOR_DELIVERY' => 'Mark as on the way',
+  'RETURN_REQUIRED' => 'Bring it back',
+  _ => 'Report a problem',
 };
 
 class VendorMissionsScreen extends StatefulWidget {
@@ -44,6 +35,7 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
   void initState() {
     super.initState();
     c.load();
+    loadRiders();
   }
 
   @override
@@ -62,17 +54,23 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
           builder: (context, set) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SettingsHeading('Report delivery failure'),
+              Text(
+                'What went wrong?',
+                style: SettingsStyle(context).t(20, w: FontWeight.w700),
+              ),
               const SizedBox(height: 18),
               TextField(
                 controller: text,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: 'What happened?'),
+                decoration: const InputDecoration(
+                  labelText: 'What happened',
+                  helperText: 'E.g. Customer not home, wrong address.',
+                ),
                 onChanged: (_) => set(() {}),
               ),
               const SizedBox(height: 24),
               SettingsAction(
-                'Review',
+                'Continue',
                 onPressed: text.text.trim().isEmpty
                     ? null
                     : () => Navigator.pop(context, text.text.trim()),
@@ -87,297 +85,322 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
     if (!mounted) return;
     final confirm = await confirmSettings(
       context,
-      missionActionLabel(status),
+      '${missionActionLabel(status)}?',
       reason ??
-          'Update this vendor delivery to ${dashboardLabel(status).toLowerCase()}?',
+          switch (status) {
+            'READY_FOR_PICKUP' => 'The rider will see it’s ready to collect.',
+            'OUT_FOR_DELIVERY' => 'The customer will see it’s on the way.',
+            _ => 'The rider will bring the order back to you.',
+          },
       danger: status == 'FAILED',
     );
     if (!confirm || !mounted) return;
     final success = await c.update(status, reason: reason);
     if (!mounted) return;
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: success ? 'Delivery updated' : 'Update needs attention',
-      message: success
-          ? 'The current delivery status has been saved.'
-          : c.error ?? 'Refresh and try again.',
+      title: success ? 'Updated' : 'Couldn’t update',
+      message: success ? '' : c.error ?? 'Please try again.',
       success: success,
     );
   }
 
-  Widget mission(JsonObject value) => SettingsCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  (String, int) state(Object? v) => switch ('$v') {
+    'PLANNED' || 'CREATED' || 'PENDING' => ('Needs a rider', 1),
+    'ASSIGNED' => ('Rider chosen', 0),
+    'READY_FOR_PICKUP' => ('Ready for pickup', 1),
+    'CUSTODY_TRANSFERRED' => ('Picked up', 0),
+    'OUT_FOR_DELIVERY' => ('On the way', 0),
+    'DELIVERED' => ('Delivered', 0),
+    'FAILED' => ('Failed', 2),
+    'RETURN_REQUIRED' => ('Coming back', 1),
+    'RETURNED' => ('Returned', 0),
+    'CANCELLED' => ('Cancelled', 1),
+    _ => (dashboardLabel(v), 1),
+  };
+
+  String place(JsonObject m) {
+    final stops = (m['stops'] as List? ?? const []).map(jsonObject).toList();
+    final drop = stops
+        .where(
+          (s) =>
+              '${s['stop_type']}'.contains('DROP') ||
+              '${s['stop_type']}'.contains('DELIVER'),
+        )
+        .firstOrNull;
+    final a = '${(drop ?? stops.lastOrNull)?['address'] ?? ''}'.trim();
+    return a.isEmpty ? 'Delivery' : a;
+  }
+
+  String rider(Object? id) =>
+      id == null ? '' : riders['$id'] ?? 'A team member';
+
+  Map<String, String> riders = {};
+
+  Future<void> loadRiders() async {
+    try {
+      final data = (await widget.runtime.backend.accessApi.request(
+        'GET',
+        '/api/v1/vendor/staff',
+      )).data;
+      final list = data is Map ? data['staff'] ?? data['items'] : data;
+      if (list is List && mounted) {
+        setState(
+          () => riders = {
+            for (final s in list.map(jsonObject))
+              '${s['id']}':
+                  '${s['display_name'] ?? s['full_name'] ?? 'Team member'}',
+          },
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> openMission(JsonObject value) async {
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        VendorMissionsScreen(
+          runtime: widget.runtime,
+          id: value['vendor_mission_id'] as String,
+        ),
+      ),
+    );
+    if (mounted) await c.load();
+  }
+
+  bool get changeable =>
+      c.record != null &&
+      !(c.record!['failure_reason']?.toString().startsWith(
+            'HYBRID_FALLBACK:',
+          ) ??
+          false) &&
+      !c.stale &&
+      ![
+        'CUSTODY_TRANSFERRED',
+        'OUT_FOR_DELIVERY',
+        'RETURN_REQUIRED',
+        'DELIVERED',
+        'RETURNED',
+      ].contains(c.record!['status']);
+
+  List<Widget> listPage() => [
+    const GrowTitle(
+      'Your riders’ deliveries',
+      subtitle:
+          'Orders your own team delivers. Choose a rider and follow each one.',
+    ),
+    if (c.missions.isEmpty && c.error == null)
+      const GrowEmpty(
+        icon: Icons.delivery_dining_outlined,
+        title: 'No deliveries for your team',
+        message:
+            'When an order is delivered by your own staff, it shows here so you can pick the rider.',
+      )
+    else
+      SettingsGroup(
+        children: [
+          for (final m in c.missions)
+            Builder(
+              builder: (context) {
+                final (w, l) = state(m['status']);
+                return SettingsRow(
+                  place(m),
+                  subtitle: [
+                    m['assigned_staff_id'] == null
+                        ? 'No rider yet'
+                        : rider(m['assigned_staff_id']),
+                    if (m['updated_at'] != null) growWhen(m['updated_at']),
+                  ].join(' · '),
+                  oneLine: true,
+                  trailingWidget: GrowTag(
+                    m['assigned_staff_id'] == null && l > 0
+                        ? 'Needs a rider'
+                        : w,
+                    level: m['assigned_staff_id'] == null ? 1 : l,
+                  ),
+                  onTap: () => openMission(m),
+                );
+              },
+            ),
+        ],
+      ),
+    if (c.missions.length == 200)
+      const GrowNotice('Showing your latest 200 deliveries.'),
+  ];
+
+  List<Widget> detailPage(JsonObject m) {
+    final (w, l) = state(m['status']);
+    final stops = (m['stops'] as List? ?? const []).map(jsonObject).toList();
+    final parcels = (m['parcel_ids'] as List? ?? const []).length;
+    final fallback =
+        m['failure_reason']?.toString().startsWith('HYBRID_FALLBACK:') ?? false;
+    final ready = c.actions.where((a) => a != 'FAILED').toList();
+    return [
+      GrowTitle(
+        place(m),
+        subtitle: m['assigned_staff_id'] == null
+            ? 'No rider yet'
+            : 'Rider: ${rider(m['assigned_staff_id'])}',
+        trailing: GrowTag(w, level: l),
+      ),
+      if (fallback)
+        const GrowNotice('A Karryam rider is taking this delivery instead.'),
+      if (m['failure_reason'] != null && !fallback)
+        GrowNotice(
+          '${m['failure_reason']}',
+          title: 'What went wrong',
+          tone: GrowTone.danger,
+        ),
+      if (changeable && m['assigned_staff_id'] == null) ...[
+        SettingsAction(
+          'Choose a rider',
+          busy: c.busy,
+          onPressed: c.busy ? null : chooseRider,
+        ),
+        const SizedBox(height: 24),
+      ],
+      for (final (i, status) in ready.indexed) ...[
+        SettingsAction(
+          missionActionLabel(status),
+          secondary: i > 0 || status == 'RETURN_REQUIRED',
+          onPressed: () => update(status),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (ready.isNotEmpty) const SizedBox(height: 12),
+      if (stops.isNotEmpty)
+        SettingsGroup(
+          title: 'Route',
           children: [
-            Expanded(
-              child: Text(
-                value['assigned_staff_id'] == null
-                    ? 'Needs a rider'
-                    : 'Rider assigned',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
+            for (final (i, stop) in stops.indexed)
+              SettingsRow(
+                '${stop['address'] ?? 'Stop ${i + 1}'}',
+                subtitle: switch ('${stop['stop_type']}') {
+                  final t when t.contains('PICK') => 'Pick up',
+                  final t when t.contains('RETURN') => 'Return',
+                  _ => 'Drop off',
+                },
+                leading: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: SettingsStyle(context).tint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: SettingsStyle(
+                      context,
+                    ).t(13, w: FontWeight.w700, c: SettingsStyle(context).teal),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      GrowFacts([
+        if (parcels > 0) ('Packages', '$parcels'),
+        if (m['updated_at'] != null) ('Last update', growWhen(m['updated_at'])),
+      ]),
+      SettingsGroup(
+        children: [
+          if (changeable && m['assigned_staff_id'] != null)
+            SettingsRow('Change rider', onTap: c.busy ? null : chooseRider),
+          if (m['fulfilment_group_id'] is String)
+            SettingsRow(
+              'Packing & parcels',
+              onTap: () => Navigator.push(
+                context,
+                setupRoute<void>(
+                  FulfilmentWorkspaceScreen(
+                    runtime: widget.runtime,
+                    groupId: m['fulfilment_group_id'] as String,
+                  ),
                 ),
               ),
             ),
-            SettingsStatus(value['status']),
+          if (changeable)
+            SettingsRow(
+              'Use a Karryam rider instead',
+              subtitle: 'If your team can’t take it',
+              onTap: c.busy || c.loading
+                  ? null
+                  : () async {
+                      await Navigator.push(
+                        context,
+                        setupRoute<void>(
+                          HybridFallbackScreen(
+                            runtime: widget.runtime,
+                            mission: m,
+                          ),
+                        ),
+                      );
+                      if (mounted) await c.load();
+                    },
+            ),
+        ],
+      ),
+      if (c.actions.contains('FAILED'))
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Report a problem',
+              subtitle: 'The delivery couldn’t be completed',
+              danger: true,
+              onTap: () => update('FAILED'),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (widget.id != null) ...[
-          if (value['assigned_staff_id'] != null) ...[
-            SettingsFact('Rider', value['assigned_staff_id'].toString()),
-            const SizedBox(height: 14),
-          ],
-          if (value['failure_reason'] != null) ...[
-            SettingsFact('What went wrong', value['failure_reason'].toString()),
-            const SizedBox(height: 14),
-          ],
-          if (value['updated_at'] != null)
-            SettingsFact('Last updated', supportDate(value['updated_at'])),
-          if (value['stops'] is List &&
-              (value['stops'] as List).isNotEmpty) ...[
-            const SizedBox(height: 24),
-            SettingsGroup(
-              title: 'Route',
-              children: [
-                for (final stop in (value['stops'] as List).map(jsonObject))
-                  SettingsRow(
-                    dashboardLabel(stop['stop_type']),
-                    subtitle: stop['address']?.toString(),
-                  ),
-              ],
-            ),
-          ],
-          if (value['parcel_ids'] is List) ...[
-            const SizedBox(height: 16),
-            SettingsFact(
-              'Packages',
-              (value['parcel_ids'] as List).length.toString(),
-            ),
-          ],
-        ] else ...[
-          Text(
-            value['vendor_mission_id'].toString(),
-            style: Theme.of(context).textTheme.bodySmall,
+      if ([
+        'READY_FOR_PICKUP',
+        'OUT_FOR_DELIVERY',
+        'RETURN_REQUIRED',
+      ].contains(m['status']))
+        Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Text(
+            'The rider confirms pickup and delivery with a handover code.',
+            style: SettingsStyle(
+              context,
+            ).t(13, c: SettingsStyle(context).muted),
           ),
-          const SizedBox(height: 16),
-          SettingsAction(
-            'View delivery',
-            secondary: true,
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                setupRoute<void>(
-                  VendorMissionsScreen(
-                    runtime: widget.runtime,
-                    id: value['vendor_mission_id'] as String,
-                  ),
-                ),
-              );
-              if (mounted) await c.load();
-            },
-          ),
-        ],
-      ],
-    ),
-  );
+        ),
+    ];
+  }
+
+  Future<void> chooseRider() async {
+    await Navigator.push(
+      context,
+      setupRoute<bool>(
+        RiderAssignmentScreen(runtime: widget.runtime, mission: c.record!),
+      ),
+    );
+    if (mounted) await c.load();
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: c,
-    builder: (context, _) => PopScope(
+    builder: (_, _) => PopScope(
       canPop: !c.busy,
-      child: Scaffold(
-        appBar: settingsTitledBar(
-          context,
-          widget.id == null ? 'Deliveries by your team' : 'Delivery',
-        ),
-        body: RefreshIndicator(
-          onRefresh: c.load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            children: [
-              if (c.loading && c.record == null && c.missions.isEmpty)
-                const PremiumSkeleton(detail: true)
-              else ...[
-                if (c.error != null) ...[
-                  SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SettingsHeading('Delivery unavailable'),
-                        Text(
-                          c.error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        SettingsAction(
-                          'Refresh',
-                          secondary: true,
-                          onPressed: c.loading || c.busy ? null : c.load,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (widget.id == null && c.missions.isEmpty && c.error == null)
-                  const DashboardEmptyState(
-                    story: EmptyStory.orders,
-                    title: 'No deliveries for your team',
-                    message:
-                        'When an order is delivered by your own staff, it shows here so you can pick the rider.',
-                    iconOverride: Icons.local_shipping_outlined,
-                    detailIconOverride: Icons.inventory_2_outlined,
-                  ),
-                if (c.record != null) mission(c.record!),
-                for (final row in c.missions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: mission(row),
-                  ),
-                if (c.loading || c.busy)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Center(
-                      child: SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  ),
-                if (c.record != null &&
-                    !(c.record!['failure_reason']?.toString().startsWith(
-                          'HYBRID_FALLBACK:',
-                        ) ??
-                        false) &&
-                    !c.stale &&
-                    !c.loading &&
-                    ![
-                      'CUSTODY_TRANSFERRED',
-                      'OUT_FOR_DELIVERY',
-                      'RETURN_REQUIRED',
-                      'DELIVERED',
-                      'RETURNED',
-                    ].contains(c.record!['status']))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsAction(
-                      c.record!['assigned_staff_id'] == null
-                          ? 'Choose a rider'
-                          : 'Change rider',
-                      secondary: true,
-                      icon: Icons.delivery_dining_rounded,
-                      onPressed: c.busy
-                          ? null
-                          : () async {
-                              await Navigator.push(
-                                context,
-                                setupRoute<bool>(
-                                  RiderAssignmentScreen(
-                                    runtime: widget.runtime,
-                                    mission: c.record!,
-                                  ),
-                                ),
-                              );
-                              if (mounted) await c.load();
-                            },
-                    ),
-                  ),
-                if (c.record?['fulfilment_group_id'] is String)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsAction(
-                      'Packing & parcels',
-                      secondary: true,
-                      icon: Icons.inventory_2_outlined,
-                      onPressed: () => Navigator.push(
-                        context,
-                        setupRoute<void>(
-                          FulfilmentWorkspaceScreen(
-                            runtime: widget.runtime,
-                            groupId: c.record!['fulfilment_group_id'] as String,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (c.record != null &&
-                    !(c.record!['failure_reason']?.toString().startsWith(
-                          'HYBRID_FALLBACK:',
-                        ) ??
-                        false) &&
-                    !c.stale &&
-                    ![
-                      'CUSTODY_TRANSFERRED',
-                      'OUT_FOR_DELIVERY',
-                      'RETURN_REQUIRED',
-                      'DELIVERED',
-                      'RETURNED',
-                    ].contains(c.record!['status']))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsAction(
-                      'Use a Karryam rider instead',
-                      secondary: true,
-                      icon: Icons.alt_route_rounded,
-                      onPressed: c.busy || c.loading
-                          ? null
-                          : () async {
-                              await Navigator.push(
-                                context,
-                                setupRoute<void>(
-                                  HybridFallbackScreen(
-                                    runtime: widget.runtime,
-                                    mission: c.record!,
-                                  ),
-                                ),
-                              );
-                              if (mounted) await c.load();
-                            },
-                    ),
-                  ),
-                for (final status in c.actions)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SettingsAction(
-                      missionActionLabel(status),
-                      danger: status == 'FAILED',
-                      secondary: status == 'RETURN_REQUIRED',
-                      icon: status == 'FAILED'
-                          ? Icons.report_outlined
-                          : status == 'RETURN_REQUIRED'
-                          ? Icons.assignment_return_outlined
-                          : Icons.local_shipping_outlined,
-                      onPressed: () => update(status),
-                    ),
-                  ),
-                if (c.record != null &&
-                    [
-                      'READY_FOR_PICKUP',
-                      'OUT_FOR_DELIVERY',
-                      'RETURN_REQUIRED',
-                    ].contains(c.record!['status']))
-                  const Padding(
-                    padding: EdgeInsets.only(top: 20),
-                    child: Text(
-                      'The assigned rider confirms pickup, delivery and returns through secure handover.',
-                    ),
-                  ),
-                if (widget.id == null && c.missions.length == 200)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text('Showing the latest 200 vendor deliveries.'),
-                  ),
-              ],
-            ],
-          ),
-        ),
+      child: GrowPage(
+        onRefresh: c.load,
+        children: [
+          if (c.error != null)
+            GrowNotice(
+              c.error!,
+              tone: GrowTone.danger,
+              action: c.loading || c.busy ? null : 'Try again',
+              onAction: c.load,
+            ),
+          if (c.loading && c.record == null && c.missions.isEmpty)
+            const PremiumSkeleton(detail: true)
+          else if (widget.id == null)
+            ...listPage()
+          else if (c.record != null)
+            ...detailPage(c.record!),
+        ],
       ),
     ),
   );

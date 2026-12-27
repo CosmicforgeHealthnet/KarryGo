@@ -137,8 +137,8 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Pack a parcel'));
     await flush(tester);
-    expect(find.text('Packed contents'), findsOneWidget);
-    expect(find.text('Packages inside this parcel'), findsOneWidget);
+    expect(find.text('Items'), findsOneWidget);
+    expect(find.text('Number of bags or boxes'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

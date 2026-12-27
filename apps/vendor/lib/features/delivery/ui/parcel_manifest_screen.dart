@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/fulfilment_workspace_controller.dart';
@@ -176,136 +177,168 @@ class _ParcelManifestScreenState extends State<ParcelManifestScreen> {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.controller,
-    builder: (context, _) => PopScope(
-      canPop: !widget.controller.busy,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.parcel == null ? 'Pack parcel' : 'Edit manifest'),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
+    builder: (_, _) {
+      final st = SettingsStyle(context);
+      return PopScope(
+        canPop: !widget.controller.busy,
+        child: GrowPage(
+          bottom: loading || error != null
+              ? null
+              : SettingsAction(
+                  'Save parcel',
+                  busy: widget.controller.busy,
+                  onPressed: valid && widget.controller.canWrite ? save : null,
+                ),
           children: [
+            GrowTitle(
+              widget.parcel == null ? 'Pack a parcel' : 'What’s inside',
+              subtitle: 'Tick what goes in this parcel and how many.',
+            ),
             if (loading)
               const PremiumSkeleton(detail: true)
             else if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              )
+              GrowNotice(error!, tone: GrowTone.danger)
             else ...[
-              const SettingsHeading(
-                'Packed contents',
-                subtitle: 'Select the actual items in this parcel.',
-              ),
-              const SizedBox(height: 16),
-              for (final line in lines)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: SettingsCard(
-                    child: Column(
-                      children: [
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            line['item_name']?.toString() ??
-                                line['id'].toString(),
-                          ),
-                          value: selected.contains(line['id']),
-                          onChanged: widget.controller.busy
-                              ? null
-                              : (v) => setState(
-                                  () => v == true
-                                      ? selected.add(line['id'] as String)
-                                      : selected.remove(line['id']),
+              SettingsGroup(
+                title: 'Items',
+                children: [
+                  for (final line in lines)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: widget.controller.busy
+                                  ? null
+                                  : () => setState(
+                                      () => selected.contains(line['id'])
+                                          ? selected.remove(line['id'])
+                                          : selected.add(line['id'] as String),
+                                    ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
                                 ),
-                        ),
-                        if (selected.contains(line['id']))
-                          TextField(
-                            controller: quantities[line['id']],
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'Packed quantity',
+                                child: Row(
+                                  children: [
+                                    SettingsTick(selected.contains(line['id'])),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Text(
+                                        '${line['item_name'] ?? 'Item'}',
+                                        style: st.t(15),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                            onChanged: (_) => setState(() {}),
                           ),
-                      ],
+                          if (selected.contains(line['id']))
+                            SizedBox(
+                              width: 84,
+                              child: TextField(
+                                controller: quantities[line['id']],
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                textAlign: TextAlign.center,
+                                decoration: const InputDecoration(
+                                  labelText: 'How many',
+                                ),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
+                ],
+              ),
               TextField(
                 controller: count,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
-                  labelText: 'Packages inside this parcel',
+                  labelText: 'Number of bags or boxes',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               TextField(
                 controller: notes,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                  labelText: 'Packing notes (optional)',
+                  labelText: 'Notes for the rider (optional)',
                 ),
               ),
               if (widget.parcel == null) ...[
-                const SizedBox(height: 24),
-                const SettingsHeading('Handling'),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Fragile'),
-                  value: fragile,
-                  onChanged: (v) => setState(() => fragile = v),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: temperature,
-                  decoration: const InputDecoration(
-                    labelText: 'Temperature control',
-                  ),
-                  items: [
-                    for (final t in ['NONE', 'CHILLED', 'FROZEN', 'HOT'])
-                      DropdownMenuItem(
-                        value: t,
-                        child: Text(t[0] + t.substring(1).toLowerCase()),
+                const SizedBox(height: 28),
+                const GrowSectionTitle('Handling'),
+                Container(
+                  decoration: st.box(),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  margin: const EdgeInsets.only(bottom: 18),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Fragile',
+                          style: st.t(15, w: FontWeight.w500),
+                        ),
                       ),
-                  ],
-                  onChanged: (v) => setState(() => temperature = v!),
+                      Switch.adaptive(
+                        value: fragile,
+                        onChanged: (v) => setState(() => fragile = v),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 16),
+                GrowField(
+                  label: 'Keep it',
+                  value: switch (temperature) {
+                    'CHILLED' => 'Chilled',
+                    'FROZEN' => 'Frozen',
+                    'HOT' => 'Hot',
+                    _ => 'Room temperature',
+                  },
+                  onTap: () async {
+                    final pick = await growPick(context, 'Keep it', const {
+                      'NONE': 'Room temperature',
+                      'CHILLED': 'Chilled',
+                      'FROZEN': 'Frozen',
+                      'HOT': 'Hot',
+                    }, selected: temperature);
+                    if (pick != null && pick.isNotEmpty) {
+                      setState(() => temperature = pick);
+                    }
+                  },
+                ),
+                const SizedBox(height: 18),
                 for (final e in dimensions.entries)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.only(bottom: 18),
                     child: TextField(
                       controller: e.value,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
                         labelText: switch (e.key) {
-                          'weight_grams' => 'Weight (grams, optional)',
-                          'length_mm' => 'Length (mm, optional)',
-                          'width_mm' => 'Width (mm, optional)',
-                          _ => 'Height (mm, optional)',
+                          'weight_grams' => 'Weight in grams (optional)',
+                          'length_mm' => 'Length in mm (optional)',
+                          'width_mm' => 'Width in mm (optional)',
+                          _ => 'Height in mm (optional)',
                         },
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
               ],
-              const SizedBox(height: 20),
-              SettingsAction(
-                'Review package',
-                icon: Icons.inventory_2_outlined,
-                busy: widget.controller.busy,
-                onPressed: valid && widget.controller.canWrite ? save : null,
-              ),
             ],
           ],
         ),
-      ),
-    ),
+      );
+    },
   );
 }

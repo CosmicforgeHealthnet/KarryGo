@@ -130,11 +130,11 @@ void main() {
         ),
       );
       await flush(tester);
-      await tester.tap(find.text('Add zone'));
+      await tester.tap(find.text('Add an area'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Save rule'));
-      await tester.tap(find.text('Save rule'));
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Central delivery zone'), findsOneWidget);
       expect(tester.takeException(), isNull);

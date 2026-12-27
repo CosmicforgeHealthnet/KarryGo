@@ -3,11 +3,9 @@ import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_format.dart';
-import '../../dashboard/ui/dashboard_empty_state.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/delivery_policy_controller.dart';
 import '../state/delivery_policy_rules.dart';
@@ -168,10 +166,10 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
     if (c.attempt.pending == null) {
       final confirm = await confirmSettings(
         context,
-        'Save delivery settings',
+        'Save delivery settings?',
         mode == 'PLATFORM'
-            ? 'KarryGo riders will handle delivery. KarryGo calculates the fee shown to the customer before payment.'
-            : 'Your shop will arrange delivery using its own delivery person and the charges you set. Customer verification is required to finish delivery.',
+            ? 'Karryam riders will deliver your orders and work out the fee.'
+            : 'Your riders will deliver using the charges you set.',
       );
       if (!confirm || !mounted) return;
     }
@@ -183,14 +181,51 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
         fill();
       });
     }
-    await showOrderFeedback(
+    await settingsFeedback(
       context,
-      title: ok ? 'Policy saved' : 'Policy needs attention',
-      message: ok
-          ? 'The branch delivery policy has been updated.'
-          : c.error ?? 'Refresh and try again.',
+      title: ok ? 'Saved' : 'Couldn’t save',
+      message: ok ? '' : c.error ?? 'Please try again.',
       success: ok,
     );
+  }
+
+  static const modes = {
+    'PLATFORM': 'Karryam riders',
+    'VENDOR': 'My own riders',
+    'HYBRID': 'My riders, Karryam as backup',
+  };
+  static const fees = {
+    'FLAT': 'Same fee everywhere',
+    'DISTANCE_TIER': 'By distance',
+    'ZONE_BASED': 'By area',
+  };
+
+  Widget numField(String key, String label, {String? prefix, String? suffix}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: TextField(
+          controller: fields[key],
+          readOnly: !c.canWrite,
+          keyboardType: TextInputType.numberWithOptions(
+            decimal: key.endsWith('_minor'),
+          ),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(
+              RegExp(key.endsWith('_minor') ? r'[0-9.]' : r'[0-9]'),
+            ),
+          ],
+          decoration: InputDecoration(
+            labelText: label,
+            prefixText: prefix,
+            suffixText: suffix,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+      );
+
+  Future<void> reload() async {
+    filled = false;
+    await c.load();
   }
 
   @override
@@ -198,214 +233,17 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
     animation: c,
     builder: (context, _) {
       fill();
+      final st = SettingsStyle(context);
+      final ready = !c.loading && !(c.stale && c.attempt.pending == null);
       return PopScope(
         canPop: !c.busy,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Delivery policy'),
-            actions: [
-              IconButton(
-                tooltip: 'Refresh policy',
-                onPressed: c.loading || c.busy
-                    ? null
-                    : () async {
-                        filled = false;
-                        await c.load();
-                      },
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              if (c.loading)
-                const PremiumSkeleton(detail: true)
-              else if (c.stale && c.attempt.pending == null)
-                DashboardEmptyState(
-                  story: EmptyStory.unavailable,
-                  title: 'Delivery policy unavailable',
-                  message: c.error ?? 'Refresh to load the current policy.',
-                  action: 'Refresh policy',
-                  onAction: () async {
-                    filled = false;
-                    await c.load();
-                  },
-                )
-              else ...[
-                SettingsHeading(
-                  (widget.branch['display_name'] ??
-                          widget.branch['name'] ??
-                          'Branch delivery')
-                      .toString(),
-                ),
-                const SizedBox(height: 16),
-                if (c.error != null) ...[
-                  Text(
-                    c.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                SettingsCard(
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Use these delivery settings'),
-                        value: enabled,
-                        onChanged: c.canWrite
-                            ? (v) => setState(() => enabled = v)
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: mode,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Who delivers your orders?',
-                        ),
-                        items: [
-                          for (final m in ['PLATFORM', 'VENDOR', 'HYBRID'])
-                            DropdownMenuItem(
-                              value: m,
-                              child: Text(switch (m) {
-                                'PLATFORM' => 'KarryGo riders (recommended)',
-                                'VENDOR' => 'My own delivery person',
-                                _ => 'My riders, with KarryGo backup',
-                              }),
-                            ),
-                        ],
-                        onChanged: c.canWrite
-                            ? (v) => setState(() => mode = v!)
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                if (mode == 'PLATFORM')
-                  const SettingsCard(
-                    child: Text(
-                      'KarryGo finds an available rider and calculates the delivery fee. Customers see the price before paying. You do not need to set a delivery fee.',
-                    ),
-                  ),
-                if (mode != 'PLATFORM') ...[
-                  const SettingsHeading('Delivery charges'),
-                  const SizedBox(height: 16),
-                  const InputDecorator(
-                    decoration: InputDecoration(labelText: 'Currency'),
-                    child: Text('Nigerian Naira (₦)'),
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: fee,
-                    decoration: const InputDecoration(labelText: 'Fee rule'),
-                    items: [
-                      for (final f in ['FLAT', 'DISTANCE_TIER', 'ZONE_BASED'])
-                        DropdownMenuItem(
-                          value: f,
-                          child: Text(dashboardLabel(f)),
-                        ),
-                    ],
-                    onChanged: c.canWrite
-                        ? (v) => setState(() => fee = v!)
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  for (final e in fields.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: TextField(
-                        controller: e.value,
-                        readOnly: !c.canWrite,
-                        keyboardType: TextInputType.numberWithOptions(
-                          decimal: e.key.endsWith('_minor'),
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(
-                              e.key.endsWith('_minor') ? r'[0-9.]' : r'[0-9]',
-                            ),
-                          ),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: switch (e.key) {
-                            'base_fee_minor' => 'Base delivery fee',
-                            'per_km_fee_minor' => 'Fee per kilometre',
-                            'minimum_order_minor' => 'Minimum order amount',
-                            'free_delivery_threshold_minor' =>
-                              'Free delivery above (optional)',
-                            'max_delivery_radius_meters' =>
-                              'Maximum radius (metres, optional)',
-                            'max_package_weight_grams' =>
-                              'Maximum weight (grams, optional)',
-                            'max_package_count' =>
-                              'Maximum packages (optional)',
-                            'max_volume_ml' => 'Maximum volume (ml, optional)',
-                            'estimated_minutes_base' =>
-                              'Base delivery time (minutes)',
-                            _ => 'Extra minutes per kilometre',
-                          },
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  TextField(
-                    controller: reason,
-                    readOnly: !c.canWrite,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Note about this change (optional)',
-                      helperText: 'You can leave this empty.',
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SettingsLink(
-                    'Advanced delivery settings',
-                    Icons.tune_rounded,
-                    color: const Color(0xFF346BA6),
-                    subtitle: 'Zones, pricing, hours, vehicles & fallback',
-                    onTap:
-                        c.loading ||
-                            c.stale ||
-                            c.busy ||
-                            c.attempt.pending != null
-                        ? null
-                        : editAdvanced,
-                  ),
-                  if (fee == 'ZONE_BASED' &&
-                      (advanced['service_zones'] as List? ?? []).isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        'Zone pricing needs an eligible enabled zone. Add zones in Advanced delivery settings.',
-                        style: TextStyle(
-                          color: const Color(0xFF986013).forInk(context),
-                        ),
-                      ),
-                    ),
-                  if (c.record?['hybrid_fallback_funding_sponsor'] != null &&
-                      c.record?['hybrid_fallback_funding_sponsor'] != 'VENDOR')
-                    const Text(
-                      'This platform-funded policy is managed by the platform.',
-                    ),
-                ],
-                if (c.attempt.pending != null)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Retry the original policy update to confirm its result.',
-                    ),
-                  ),
-                SettingsAction(
-                  c.attempt.pending == null
-                      ? 'Save delivery settings'
-                      : 'Retry original policy',
+        child: GrowPage(
+          onRefresh: c.loading || c.busy ? null : reload,
+          bottom: !ready
+              ? null
+              : SettingsAction(
+                  c.attempt.pending == null ? 'Save' : 'Try again',
                   busy: c.busy,
-                  icon: Icons.local_shipping_outlined,
                   onPressed: c.attempt.blocked
                       ? null
                       : c.attempt.pending != null
@@ -414,11 +252,191 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                       ? save
                       : null,
                 ),
-                if (c.attempt.blocked)
-                  Text(c.attempt.error ?? 'Recovery unavailable.'),
+          children: [
+            GrowTitle(
+              'Delivery',
+              subtitle:
+                  '${widget.branch['display_name'] ?? widget.branch['name'] ?? 'This branch'}',
+            ),
+            if (c.loading)
+              const PremiumSkeleton(detail: true)
+            else if (c.stale && c.attempt.pending == null)
+              GrowEmpty(
+                icon: Icons.local_shipping_outlined,
+                title: 'Couldn’t load delivery settings',
+                message: c.error ?? 'Pull down to try again.',
+                action: 'Try again',
+                onAction: reload,
+              )
+            else ...[
+              if (c.error != null) GrowNotice(c.error!, tone: GrowTone.danger),
+              if (c.attempt.pending != null)
+                const GrowNotice(
+                  'Your last save hasn’t been confirmed yet.',
+                  tone: GrowTone.attention,
+                ),
+              if (c.attempt.blocked)
+                GrowNotice(
+                  c.attempt.error ?? 'Close this page and open it again.',
+                ),
+              Container(
+                margin: const EdgeInsets.only(bottom: 24),
+                padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+                decoration: enabled
+                    ? BoxDecoration(
+                        color: st.tint,
+                        borderRadius: BorderRadius.circular(22),
+                      )
+                    : st.box(),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            enabled ? 'Delivery is on' : 'Delivery is off',
+                            style: st.t(17, w: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            enabled
+                                ? 'Customers can order for delivery.'
+                                : 'Turn on to let customers order for delivery.',
+                            style: st.t(14, c: enabled ? st.ink : st.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Switch.adaptive(
+                      value: enabled,
+                      onChanged: c.canWrite
+                          ? (v) => setState(() => enabled = v)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              GrowField(
+                label: 'Who delivers',
+                value: modes[mode],
+                onTap: !c.canWrite
+                    ? () {}
+                    : () async {
+                        final pick = await growPick(
+                          context,
+                          'Who delivers',
+                          modes,
+                          selected: mode,
+                        );
+                        if (pick != null && pick.isNotEmpty) {
+                          setState(() => mode = pick);
+                        }
+                      },
+              ),
+              const SizedBox(height: 18),
+              if (mode == 'PLATFORM')
+                const GrowNotice(
+                  'Karryam finds a rider and works out the fee. Customers see it before they pay, so you don’t need to set one.',
+                )
+              else ...[
+                const SizedBox(height: 10),
+                const GrowSectionTitle('What customers pay'),
+                GrowField(
+                  label: 'How you charge',
+                  value: fees[fee] ?? dashboardLabel(fee),
+                  onTap: !c.canWrite
+                      ? () {}
+                      : () async {
+                          final pick = await growPick(
+                            context,
+                            'How you charge',
+                            fees,
+                            selected: fee,
+                          );
+                          if (pick != null && pick.isNotEmpty) {
+                            setState(() => fee = pick);
+                          }
+                        },
+                ),
+                const SizedBox(height: 18),
+                if (fee == 'ZONE_BASED' &&
+                    (advanced['service_zones'] as List? ?? []).isEmpty)
+                  const GrowNotice(
+                    'Add at least one delivery area in More settings to charge by area.',
+                    tone: GrowTone.attention,
+                  ),
+                numField('base_fee_minor', 'Delivery fee', prefix: '₦ '),
+                numField('per_km_fee_minor', 'Extra per km', prefix: '₦ '),
+                numField('minimum_order_minor', 'Smallest order', prefix: '₦ '),
+                numField(
+                  'free_delivery_threshold_minor',
+                  'Free delivery above (optional)',
+                  prefix: '₦ ',
+                ),
+                const SizedBox(height: 10),
+                const GrowSectionTitle('Limits'),
+                numField(
+                  'max_delivery_radius_meters',
+                  'Furthest you deliver (optional)',
+                  suffix: 'metres',
+                ),
+                numField(
+                  'max_package_weight_grams',
+                  'Heaviest order (optional)',
+                  suffix: 'grams',
+                ),
+                numField('max_package_count', 'Most bags per order (optional)'),
+                numField(
+                  'max_volume_ml',
+                  'Biggest size (optional)',
+                  suffix: 'ml',
+                ),
+                const SizedBox(height: 10),
+                const GrowSectionTitle('Delivery time'),
+                numField(
+                  'estimated_minutes_base',
+                  'Usual delivery time',
+                  suffix: 'min',
+                ),
+                numField(
+                  'estimated_minutes_per_km',
+                  'Extra time per km',
+                  suffix: 'min',
+                ),
+                const SizedBox(height: 6),
+                SettingsGroup(
+                  children: [
+                    SettingsRow(
+                      'More settings',
+                      subtitle: 'Areas, opening hours, vehicles and backup',
+                      onTap:
+                          c.loading ||
+                              c.stale ||
+                              c.busy ||
+                              c.attempt.pending != null
+                          ? null
+                          : editAdvanced,
+                    ),
+                  ],
+                ),
+                if (c.record?['hybrid_fallback_funding_sponsor'] != null &&
+                    c.record?['hybrid_fallback_funding_sponsor'] != 'VENDOR')
+                  const GrowNotice(
+                    'Karryam manages the backup costs for this branch.',
+                  ),
+                TextField(
+                  controller: reason,
+                  readOnly: !c.canWrite,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Note about this change (optional)',
+                  ),
+                ),
               ],
             ],
-          ),
+          ],
         ),
       );
     },

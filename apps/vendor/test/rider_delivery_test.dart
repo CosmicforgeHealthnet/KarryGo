@@ -270,22 +270,11 @@ void main() {
       );
       await flush(tester);
       expect(find.text('Your return code'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Verify return'),
-        200,
-        scrollable: find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.byType(Scrollable),
-        ).first,
-      );
-      await tester.tap(find.text('Verify return'));
+      await tester.tap(find.text('Confirm the return'));
       await tester.pumpAndSettle();
       expect(find.text('Handover reference'), findsNothing);
-      expect(find.text('Verification code'), findsOneWidget);
-      expect(
-        find.text('Use the verification code issued for this return.'),
-        findsOneWidget,
-      );
+      expect(find.text('Return code'), findsOneWidget);
+      expect(find.text('Enter the return code from the shop.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -309,7 +298,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Accept assignment'), findsOneWidget);
+    expect(find.text('Accept the job'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final mission = (await tester.runAsync(
       () => app.deliveryApi.getFulfilmentVendorMissionsMissionId(
@@ -323,7 +312,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('mock-staff-free-rider'), findsOneWidget);
+    expect(find.text('Choose a rider'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

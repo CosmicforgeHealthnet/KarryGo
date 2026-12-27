@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_format.dart';
-import '../../orders/ui/order_feedback_dialog.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../state/delivery_policy_rules.dart';
 
@@ -83,8 +82,8 @@ class _DeliveryPolicyAdvancedScreenState
   Future<void> remove(String key, int index) async {
     final confirm = await confirmSettings(
       context,
-      'Remove this rule?',
-      'The rule will be removed from this draft. Save the policy to apply it.',
+      'Remove this?',
+      'It’s removed once you save your delivery settings.',
     );
     if (confirm && mounted) {
       setState(() {
@@ -93,246 +92,83 @@ class _DeliveryPolicyAdvancedScreenState
     }
   }
 
-  Widget group(
-    String title,
-    IconData icon,
-    Color accent,
-    List<Widget> children,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 18),
-    child: SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  static const triggers = {
+    'OWN_RIDER_FIRST': 'Always try my riders first',
+    'DISTANCE_OVERFLOW': 'Too far for my riders',
+    'TIME_OVERFLOW': 'Outside my delivery hours',
+    'CAPACITY_OVERFLOW': 'Order too big for my riders',
+    'VEHICLE_OVERFLOW': 'Needs a bigger vehicle',
+    'SLA_OVERFLOW': 'My rider would be too late',
+  };
+
+  String vehicle(String v) => switch (v) {
+    'MOTORCYCLE' => 'Motorbike',
+    'VAN' => 'Van',
+    'TRUCK' => 'Truck',
+    _ => dashboardLabel(v),
+  };
+
+  Widget collection(String key, String title, String hint, String add) {
+    final st = SettingsStyle(context);
+    final list = rows(key);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: SettingsGroup(
+        title: title,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: accent.forInk(context).withValues(alpha: .1),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(icon, color: accent.forInk(context), size: 24),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ...children,
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Text(hint, style: st.t(14, c: st.muted)),
+            ),
+          for (var i = 0; i < list.length; i++)
+            SettingsRow(
+              key == 'service_zones'
+                  ? '${list[i]['name']?.toString().isNotEmpty == true ? list[i]['name'] : list[i]['id']}'
+                  : key == 'distance_tiers'
+                  ? list[i]['max_distance_meters'] == 0
+                        ? 'From ${list[i]['min_distance_meters']} m'
+                        : '${list[i]['min_distance_meters']} – ${list[i]['max_distance_meters']} m'
+                  : deliveryWeekdays[(list[i]['weekday'] as int) - 1],
+              subtitle: key == 'operating_periods'
+                  ? '${policyClock(list[i]['start_minute'])} – ${policyClock(list[i]['end_minute'])}${list[i]['end_minute'] <= list[i]['start_minute'] ? ' (next day)' : ''}'
+                  : [
+                      growMoney(list[i]['fee_minor'], widget.currency),
+                      if (key == 'service_zones' && list[i]['enabled'] != true)
+                        'Off',
+                    ].join(' · '),
+              trailingWidget: widget.readOnly
+                  ? null
+                  : IconButton(
+                      tooltip: 'Remove',
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: st.muted,
+                      ),
+                      onPressed: () => remove(key, i),
+                    ),
+              onTap: widget.readOnly ? null : () => rule(key, i),
+            ),
+          if (!widget.readOnly)
+            SettingsRow(
+              add,
+              trailingWidget: Icon(Icons.add_rounded, color: st.teal),
+              onTap: () => rule(key),
+            ),
         ],
       ),
-    ),
-  );
-  Widget collection(
-    String key,
-    String title,
-    IconData icon,
-    Color accent,
-    String empty,
-  ) {
-    final list = rows(key);
-    return group(title, icon, accent, [
-      if (list.isEmpty) Text(empty),
-      for (var i = 0; i < list.length; i++)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            key == 'service_zones'
-                ? (list[i]['name']?.toString().isNotEmpty == true
-                          ? list[i]['name']
-                          : list[i]['id'])
-                      .toString()
-                : key == 'distance_tiers'
-                ? '${list[i]['min_distance_meters']}–${list[i]['max_distance_meters'] == 0 ? '∞' : list[i]['max_distance_meters']} metres'
-                : deliveryWeekdays[(list[i]['weekday'] as int) - 1],
-          ),
-          subtitle: Text(
-            key == 'operating_periods'
-                ? '${policyClock(list[i]['start_minute'])}–${policyClock(list[i]['end_minute'])}${list[i]['end_minute'] <= list[i]['start_minute'] ? ' · Overnight' : ''}'
-                : '${dashboardMoney(list[i]['fee_minor'], widget.currency)}${key == 'service_zones' ? ' · ${list[i]['enabled'] == true ? 'Enabled' : 'Disabled'}' : ''}',
-          ),
-          onTap: widget.readOnly ? null : () => rule(key, i),
-          trailing: widget.readOnly
-              ? null
-              : IconButton(
-                  tooltip: 'Remove rule',
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  color: Theme.of(context).colorScheme.error,
-                  onPressed: () => remove(key, i),
-                ),
-        ),
-      if (!widget.readOnly)
-        TextButton.icon(
-          onPressed: () => rule(key),
-          icon: const Icon(Icons.add_rounded),
-          label: Text(
-            key == 'service_zones'
-                ? 'Add zone'
-                : key == 'distance_tiers'
-                ? 'Add distance tier'
-                : 'Add delivery window',
-          ),
-        ),
-    ]);
+    );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Advanced delivery settings')),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      children: [
-        const SettingsHeading(
-          'Reach, hours & fallback',
-          subtitle: 'Changes are applied when you save the branch policy.',
-        ),
-        collection(
-          'service_zones',
-          'Service zones',
-          Icons.location_on_outlined,
-          const Color(0xFF346BA6),
-          'No zones configured. Zone pricing needs an eligible enabled zone.',
-        ),
-        collection(
-          'distance_tiers',
-          'Distance pricing',
-          Icons.route_outlined,
-          const Color(0xFF8D65B5),
-          'No tiers: distance pricing uses your base fee and fee per kilometre.',
-        ),
-        group(
-          'Delivery timezone',
-          Icons.public_outlined,
-          const Color(0xFF346BA6),
-          [
-            TextField(
-              controller: timezone,
-              readOnly: widget.readOnly,
-              decoration: const InputDecoration(
-                labelText: 'Operating timezone',
-                hintText: 'Africa/Lagos',
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Use an IANA timezone. The server validates it; delivery windows use its local clock.',
-            ),
-          ],
-        ),
-        collection(
-          'operating_periods',
-          'Delivery windows',
-          Icons.schedule_outlined,
-          const Color(0xFFB17A27),
-          'No windows: delivery hours are unrestricted by this policy.',
-        ),
-        group(
-          'Vehicle classes',
-          Icons.local_shipping_outlined,
-          const Color(0xFF8D65B5),
-          [
-            const Text(
-              'No selection means this policy imposes no vehicle-class restriction.',
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final value in deliveryVehicleClasses)
-                  FilterChip(
-                    label: Text(dashboardLabel(value)),
-                    selected: choices(
-                      'supported_vehicle_classes',
-                    ).contains(value),
-                    onSelected: widget.readOnly
-                        ? null
-                        : (selected) => toggle(
-                            'supported_vehicle_classes',
-                            value,
-                            selected,
-                          ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-        group(
-          'Rider availability',
-          Icons.delivery_dining_rounded,
-          const Color(0xFF346BA6),
-          [
-            DropdownButtonFormField<String>(
-              initialValue: values['rider_availability'] ?? 'UNKNOWN',
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Policy availability',
-              ),
-              items: [
-                for (final value in ['UNKNOWN', 'AVAILABLE', 'UNAVAILABLE'])
-                  DropdownMenuItem(
-                    value: value,
-                    child: Text(dashboardLabel(value)),
-                  ),
-              ],
-              onChanged: widget.readOnly
-                  ? null
-                  : (value) =>
-                        setState(() => values['rider_availability'] = value),
-            ),
-            const SizedBox(height: 12),
-            const Text('Unknown does not count as an available vendor rider.'),
-          ],
-        ),
-        group('Hybrid fallback', Icons.alt_route_rounded, const Color(0xFFB17A27), [
-          Text(
-            widget.hybrid
-                ? 'No selection allows all supported fallback triggers.'
-                : 'These rules take effect when delivery mode is Hybrid.',
-          ),
-          const SizedBox(height: 10),
-          for (final entry in deliveryFallbackTriggers.entries)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(entry.value),
-              value: choices('fallback_triggers').contains(entry.key),
-              onChanged: widget.readOnly
-                  ? null
-                  : (selected) => toggle(
-                      'fallback_triggers',
-                      entry.key,
-                      selected == true,
-                    ),
-            ),
-          const Divider(height: 28),
-          Text(
-            '${dashboardLabel(values['hybrid_fallback_funding_sponsor'] ?? 'VENDOR')}-funded fallback',
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Platform spending approval and delivery dispatch remain controlled by the server.',
-          ),
-        ]),
-      ],
-    ),
-    bottomNavigationBar: widget.readOnly
-        ? null
-        : SafeArea(
-            top: false,
-            minimum: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-            child: FilledButton(
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return GrowPage(
+      bottom: widget.readOnly
+          ? null
+          : SettingsAction(
+              'Done',
               onPressed: () async {
                 final body = {
                   ...values,
@@ -342,9 +178,9 @@ class _DeliveryPolicyAdvancedScreenState
                 };
                 final error = validateAdvancedPolicy(body);
                 if (error != null) {
-                  await showOrderFeedback(
+                  await settingsFeedback(
                     context,
-                    title: 'Check delivery rules',
+                    title: 'Check your settings',
                     message: error,
                     warning: true,
                   );
@@ -352,10 +188,126 @@ class _DeliveryPolicyAdvancedScreenState
                 }
                 if (context.mounted) Navigator.pop(context, body);
               },
-              child: const Text('Use these settings'),
+            ),
+      children: [
+        const GrowTitle(
+          'More settings',
+          subtitle: 'These are saved with your delivery settings.',
+        ),
+        collection(
+          'service_zones',
+          'Delivery areas',
+          'No areas yet. Add one to charge by area.',
+          'Add an area',
+        ),
+        collection(
+          'distance_tiers',
+          'Fees by distance',
+          'None yet, so your delivery fee and extra per km are used.',
+          'Add a distance fee',
+        ),
+        collection(
+          'operating_periods',
+          'Delivery hours',
+          'None yet, so you deliver any time.',
+          'Add delivery hours',
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 28),
+          child: TextField(
+            controller: timezone,
+            readOnly: widget.readOnly,
+            decoration: const InputDecoration(
+              labelText: 'Time zone',
+              hintText: 'Africa/Lagos',
             ),
           ),
-  );
+        ),
+        const GrowSectionTitle('Vehicles your riders use'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final value in deliveryVehicleClasses)
+                SettingsChip(
+                  vehicle(value),
+                  selected: choices(
+                    'supported_vehicle_classes',
+                  ).contains(value),
+                  onTap: widget.readOnly
+                      ? () {}
+                      : () => toggle(
+                          'supported_vehicle_classes',
+                          value,
+                          !choices('supported_vehicle_classes').contains(value),
+                        ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 28),
+          child: Text(
+            'Leave all off if any vehicle is fine.',
+            style: st.t(13, c: st.muted),
+          ),
+        ),
+        GrowField(
+          label: 'Are your riders available?',
+          value: switch ('${values['rider_availability'] ?? 'UNKNOWN'}') {
+            'AVAILABLE' => 'Yes',
+            'UNAVAILABLE' => 'No',
+            _ => 'Not sure',
+          },
+          onTap: widget.readOnly
+              ? () {}
+              : () async {
+                  final pick = await growPick(
+                    context,
+                    'Are your riders available?',
+                    const {
+                      'AVAILABLE': 'Yes',
+                      'UNAVAILABLE': 'No',
+                      'UNKNOWN': 'Not sure',
+                    },
+                    selected: '${values['rider_availability'] ?? 'UNKNOWN'}',
+                  );
+                  if (pick != null && pick.isNotEmpty) {
+                    setState(() => values['rider_availability'] = pick);
+                  }
+                },
+        ),
+        const SizedBox(height: 28),
+        SettingsGroup(
+          title: 'When to use a Karryam rider',
+          children: [
+            for (final entry in deliveryFallbackTriggers.keys)
+              SettingsRow(
+                triggers[entry] ?? deliveryFallbackTriggers[entry]!,
+                trailingWidget: SettingsTick(
+                  choices('fallback_triggers').contains(entry),
+                ),
+                onTap: widget.readOnly
+                    ? null
+                    : () => toggle(
+                        'fallback_triggers',
+                        entry,
+                        !choices('fallback_triggers').contains(entry),
+                      ),
+              ),
+          ],
+        ),
+        Text(
+          widget.hybrid
+              ? 'Leave all unticked to use a Karryam rider in any of these cases.'
+              : 'Only used when “My riders, Karryam as backup” is chosen.',
+          style: st.t(13, c: st.muted),
+        ),
+      ],
+    );
+  }
 }
 
 class _PolicyRuleSheet extends StatefulWidget {
@@ -434,14 +386,14 @@ class _PolicyRuleSheetState extends State<_PolicyRuleSheet> {
       validator: (value) {
         if (text) {
           return key == 'id' && (value?.trim().isEmpty ?? true)
-              ? 'Enter an existing zone reference'
+              ? 'Enter the area code'
               : null;
         }
         return (key == 'fee_minor'
                     ? policyMoney(value ?? '')
                     : int.tryParse(value ?? '')) ==
                 null
-            ? 'Enter a valid number'
+            ? 'Enter a number'
             : null;
       },
     ),
@@ -490,9 +442,9 @@ class _PolicyRuleSheetState extends State<_PolicyRuleSheet> {
       widget.kind: [value],
     });
     if (error != null) {
-      await showOrderFeedback(
+      await settingsFeedback(
         context,
-        title: 'Check this rule',
+        title: 'Check this',
         message: error,
         warning: true,
       );
@@ -517,73 +469,88 @@ class _PolicyRuleSheetState extends State<_PolicyRuleSheet> {
         children: [
           Text(
             period
-                ? 'Delivery window'
+                ? 'Delivery hours'
                 : zone
-                ? 'Service zone'
-                : 'Distance tier',
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
+                ? 'Delivery area'
+                : 'Fee by distance',
+            style: SettingsStyle(context).t(20, w: FontWeight.w700),
           ),
           const SizedBox(height: 20),
           if (period) ...[
-            DropdownButtonFormField<int>(
-              initialValue: weekday,
-              decoration: const InputDecoration(labelText: 'Weekday'),
-              items: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
                 for (var day = 1; day <= 7; day++)
-                  DropdownMenuItem(
-                    value: day,
-                    child: Text(deliveryWeekdays[day - 1]),
+                  SettingsChip(
+                    deliveryWeekdays[day - 1].substring(0, 3),
+                    selected: weekday == day,
+                    onTap: () => setState(() => weekday = day),
                   ),
               ],
-              onChanged: (value) => setState(() => weekday = value!),
             ),
-            const SizedBox(height: 12),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Starts'),
-              subtitle: Text(policyClock(start)),
-              trailing: const Icon(Icons.schedule_rounded),
-              onTap: () => time(true),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: GrowField(
+                    label: 'From',
+                    value: policyClock(start),
+                    icon: Icons.schedule_rounded,
+                    onTap: () => time(true),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GrowField(
+                    label: 'To',
+                    value: policyClock(end),
+                    icon: Icons.schedule_rounded,
+                    onTap: () => time(false),
+                  ),
+                ),
+              ],
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Ends'),
-              subtitle: Text(policyClock(end)),
-              trailing: const Icon(Icons.schedule_rounded),
-              onTap: () => time(false),
-            ),
-            Text(
-              end <= start
-                  ? 'Ends the following day. Times follow the policy timezone.'
-                  : 'Times follow the policy timezone.',
-            ),
+            if (end <= start) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Ends the next day.',
+                style: SettingsStyle(
+                  context,
+                ).t(13, c: SettingsStyle(context).muted),
+              ),
+            ],
           ] else ...[
             if (zone) ...[
-              field('id', 'Zone reference', text: true),
-              field('name', 'Zone name', text: true),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 14),
-                child: Text(
-                  'Use a zone reference recognized by your location authority. This does not draw a new map boundary.',
+              field('name', 'Area name', text: true),
+              field('id', 'Area code', text: true),
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                decoration: SettingsStyle(context).box(),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Deliver to this area',
+                        style: SettingsStyle(context).t(15),
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: enabled,
+                      onChanged: (value) => setState(() => enabled = value),
+                    ),
+                  ],
                 ),
-              ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Enable zone'),
-                value: enabled,
-                onChanged: (value) => setState(() => enabled = value),
               ),
             ],
             field('min_distance_meters', 'From (metres)'),
-            field('max_distance_meters', 'Up to (metres, 0 = no upper limit)'),
-            field('fee_minor', 'Delivery fee (${widget.currency})'),
-            if (zone) field('priority', 'Priority'),
-            const Text(
-              'Ranges include the starting distance and exclude the upper limit. The branch service area still applies.',
-            ),
+            field('max_distance_meters', 'Up to (metres, 0 for no limit)'),
+            field('fee_minor', 'Delivery fee (₦)'),
+            if (zone) field('priority', 'Order to check it in (1 first)'),
           ],
           const SizedBox(height: 20),
-          FilledButton(onPressed: submit, child: const Text('Save rule')),
+          SettingsAction('Save', onPressed: submit),
         ],
       ),
     ),
