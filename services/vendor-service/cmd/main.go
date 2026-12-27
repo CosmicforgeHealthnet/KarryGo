@@ -1014,6 +1014,19 @@ func main() {
 	fulfilmentOpsService.SetVendorHandoverAuthority(newVendorOwnedRuntimeHandover(
 		db, cfg.DispatchURL, cfg.DispatchSecret, config.Section32VendorOwnedHandoverEnabled(),
 	))
+	// Shops with Karryam as backup: a ready order none of their riders has
+	// accepted goes to a Karryam rider. Safe to run on every worker replica;
+	// each handover is keyed to its mission and resumes rather than repeats.
+	if cfg.Flags.CommerceOrdersEnabled {
+		autoFallbackJob := jobs.Job{Name: "vendor-hybrid-auto-fallback", Interval: time.Minute, Pass: func(runCtx context.Context) error {
+			_, err := fulfilmentOpsService.RunAutoHybridFallbacks(runCtx)
+			return err
+		}}
+		workers = append(workers, func(runCtx context.Context) error {
+			autoFallbackJob.Run(runCtx, func(name string, err error) { logging.Error("worker", "%s: %v", name, err) })
+			return nil
+		})
+	}
 
 	// Section 21 Prompt 1 commerce foundations. Orders remains the conversion
 	// authority and Production remains the capacity authority.

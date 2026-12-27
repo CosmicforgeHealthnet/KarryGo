@@ -192,3 +192,49 @@ func (s *Store) VendorOrdersForMission(ctx context.Context, planMissionID string
 	}
 	return out, rows.Err()
 }
+
+// AutoFallbackCandidates lists vendor missions that should go to a Karryam
+// rider: the branch delivers with its own riders and Karryam as backup (with
+// "none of my riders are free" among its backup cases, or no cases chosen),
+// the order has been packed and ready since before readyBefore, and no rider
+// of the shop has accepted it. It also lists automatic handovers an earlier
+// pass started but did not finish, so they are completed.
+func (s *Store) AutoFallbackCandidates(ctx context.Context, readyBefore time.Time, limit int) ([]AutoFallbackCandidate, error) {
+	if !s.Ready() {
+		return nil, ErrDependencyMissing
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT m.id, m.business_id, m.version, ''
+		  FROM commerce_vendor_missions m
+		  JOIN commerce_vendor_mission_runtime r ON r.vendor_mission_id = m.id
+		  JOIN vendor_delivery_policies p ON p.business_id = m.business_id AND p.branch_id = m.branch_id
+		 WHERE m.status IN ('PLANNED','ASSIGNED')
+		   AND r.stage IN ('PLANNED','ASSIGNED')
+		   AND p.enabled AND p.delivery_mode = 'HYBRID'
+		   AND (jsonb_array_length(p.fallback_triggers) = 0 OR p.fallback_triggers ? 'OWN_RIDER_FIRST')
+		   AND NOT EXISTS (SELECT 1 FROM commerce_vendor_hybrid_fallbacks f WHERE f.vendor_mission_id = m.id)
+		   AND EXISTS (
+		       SELECT 1 FROM commerce_fulfilment_plan_stops st
+		         JOIN commerce_fulfilment_units u ON u.id = st.unit_id
+		        WHERE st.plan_mission_id = m.plan_mission_id AND st.stop_type = 'PICKUP'
+		          AND u.readiness = 'READY' AND u.updated_at < $1)
+		UNION ALL
+		SELECT f.vendor_mission_id, f.business_id, 0, f.operation_ref
+		  FROM commerce_vendor_hybrid_fallbacks f
+		 WHERE f.operation_ref LIKE 'auto-fallback:%'
+		   AND f.state IN ('STARTED','PLAN_ACTIVATED','FUNDING_TRANSITIONED','MISSION_LINKED')
+		 LIMIT $2`, readyBefore, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AutoFallbackCandidate
+	for rows.Next() {
+		var c AutoFallbackCandidate
+		if err = rows.Scan(&c.MissionID, &c.BusinessID, &c.Version, &c.OperationRef); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

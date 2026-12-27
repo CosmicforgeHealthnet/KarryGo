@@ -84,7 +84,15 @@ func (s *Service) TriggerHybridFallback(ctx context.Context, actor production.Ac
 	if err = s.authorizeBranch(ctx, actor, PermMissionManage, mission.BranchID); err != nil {
 		return HybridFallback{}, err
 	}
-	fallback, err := s.store.EnsureHybridFallback(ctx, actor.VendorID, actor.StaffID, missionID, request, s.now().UTC())
+	return s.runHybridFallback(ctx, actor.VendorID, actor.StaffID, missionID, request)
+}
+
+// runHybridFallback moves one pre-custody vendor mission to a Karryam rider.
+// Callers have already decided it may: a staff member with the permission, or
+// the automatic handover below. It is safe to call again with the same
+// request; each step resumes where the last attempt stopped.
+func (s *Service) runHybridFallback(ctx context.Context, businessID, staffID, missionID string, request HybridFallbackRequest) (HybridFallback, error) {
+	fallback, err := s.store.EnsureHybridFallback(ctx, businessID, staffID, missionID, request, s.now().UTC())
 	if err != nil {
 		return HybridFallback{}, err
 	}
