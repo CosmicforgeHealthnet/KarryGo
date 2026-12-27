@@ -42,7 +42,6 @@ import '../state/catalogue_entries.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
-import '../../finance/ui/bank_account_screen.dart';
 import '../../finance/ui/earnings_tab.dart';
 import '../../finance/ui/withdrawal_request_screen.dart';
 
@@ -206,14 +205,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     await c.load();
     if (!mounted) return;
     unawaited(c.loadCatalogue());
-    unawaited(_checkPayout());
     unawaited(_loadBrand());
     unawaited(_loadChecks());
   }
 
   // Setup and problem checks for Get started and Needs your attention. Each
   // is read on its own; one that fails simply shows nothing.
-  bool? _hasHours, _hasArea, _hasDelivery, _hasStaff;
+  bool? _hasHours, _hasArea, _hasDelivery;
   bool _docRejected = false, _withdrawalFailed = false;
   int _unassigned = 0;
   JsonObject? _lowReview;
@@ -266,14 +264,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           pathParameters: {'branchId': branchId},
         ),
       ),
-      attempt(() async {
-        final data = (await settings.read('/api/v1/vendor/staff')).data;
-        return SettingsController.objects(
-              data,
-              data is Map && data['staff'] is List ? 'staff' : null,
-            ).length >
-            1;
-      }),
       attempt(
         () async => SettingsController.objects(
           (await settings.read('/api/v1/vendor/onboarding/verifications')).data,
@@ -337,11 +327,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       _hasHours = results[0] as bool?;
       _hasArea = results[1] as bool?;
       _hasDelivery = results[2] as bool?;
-      _hasStaff = results[3] as bool?;
-      _docRejected = results[4] == true;
-      _unassigned = (results[5] as int?) ?? 0;
-      _withdrawalFailed = results[6] == true;
-      _lowReview = results[7] as JsonObject?;
+      _docRejected = results[3] == true;
+      _unassigned = (results[4] as int?) ?? 0;
+      _withdrawalFailed = results[5] == true;
+      _lowReview = results[6] as JsonObject?;
     });
   }
 
@@ -351,112 +340,27 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (!mounted) return;
     await c.load();
     await _loadBrand();
-    await _checkPayout();
     await _loadChecks();
   }
+
+  /// The store profile, where the logo is added.
+  Future<void> _addLogo() => _openStep(
+    _brand == null
+        ? SettingsCollectionScreen(
+            runtime: widget.runtime,
+            kind: SettingsKind.brands,
+          )
+        : SettingsRecordScreen(
+            runtime: widget.runtime,
+            kind: SettingsKind.brands,
+            record: _brand!,
+          ),
+  );
 
   bool get _underReview => const {
     'PENDING_VERIFICATION',
     'PENDING_REVIEW',
   }.contains(c.business['status']);
-
-  /// The setup jobs still to do, most important first.
-  List<V2SetupStep> _setupSteps() {
-    final branch = c.branch;
-    if (HomeSample.on || branch == null) return const [];
-    return [
-      if (_brandLoaded && _logoRef == null)
-        V2SetupStep(
-          icon: Icons.storefront_outlined,
-          title: 'Add your logo',
-          message: 'Customers see it on your store',
-          action: 'Add logo',
-          onTap: () => _openStep(
-            _brand == null
-                ? SettingsCollectionScreen(
-                    runtime: widget.runtime,
-                    kind: SettingsKind.brands,
-                  )
-                : SettingsRecordScreen(
-                    runtime: widget.runtime,
-                    kind: SettingsKind.brands,
-                    record: _brand!,
-                  ),
-          ),
-        ),
-      if (_hasHours == false)
-        V2SetupStep(
-          icon: Icons.schedule_rounded,
-          title: 'Set opening hours',
-          message: 'So customers know when to order',
-          action: 'Set hours',
-          onTap: () => _openStep(
-            BranchHoursScreen(runtime: widget.runtime, branch: branch),
-          ),
-        ),
-      if (_hasArea == false)
-        V2SetupStep(
-          icon: Icons.near_me_outlined,
-          title: 'Set your delivery area',
-          message: 'How far you deliver from your branch',
-          action: 'Set area',
-          onTap: () => _openStep(
-            BranchSettingsScreen(runtime: widget.runtime, record: branch),
-          ),
-        ),
-      if (_hasDelivery == false)
-        V2SetupStep(
-          icon: Icons.delivery_dining_outlined,
-          title: 'Choose who delivers',
-          message: 'Karryam riders or your own',
-          action: 'Choose',
-          onTap: () => _openStep(
-            DeliveryPolicyScreen(runtime: widget.runtime, branch: branch),
-          ),
-        ),
-      if (_payoutMissing)
-        V2SetupStep(
-          icon: Icons.account_balance_outlined,
-          title: 'Add a bank account',
-          message: 'So you can withdraw your earnings',
-          action: 'Add bank',
-          onTap: _addPayout,
-        ),
-      if (_hasStaff == false)
-        V2SetupStep(
-          icon: Icons.group_add_outlined,
-          title: 'Add your staff',
-          message: 'Let your team take orders with you',
-          action: 'Add staff',
-          onTap: () => _openStep(
-            SettingsCollectionScreen(
-              runtime: widget.runtime,
-              kind: SettingsKind.staff,
-            ),
-          ),
-        ),
-    ];
-  }
-
-  bool _payoutMissing = false;
-  Future<void> _checkPayout() async {
-    try {
-      final data =
-          (await widget.runtime.backend.financeApi.getFinanceBankAccounts())
-              .data;
-      final active = (data is List ? data : const [])
-          .map(jsonObject)
-          .where(
-            (b) => const {
-              'active',
-              'verified',
-            }.contains(b['status']?.toString().toLowerCase()),
-          );
-      if (mounted) setState(() => _payoutMissing = active.isEmpty);
-    } catch (_) {
-      // Unknown: say nothing rather than nag.
-    }
-  }
 
   @override
   void dispose() {
@@ -486,7 +390,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   Future<void> _refresh() async {
     await c.load();
     await c.loadCatalogue();
-    unawaited(_checkPayout());
   }
 
   Future<void> _branches() async {
@@ -848,11 +751,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
-      if (_underReview)
-        const V2StatusBar(
-          title: 'Under review',
-          message: 'Usually within one working day',
-        ),
       // Only while paused: a soft bar with Resume. Open shows nothing.
       if (c.branch != null)
         V2OpenCard(
@@ -938,8 +836,54 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 ],
               ),
       ),
-      if (_setupSteps() case final steps when steps.isNotEmpty)
-        V2GetStarted(steps),
+      // A new shop's settings that decide whether customers can order, each
+      // in its own section until it is set.
+      if (!HomeSample.on && c.branch != null && _hasHours == false) ...[
+        const V2Title('Opening hours'),
+        V2SetupCard(
+          icon: Icons.schedule_rounded,
+          title: 'When are you open?',
+          message: 'Customers can only order during your opening hours.',
+          action: 'Set opening hours',
+          onAction: () => _openStep(
+            BranchHoursScreen(runtime: widget.runtime, branch: c.branch!),
+          ),
+        ),
+      ],
+      if (!HomeSample.on &&
+          c.branch != null &&
+          (_hasDelivery == false || _hasArea == false)) ...[
+        const V2Title('Delivery'),
+        V2SetupCard(
+          icon: Icons.delivery_dining_outlined,
+          title: 'How orders reach customers',
+          message: 'Choose who delivers and where customers can find you.',
+          rows: [
+            V2SetupRow(
+              'Who delivers',
+              subtitle: 'Karryam riders or your own team',
+              done: _hasDelivery == true,
+              onTap: () => _openStep(
+                DeliveryPolicyScreen(
+                  runtime: widget.runtime,
+                  branch: c.branch!,
+                ),
+              ),
+            ),
+            V2SetupRow(
+              'Service area',
+              subtitle: 'Where customers can find you',
+              done: _hasArea == true,
+              onTap: () => _openStep(
+                BranchSettingsScreen(
+                  runtime: widget.runtime,
+                  record: c.branch!,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
       // 4. Orders that never finished, for checking.
       if (_stuck.isNotEmpty) ...[
         V2Title(
@@ -1120,14 +1064,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     await c.load();
   }
 
-  Future<void> _addPayout() async {
-    await Navigator.push(
-      context,
-      setupRoute<void>(BankAccountScreen(runtime: widget.runtime)),
-    );
-    await _checkPayout();
-  }
-
   /// Who you are on the left (logo, name, branch under it); on the right
   /// only the two things needed at any moment: open status and alerts.
   Widget _header() {
@@ -1156,7 +1092,43 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
         child: Row(
           children: [
-            V2BusinessAvatar(named ? _businessName : '', logo: _logo),
+            if (_brandLoaded && _logoRef == null && !HomeSample.on)
+              Tooltip(
+                message: 'Add your logo',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _addLogo,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      V2BusinessAvatar(named ? _businessName : ''),
+                      Positioned(
+                        right: -3,
+                        bottom: -3,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00A3A3),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: KarryamColors.canvas.forSurface(context),
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.photo_camera_rounded,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              V2BusinessAvatar(named ? _businessName : '', logo: _logo),
             const SizedBox(width: 12),
             Expanded(
               child: !named
@@ -2548,7 +2520,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       onChanged: () async {
         await c.load();
         await _loadBrand();
-        await _checkPayout();
         await _loadChecks();
       },
       branchName: c.branch?['display_name']?.toString(),

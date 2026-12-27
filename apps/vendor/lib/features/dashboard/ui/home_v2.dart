@@ -3746,153 +3746,208 @@ class _StageTrack extends StatelessWidget {
 }
 
 /// A white rounded card holding a list of rows, as the customer app does.
-/// A quiet status line at the top of Home, like the paused bar but grey:
-/// for states that only inform, such as a business waiting for approval.
-class V2StatusBar extends StatelessWidget {
-  const V2StatusBar({super.key, required this.title, required this.message});
-  final String title, message;
+/// A spot illustration drawn from an icon: soft aqua rings around a white
+/// disc, with two small accents. Works in light and dark.
+class V2SpotArt extends StatelessWidget {
+  const V2SpotArt(this.icon, {super.key});
+  final IconData icon;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: l.dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
+    return SizedBox(
+      width: 112,
+      height: 96,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
           Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: l.muted, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: l.text(15, weight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(message, style: l.text(13, color: l.muted)),
-              ],
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: l.tint.withValues(alpha: l.dark ? .45 : .55),
             ),
+          ),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: l.tint),
+          ),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: l.card,
+              boxShadow: l.dark
+                  ? null
+                  : const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+            ),
+            child: Icon(icon, size: 26, color: l.green),
+          ),
+          Positioned(
+            right: 6,
+            top: 12,
+            child: _dot(l.fill.withValues(alpha: .35), 8),
+          ),
+          Positioned(
+            left: 8,
+            bottom: 14,
+            child: _dot(l.fill.withValues(alpha: .22), 6),
           ),
         ],
       ),
     );
   }
+
+  Widget _dot(Color color, double size) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
-/// One setup job on the Get started row.
-class V2SetupStep {
-  const V2SetupStep({
-    required this.icon,
-    required this.title,
-    required this.message,
-    required this.action,
+/// A setting a new shop still has to choose, inside a setup card.
+class V2SetupRow {
+  const V2SetupRow(
+    this.title, {
+    this.subtitle,
+    required this.done,
     required this.onTap,
   });
-  final IconData icon;
-  final String title, message, action;
+  final String title;
+  final String? subtitle;
+  final bool done;
   final VoidCallback onTap;
 }
 
-/// A new shop's remaining setup jobs as small cards side by side, swiped
-/// sideways, each opening the section where that job is done.
-class V2GetStarted extends StatelessWidget {
-  const V2GetStarted(this.steps, {super.key});
-  final List<V2SetupStep> steps;
+/// A setup prompt on Home: a spot illustration, a title and one line, then
+/// either one button or the settings it covers as rows.
+class V2SetupCard extends StatelessWidget {
+  const V2SetupCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+    this.onAction,
+    this.rows = const [],
+  });
+  final IconData icon;
+  final String title, message;
+  final String? action;
+  final VoidCallback? onAction;
+  final List<V2SetupRow> rows;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    final width = (MediaQuery.sizeOf(context).width * .66).clamp(200.0, 260.0);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 28, bottom: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Get started',
-                    style: l.text(17, weight: FontWeight.w700),
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: l.box(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(24, 28, 24, rows.isEmpty ? 24 : 20),
+              child: Column(
+                children: [
+                  V2SpotArt(icon),
+                  const SizedBox(height: 18),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: l
+                        .text(17, weight: FontWeight.w700)
+                        .copyWith(letterSpacing: -.2),
                   ),
-                ),
-                Text('${steps.length} left', style: l.text(13, color: l.muted)),
-              ],
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    child: Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: l.text(14, color: l.muted).copyWith(height: 1.45),
+                    ),
+                  ),
+                  if (action != null) ...[
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: onAction,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: l.fill,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Text(action!),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
-          SizedBox(
-            height: 176,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: steps.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, i) {
-                final step = steps[i];
-                return SizedBox(
-                  width: width,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: step.onTap,
-                      borderRadius: BorderRadius.circular(22),
-                      child: Ink(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                        decoration: l.box(),
+            for (final row in rows) ...[
+              Divider(height: 1, color: l.line),
+              InkWell(
+                onTap: row.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: l.dark
-                                    ? const Color(0xFF2A2C30)
-                                    : const Color(0xFFF0F3F4),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(step.icon, size: 21, color: l.muted),
-                            ),
-                            const SizedBox(height: 12),
                             Text(
-                              step.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              row.title,
                               style: l.text(15, weight: FontWeight.w600),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              step.message,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: l.text(13, color: l.muted),
-                            ),
-                            const Spacer(),
-                            Text(
-                              step.action,
-                              style: l.text(
-                                14,
-                                weight: FontWeight.w600,
-                                color: l.green,
+                            if (row.subtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                row.subtitle!,
+                                style: l.text(13, color: l.muted),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      if (row.done) ...[
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 18,
+                          color: l.green,
+                        ),
+                        const SizedBox(width: 6),
+                        Text('Done', style: l.text(13, color: l.muted)),
+                      ] else
+                        Text('Not set', style: l.text(13, color: l.muted)),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right_rounded, color: l.muted),
+                    ],
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
