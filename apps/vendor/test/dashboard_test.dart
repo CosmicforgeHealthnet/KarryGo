@@ -176,10 +176,10 @@ void main() {
 
     await tab('Earnings');
     expect(find.text('₦284,650'), findsOneWidget);
-    await tester.tap(find.byTooltip('Hide amounts'));
+    await tester.tap(find.byTooltip('Hide balance'));
     await tester.pumpAndSettle();
     expect(find.text('₦284,650'), findsNothing);
-    await tester.tap(find.byTooltip('Show amounts'));
+    await tester.tap(find.byTooltip('Show balance'));
     await tester.pumpAndSettle();
     expect(find.text('₦284,650'), findsOneWidget);
     await tab('Home');

@@ -193,6 +193,9 @@ class EarningsTab extends StatefulWidget {
 class _EarningsTabState extends State<EarningsTab> {
   FinanceWorkspaceController get c => widget.controller;
   bool get _sample => HomeSample.on;
+
+  /// The eye hides the balance figures only. Transactions and orders stay
+  /// readable: a shop needs to see what each one paid.
   bool get _show => widget.runtime.balancesVisible;
   String _money(int kobo) => _show ? naira(kobo) : '₦••••';
 
@@ -249,7 +252,7 @@ class _EarningsTabState extends State<EarningsTab> {
         runtime: widget.runtime,
         controller: c,
         rows: _transactions,
-        show: _show,
+        show: true,
         sample: _sample,
       ),
     ),
@@ -261,7 +264,7 @@ class _EarningsTabState extends State<EarningsTab> {
       InsightsScreen(
         controller: c,
         earnings: _earnings,
-        show: _show,
+        show: true,
         sample: _sample,
       ),
     ),
@@ -387,9 +390,9 @@ class _EarningsTabState extends State<EarningsTab> {
                           const SizedBox(width: 6),
                           Semantics(
                             button: true,
-                            label: _show ? 'Hide amounts' : 'Show amounts',
+                            label: _show ? 'Hide balance' : 'Show balance',
                             child: Tooltip(
-                              message: _show ? 'Hide amounts' : 'Show amounts',
+                              message: _show ? 'Hide balance' : 'Show balance',
                               child: InkWell(
                                 customBorder: const CircleBorder(),
                                 onTap: widget.runtime.toggleBalances,
@@ -517,9 +520,7 @@ class _EarningsTabState extends State<EarningsTab> {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    _show
-                                        ? '${tx.credit ? '+' : '\u2212'}${naira(tx.amount)}'
-                                        : '\u20a6\u2022\u2022\u2022\u2022',
+                                    '${tx.credit ? '+' : '\u2212'}${naira(tx.amount)}',
                                     style: m.t(14, w: FontWeight.w600),
                                   ),
                                 ),
@@ -704,7 +705,7 @@ class _EarningsTabState extends State<EarningsTab> {
                     runtime: widget.runtime,
                     controller: c,
                     row: rows[i],
-                    show: _show,
+                    show: true,
                   ),
                 ],
               ],
@@ -734,7 +735,7 @@ class _EarningsTabState extends State<EarningsTab> {
                     _OrdersScreen(
                       controller: c,
                       rows: rows,
-                      show: _show,
+                      show: true,
                       onOpen: _openOrder,
                       sample: _sample,
                     ),
@@ -762,7 +763,7 @@ class _EarningsTabState extends State<EarningsTab> {
               children: [
                 for (var i = 0; i < math.min(5, rows.length); i++) ...[
                   if (i > 0) Divider(height: 1, indent: 18, color: m.line),
-                  _OrderRow(row: rows[i], show: _show, onOpen: _openOrder),
+                  _OrderRow(row: rows[i], show: true, onOpen: _openOrder),
                 ],
               ],
             ),
@@ -816,7 +817,7 @@ class _EarningsTabState extends State<EarningsTab> {
                             Divider(height: 1, indent: 18, color: m.line),
                           _OrderRow(
                             row: rows[i],
-                            show: _show,
+                            show: true,
                             pending: true,
                             onOpen: _openOrder,
                           ),

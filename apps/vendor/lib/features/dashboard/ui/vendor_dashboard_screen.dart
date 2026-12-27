@@ -4,6 +4,7 @@ import '../../catalogue/state/catalogue_controller.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
 import 'dart:io';
@@ -1071,11 +1072,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     V2QuickAction(
       Icons.add_circle_outline_rounded,
       c.food ? 'Add item' : 'Add product',
-      c.food
-          ? (c.branchId == null ? () {} : _addDish)
-          : c.branchId == null
+      c.branchId == null
           ? () {}
-          : _addShopProduct,
+          : !c.food
+          ? _addShopProduct
+          : c.shop
+          ? _addItem
+          : _addDish,
     ),
     c.food
         ? V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
@@ -2041,6 +2044,16 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       menuId: HomeSample.on ? 'sample' : '${_activeMenu['id']}',
     ),
   );
+
+  /// A business that sells both food and products says which it is adding.
+  Future<void> _addItem() async {
+    final kind = await growPick(context, 'What are you adding?', const {
+      'dish': 'A dish',
+      'product': 'A product',
+    });
+    if (!mounted || kind == null || kind.isEmpty) return;
+    await (kind == 'dish' ? _addDish() : _addShopProduct());
+  }
 
   Future<void> _addDish() async {
     final added = await showAddDishSheet(
