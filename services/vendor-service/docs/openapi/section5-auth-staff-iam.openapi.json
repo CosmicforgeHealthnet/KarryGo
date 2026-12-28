@@ -90,6 +90,23 @@
         "responses": { "200": { "description": "Session revoked." } }
       }
     },
+    "/auth/businesses": {
+      "get": {
+        "operationId": "vendorAuthBusinesses",
+        "summary": "The businesses the signed-in person can open, with names, for switching without signing out.",
+        "security": [{ "vendorStaffBearer": [] }],
+        "responses": { "200": { "description": "current_vendor_id and items (id, name)." }, "401": { "$ref": "#/components/responses/Unauthorized" } }
+      }
+    },
+    "/auth/switch": {
+      "post": {
+        "operationId": "vendorAuthSwitch",
+        "summary": "Move to another business the same person is active staff at: new tokens for it, and the current session ends. A shop rider who was available goes off duty.",
+        "security": [{ "vendorStaffBearer": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["vendor_id"], "properties": { "vendor_id": { "type": "string" }, "device_id": { "type": "string" } } } } } },
+        "responses": { "200": { "description": "Tokens for the chosen business." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "description": "No active access to that business." } }
+      }
+    },
     "/auth/step-up/start": {
       "post": {
         "operationId": "vendorAuthStepUpStart",

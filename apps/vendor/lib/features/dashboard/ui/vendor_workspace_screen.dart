@@ -58,6 +58,7 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
       } catch (_) {
         widget.runtime.permissions = null;
       }
+      unawaited(widget.runtime.loadBusinesses());
       if (!widget.runtime.can('vendor.business.read')) {
         if (mounted) setState(() => _limited = true);
         return;

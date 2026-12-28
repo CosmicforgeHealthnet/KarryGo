@@ -22,6 +22,12 @@ func RegisterRoutes(group *gin.RouterGroup, handler *Handler, signer *sharedauth
 	auth.POST("/refresh", handler.Refresh)
 	auth.POST("/logout", handler.Logout)
 
+	// Signed in: the person's other businesses, and moving to one of them.
+	account := auth.Group("")
+	account.Use(RequireAuth(signer, sessions, staff))
+	account.GET("/businesses", handler.Businesses)
+	account.POST("/switch", handler.Switch)
+
 	stepUp := auth.Group("/step-up")
 	stepUp.Use(RequireAuth(signer, sessions, staff))
 	stepUp.POST("/start", handler.StepUpStart)

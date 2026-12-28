@@ -187,6 +187,35 @@ class VendorAuthController extends ChangeNotifier {
     return value;
   }
 
+  /// The businesses this signed-in person can open (id and name).
+  Future<List<JsonObject>> businesses() async {
+    final data = (await api.request(
+      'GET',
+      '/api/v1/vendor/auth/businesses',
+    )).object;
+    return [
+      for (final v in data['items'] as List? ?? const [])
+        if (v is Map) jsonObject(v),
+    ];
+  }
+
+  /// Moves to another of this person's businesses without a new code: the
+  /// server issues tokens for it and ends the current session.
+  Future<void> switchBusiness(String vendorId) => _run(() async {
+    final result = await api.request(
+      'POST',
+      '/api/v1/vendor/auth/switch',
+      body: VendorPayload({
+        'vendor_id': vendorId,
+        if (_deviceId != null) 'device_id': _deviceId,
+      }),
+    );
+    final next = VendorSession.fromJson(result.object);
+    await client.acceptSession(next);
+    session = next;
+    phase = VendorAuthPhase.authenticated;
+  });
+
   Future<VendorChallenge> startStepUp(String purpose) => _run(() async {
     await client.refreshSession();
     return VendorChallenge.fromJson(

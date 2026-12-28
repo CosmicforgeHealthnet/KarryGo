@@ -91,6 +91,8 @@ class _VendorMobileAppState extends State<VendorMobileApp> {
                 onSettings: settings,
               ),
               VendorPage.signedIn => VendorWorkspaceScreen(
+                // A new business is a fresh workspace.
+                key: ValueKey(_runtime.auth.session?.vendorId),
                 runtime: _runtime,
                 onSettings: settings,
               ),

@@ -673,3 +673,17 @@ func (a invitationAdapter) DecideInvite(ctx context.Context, userID, staffID str
 		WHERE id=$2 AND user_id=$1 AND status='invited'`, userID, staffID, status)
 	return err
 }
+
+// riderOffDuty takes a shop rider off duty when they sign out or switch to
+// another business, so checkout stops counting on them. A rider out on a
+// delivery stays busy; that job still has to be finished.
+type riderOffDuty struct{ db *pgxpool.Pool }
+
+func (r riderOffDuty) SessionEnded(ctx context.Context, staffID string) {
+	if r.db == nil || staffID == "" {
+		return
+	}
+	_, _ = r.db.Exec(ctx, `UPDATE commerce_vendor_rider_availability
+		SET state='OFFLINE', version=version+1, updated_at=now()
+		WHERE staff_id=$1 AND state='AVAILABLE'`, staffID)
+}

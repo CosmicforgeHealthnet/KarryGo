@@ -25,6 +25,7 @@ import '../../../core/theme/vendor_theme.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/settings_controller.dart';
+import 'business_switcher.dart';
 import 'settings_design.dart';
 import 'settings_editor.dart';
 import 'branch_settings_screen.dart';
@@ -202,6 +203,18 @@ class SettingsHub extends StatelessWidget {
         Text('More', style: a.t(28, w: FontWeight.w700)),
         const SizedBox(height: 20),
         _header(context, a, name),
+        if (runtime.businesses.length > 1)
+          _AccountGroup(
+            rows: [
+              _AccountRow(
+                Icons.swap_horiz_rounded,
+                'Switch business',
+                subtitle:
+                    'You work with ${runtime.businesses.length} businesses',
+                onTap: () => showBusinessSwitcher(context, runtime),
+              ),
+            ],
+          ),
         _AccountGroup(
           title: 'Business',
           rows: [

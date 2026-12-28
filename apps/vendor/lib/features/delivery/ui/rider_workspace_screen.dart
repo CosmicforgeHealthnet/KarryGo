@@ -6,6 +6,7 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
+import '../../settings/ui/business_switcher.dart';
 import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
@@ -392,7 +393,44 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
         ),
       if (widget.onSignOut != null)
         SettingsGroup(
-          children: [SettingsRow('Sign out', onTap: () => widget.onSignOut!())],
+          title: 'Account',
+          children: [
+            if (widget.runtime.businesses.length > 1)
+              SettingsRow(
+                'Switch business',
+                subtitle:
+                    'You work with ${widget.runtime.businesses.length} businesses',
+                onTap: () => showBusinessSwitcher(context, widget.runtime),
+              ),
+            SettingsRow(
+              'Leave this business',
+              onTap: () async {
+                final sure = await confirmSettings(
+                  context,
+                  'Leave this business?',
+                  'You\u2019ll stop getting their deliveries straight away. They can invite you again later.',
+                  danger: true,
+                );
+                if (!sure || !context.mounted) return;
+                try {
+                  await widget.runtime.backend.accessApi.request(
+                    'POST',
+                    '/api/v1/vendor/staff/me/leave',
+                  );
+                  await widget.onSignOut!();
+                } catch (e) {
+                  if (context.mounted) {
+                    await settingsFeedback(
+                      context,
+                      title: 'Couldn\u2019t leave',
+                      message: '$e',
+                    );
+                  }
+                }
+              },
+            ),
+            SettingsRow('Sign out', onTap: () => widget.onSignOut!()),
+          ],
         ),
     ];
   }

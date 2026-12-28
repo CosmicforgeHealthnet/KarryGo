@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../core/config/vendor_app_config.dart';
+import '../core/contracts/vendor_contract.dart';
 import '../features/auth/data/vendor_session_store.dart';
 import '../features/auth/state/vendor_auth_controller.dart';
 import 'data/vendor_preferences.dart';
@@ -45,6 +46,32 @@ class VendorRuntime extends ChangeNotifier {
   Set<String>? permissions;
   bool can(String code) => permissions == null || permissions!.contains(code);
   bool canAny(Iterable<String> codes) => codes.any(can);
+
+  /// The businesses this person can open, read after sign-in. More than one
+  /// shows "Switch business".
+  List<JsonObject> businesses = const [];
+
+  Future<void> loadBusinesses() async {
+    try {
+      businesses = await auth.businesses();
+    } catch (_) {
+      businesses = const [];
+    }
+    _emit();
+  }
+
+  /// Moves to another business without signing out. The workspace reloads
+  /// for the new business (its roles, tabs and data).
+  Future<void> switchBusiness(String vendorId) async {
+    if (busy || auth.session?.vendorId == vendorId) return;
+    await _perform(() async {
+      await auth.switchBusiness(vendorId);
+      if (_disposed) return;
+      permissions = null;
+      page = VendorPage.signedIn;
+    });
+  }
+
   void toggleBalances() {
     balancesVisible = !balancesVisible;
     _emit();
@@ -336,6 +363,7 @@ class VendorRuntime extends ChangeNotifier {
         page = VendorPage.signIn;
         _expiresAt = null;
         permissions = null;
+        businesses = const [];
       }
     });
   }

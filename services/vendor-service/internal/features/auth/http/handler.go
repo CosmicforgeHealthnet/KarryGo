@@ -218,6 +218,52 @@ func (h *Handler) Logout(c *gin.Context) {
 	respondOK(c, gin.H{"logged_out": true})
 }
 
+// Businesses lists the businesses the signed-in person can open.
+func (h *Handler) Businesses(c *gin.Context) {
+	staffCtx, ok := authctx.FromContext(c)
+	if !ok {
+		httpx.RespondError(c, apperrors.Unauthorized("Authentication is required.", nil))
+		return
+	}
+	list, err := h.auth.Businesses(c.Request.Context(), staffCtx.StaffID)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"current_vendor_id": staffCtx.VendorID, "items": list})
+}
+
+// Switch moves the signed-in person to another of their businesses: new
+// tokens for that business, and this session ends.
+func (h *Handler) Switch(c *gin.Context) {
+	staffCtx, ok := authctx.FromContext(c)
+	if !ok {
+		httpx.RespondError(c, apperrors.Unauthorized("Authentication is required.", nil))
+		return
+	}
+	var req struct {
+		VendorID string `json:"vendor_id"`
+		DeviceID string `json:"device_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.RespondError(c, apperrors.BadRequest("Check your details.", err))
+		return
+	}
+	var deviceID *string
+	if req.DeviceID != "" {
+		deviceID = &req.DeviceID
+	}
+	tokens, err := h.auth.SwitchBusiness(c.Request.Context(), staffCtx.SessionID, staffCtx.StaffID, req.VendorID, deviceID, c.Request.UserAgent(), c.ClientIP())
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	respondOK(c, verifyResponse{
+		AccessToken: tokens.AccessToken, RefreshToken: tokens.RefreshToken, ExpiresIn: tokens.ExpiresIn,
+		StaffID: tokens.StaffID, VendorID: tokens.VendorID,
+	})
+}
+
 func (h *Handler) StepUpStart(c *gin.Context) {
 	staffCtx, ok := authctx.FromContext(c)
 	if !ok {

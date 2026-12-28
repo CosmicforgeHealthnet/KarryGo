@@ -72,6 +72,13 @@ type InvitationStore interface {
 	DecideInvite(ctx context.Context, userID, staffID string, accept bool) error
 }
 
+// SessionEndHook runs when a person stops working in a business on this
+// device (switching business or signing out), so it can tidy up, e.g. take
+// a shop rider off duty. Best effort.
+type SessionEndHook interface {
+	SessionEnded(ctx context.Context, staffID string)
+}
+
 // VendorChoice is one business a signed-in person can pick.
 type VendorChoice struct {
 	ID   string `json:"id"`
@@ -102,6 +109,7 @@ type AuthService struct {
 	staff        StaffResolver
 	names        VendorNameResolver
 	invites      InvitationStore
+	onEnd        SessionEndHook
 	registration OwnerRegistration
 	notifier     NotificationSender
 
@@ -127,6 +135,7 @@ type Options struct {
 	Staff        StaffResolver
 	Names        VendorNameResolver
 	Invites      InvitationStore
+	OnSessionEnd SessionEndHook
 	Registration OwnerRegistration
 	Notifier     NotificationSender
 
@@ -146,7 +155,7 @@ type Options struct {
 func NewAuthService(opts Options) *AuthService {
 	return &AuthService{
 		users: opts.Users, challenges: opts.Challenges, sessions: opts.Sessions, stepUps: opts.StepUps,
-		staff: opts.Staff, names: opts.Names, invites: opts.Invites, notifier: opts.Notifier, registration: opts.Registration,
+		staff: opts.Staff, names: opts.Names, invites: opts.Invites, onEnd: opts.OnSessionEnd, notifier: opts.Notifier, registration: opts.Registration,
 		accessSigner:  sharedauth.NewTokenSigner(opts.AccessTokenSecret),
 		otpSecret:     opts.OTPSecret,
 		refreshSecret: opts.RefreshTokenSecret,
@@ -488,7 +497,56 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	if err := s.sessions.Revoke(ctx, sessionID, "logout"); err != nil {
 		return err
 	}
+	if s.onEnd != nil {
+		s.onEnd.SessionEnded(ctx, existing.StaffID)
+	}
 	return s.stepUps.RevokeForSession(ctx, sessionID)
+}
+
+// Businesses lists every business the signed-in person can open, with
+// names, for switching without signing out.
+func (s *AuthService) Businesses(ctx context.Context, staffID string) ([]VendorChoice, error) {
+	me, err := s.staff.GetByID(ctx, staffID)
+	if err != nil {
+		return nil, apperrors.Unauthorized("Your session has expired. Please sign in again.", err)
+	}
+	list, err := s.staff.ListActiveByUser(ctx, me.UserID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(list))
+	for _, a := range list {
+		if a.Active {
+			ids = append(ids, a.VendorID)
+		}
+	}
+	return s.vendorChoices(ctx, ids), nil
+}
+
+// SwitchBusiness starts a session at another business the same person is
+// active staff at, and ends the current one. No new code is needed: the
+// person already proved who they are when this session began.
+func (s *AuthService) SwitchBusiness(ctx context.Context, sessionID, staffID, vendorID string, deviceID *string, userAgent, ipAddress string) (TokenResult, error) {
+	me, err := s.staff.GetByID(ctx, staffID)
+	if err != nil {
+		return TokenResult{}, apperrors.Unauthorized("Your session has expired. Please sign in again.", err)
+	}
+	if vendorID == "" || vendorID == me.VendorID {
+		return TokenResult{}, apperrors.Validation("Choose another business.", nil)
+	}
+	target, err := s.staff.GetByVendorAndUser(ctx, vendorID, me.UserID)
+	if err != nil || !target.Active {
+		return TokenResult{}, apperrors.Forbidden("You don't have access to that business.", err)
+	}
+	tokens, err := s.createSessionTokens(ctx, target.StaffID, target.VendorID, deviceID, userAgent, ipAddress)
+	if err != nil {
+		return TokenResult{}, err
+	}
+	_ = s.RevokeSession(ctx, sessionID, "switched_business")
+	if s.onEnd != nil {
+		s.onEnd.SessionEnded(ctx, staffID)
+	}
+	return tokens, nil
 }
 
 // RevokeSession is used by other Section 5 flows (e.g. staff suspension) that
