@@ -38,6 +38,10 @@ type Config struct {
 	// reaches its mode. Legacy listeners never translate: they serve their
 	// mode exactly as its own service did.
 	Translate Translator
+	// AfterBuild, when set, runs once every mode is built (so each mode's
+	// migrations have run) and before any worker starts or any request is
+	// served. A failure stops startup.
+	AfterBuild func(context.Context) error
 }
 
 // ConfigFromEnv reads the host settings.
@@ -100,6 +104,11 @@ func Run(cfg Config, builders map[string]Builder) {
 	}
 	if err := CheckOwnership(modules); err != nil {
 		log.Fatalf("driver-service: %v", err)
+	}
+	if cfg.AfterBuild != nil {
+		if err := cfg.AfterBuild(ctx); err != nil {
+			log.Fatalf("driver-service: %v", err)
+		}
 	}
 
 	servers := []*http.Server{{Addr: cfg.Addr, Handler: NewRouter(modules).WithTranslator(cfg.Translate), ReadHeaderTimeout: 10 * time.Second}}

@@ -83,6 +83,61 @@ Migrations are tracked per schema: `taxi.taxi_schema_migrations`,
 trackers the Go runners use, so `TAXI_MIGRATION=true` agrees with the
 bootstrap) and `dispatch.local_schema_migrations`.
 
+### Shared tables (`platform`)
+
+Some tables come from shared Go packages and exist in every mode: the referral
+outbox (`shared/go/outbox`), customer movement (`shared/go/events`) and
+verification intake (`shared/go/verificationintake`). In the combined database
+each of these is one table in schema `platform`, with a `service_line` column
+(`taxi`, `dispatch` or `hauling`):
+
+| Table | Modes |
+|---|---|
+| `referral_outbox` | taxi, dispatch, hauling |
+| `verification_decision_inbox`, `verification_notice_outbox`, `verification_intake_outbox`, `verification_subject_decisions` | taxi, dispatch, hauling |
+| `customer_movement_emissions`, `customer_movement_outbox` | dispatch, hauling (taxi sends movement through `taxi_outbox`) |
+
+The modes' code is unchanged. In each mode schema the old name is now a view
+showing that mode's rows only, and Postgres writes through it: inserts, updates,
+`ON CONFLICT` and `FOR UPDATE SKIP LOCKED` behave as before. A write that would
+land in another mode's rows is refused (`WITH CHECK OPTION`).
+
+Unique keys gained `service_line`, so the modes cannot collide, except the two
+that code names in `ON CONFLICT (...)`, which already tell the modes apart:
+`customer_movement_emissions (authority, source_ref)` and
+`verification_subject_decisions (subject_type, subject_id)`.
+
+The move runs once, after the modes' own migrations: `DRIVER_PLATFORM_MIGRATION=true`
+on the combined command (it refuses unless all three modes share one database,
+one schema each), or the bootstrap script. It is tracked in
+`platform.platform_schema_migrations`. Each mode's old table stays as
+`<table>__premerge` and refuses writes, so a late writer fails loudly instead of
+losing rows; a later migration drops them. `platform/migrations/*.down.sql` gives
+each mode its own tables back with every row, including rows written after the
+move.
+
+Changes to these tables now go in `platform/migrations`, never in a mode's
+migrations, which would find a view. `TestModeMigrationsLeavePlatformTablesAlone`
+enforces this.
+
+Not moved, on purpose:
+
+- `custody_*`, `admin_owner_*`, `admin_booking_cancellations` and
+  `analytics_supply_roster_*` / `analytics_coverage_publications`: each mode is
+  a separate authority to the services that read these (vendor, admin
+  back office, analytics), with its own triggers and keys, so one table gains
+  little. `analytics_supply_roster_runs` is keyed by its time bucket alone and
+  `admin_owner_policy_revisions` by policy id alone, and the shared code names
+  those keys in `ON CONFLICT`, so merging them would need code changes.
+- `commerce_delivery_quotes`, `commerce_missions`, `booking_reviews`,
+  `booking_events`: the modes' copies differ; they are mode domain tables.
+- `provider_sessions`: the old mode apps still sign in with it. Driver sessions
+  live in `driver.*`.
+
+Tests: `DRIVER_TEST_DATABASE_URL=... go test ./platform` builds a fresh database
+with every mode migrated, moves the tables and checks rows, keys, column shapes,
+the shared packages' own code through the views, and the undo.
+
 ## Routing
 
 All existing paths are unchanged:

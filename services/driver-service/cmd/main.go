@@ -18,13 +18,21 @@
 // The modes can share one database, one schema each. Each mode's database URL
 // then names its schema (see .env.example), and startup refuses settings that
 // would put two modes in the same schema of the same database.
+//
+// With the three modes in one database, the tables they share (outboxes,
+// verification intake) move into one table each in schema "platform" when
+// DRIVER_PLATFORM_MIGRATION=true. See platform/.
 package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"strings"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 
 	dispatchapp "cosmicforge/logistics/services/driver-service/dispatch/app"
@@ -32,6 +40,7 @@ import (
 	haulingapp "cosmicforge/logistics/services/driver-service/hauling/app"
 	"cosmicforge/logistics/services/driver-service/internal/driverlink"
 	"cosmicforge/logistics/services/driver-service/internal/modhost"
+	"cosmicforge/logistics/services/driver-service/platform"
 	taxiapp "cosmicforge/logistics/services/driver-service/taxi/app"
 )
 
@@ -80,7 +89,44 @@ func main() {
 	if err := modhost.CheckSharedDatabases(databaseURLs); err != nil {
 		log.Fatalf("driver-service: %v", err)
 	}
+	if strings.EqualFold(os.Getenv("DRIVER_PLATFORM_MIGRATION"), "true") {
+		target, err := platform.Target(databaseURLs, databaseAndSchema)
+		if err != nil {
+			log.Fatalf("driver-service: DRIVER_PLATFORM_MIGRATION: %v", err)
+		}
+		dir := os.Getenv("DRIVER_PLATFORM_MIGRATIONS_DIR")
+		if dir == "" {
+			dir = "platform/migrations"
+		}
+		cfg.AfterBuild = func(ctx context.Context) error {
+			return applyPlatform(ctx, target, dir)
+		}
+	}
 	modhost.Run(cfg, builders)
+}
+
+// applyPlatform applies the platform migrations to the shared database.
+func applyPlatform(ctx context.Context, url, dir string) error {
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return fmt.Errorf("platform migrations: connect: %w", err)
+	}
+	defer db.Close()
+	if err := platform.Apply(ctx, db, dir); err != nil {
+		return fmt.Errorf("platform migrations: %w", err)
+	}
+	log.Printf("driver-service: platform tables ready")
+	return nil
+}
+
+// databaseAndSchema reads which database a URL connects to and which schema
+// it puts its tables in.
+func databaseAndSchema(dsn string) (string, string, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return "", "", fmt.Errorf("database setting cannot be read: %w", err)
+	}
+	return fmt.Sprintf("%s:%d/%s", strings.ToLower(cfg.Host), cfg.Port, cfg.Database), modhost.FirstSchema(cfg.RuntimeParams), nil
 }
 
 // databaseURLKeys names the setting each mode reads its database URL from.

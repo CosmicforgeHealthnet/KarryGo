@@ -176,6 +176,28 @@ seed_modes() {
   done
 }
 
+# platform: the tables the modes share (outboxes, verification intake) become
+# one table each in schema platform, after the modes' own migrations created
+# them. Same tracker and file selection as driver-service's platform package
+# (DRIVER_PLATFORM_MIGRATION=true), so the two agree. Every statement names
+# its schema, so the connection's search_path does not matter.
+apply_platform_migrations() {
+  local dsn migration name
+  dsn="$(base_dsn)"
+  "$PSQL_BIN" "$dsn" -v ON_ERROR_STOP=1 -q -c "CREATE SCHEMA IF NOT EXISTS platform AUTHORIZATION ${ROLE_NAME};" \
+    -c "CREATE TABLE IF NOT EXISTS platform.platform_schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now());"
+  log "applying platform migrations into schema platform"
+  while IFS= read -r migration; do
+    name="$(basename "$migration")"
+    if "$PSQL_BIN" "$dsn" -tAc "SELECT 1 FROM platform.platform_schema_migrations WHERE name = '${name}'" | grep -q 1; then
+      continue
+    fi
+    log "  -> platform/${name}"
+    "$PSQL_BIN" "$dsn" -v ON_ERROR_STOP=1 -q -1 -f "$migration" \
+      -c "INSERT INTO platform.platform_schema_migrations (name) VALUES ('${name}');"
+  done < <(list_migrations "$SERVICE_DIR/platform/migrations")
+}
+
 # Fail loudly if anything landed in public by mistake: public should hold only
 # the shared extension, never a mode's table.
 check_public_is_empty() {
@@ -189,7 +211,7 @@ check_public_is_empty() {
 
 summary() {
   log "tables per schema:"
-  "$PSQL_BIN" "$(base_dsn)" -tAc "SELECT '  ' || table_schema || ': ' || count(*) FROM information_schema.tables WHERE table_schema IN ('taxi','dispatch','hauling','driver') AND table_type = 'BASE TABLE' GROUP BY table_schema ORDER BY table_schema" \
+  "$PSQL_BIN" "$(base_dsn)" -tAc "SELECT '  ' || table_schema || ': ' || count(*) FROM information_schema.tables WHERE table_schema IN ('taxi','dispatch','hauling','driver','platform') AND table_type = 'BASE TABLE' GROUP BY table_schema ORDER BY table_schema" \
     | while IFS= read -r line; do log "$line"; done
 }
 
@@ -203,6 +225,7 @@ main() {
   apply_dispatch_migrations
   apply_tracked_migrations hauling
   apply_tracked_migrations driver
+  apply_platform_migrations
   seed_modes
   check_public_is_empty
   summary
@@ -212,6 +235,7 @@ main() {
   printf 'DISPATCH_DELIVERY_DATABASE_URL=%s\n' "$(mode_dsn dispatch)"
   printf 'HAULING_DATABASE_URL=%s\n' "$(mode_dsn hauling)"
   printf 'DRIVER_DATABASE_URL=%s\n' "$(mode_dsn driver)"
+  printf 'DRIVER_PLATFORM_MIGRATION=true\n'
   log "then start it with:"
   printf 'cd %s && go run ./cmd\n' "$SERVICE_DIR"
 }
