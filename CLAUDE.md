@@ -349,6 +349,7 @@ Default local databases:
 - `vendor_service` (default local port `5445`; not yet provisioned by Docker Compose — `infra/docker-compose.yml` referenced above does not currently exist in this repository, see the vendor-service architecture session note below)
 - `referral_service` (default local port `5450`, Redis `6391`; `scripts/bootstrap_services/referral-local-bootstrap.sh`. Ports 5446–5449 are taken by fleet-partner's documented test containers.)
 - `pricing_service` (default local port `5451`, no Redis; `scripts/bootstrap_services/pricing-local-bootstrap.sh`. Pricing needs no Redis: a cache may later accelerate reads of immutable policy rows, but commercial truth lives only in Postgres.)
+- `driver_service` (default local port `5452`; one schema per driver mode -- `taxi`, `dispatch`, `hauling` -- each mode's URL names its schema with `options=-c search_path=<mode>,public`. `scripts/bootstrap_services/driver-local-bootstrap.sh`; `scripts/driver-merge/move-into-schemas.sh` copies the three old databases in. See `services/driver-service/README.md`.)
 
 Default local Postgres credentials used by service fallbacks are usually:
 

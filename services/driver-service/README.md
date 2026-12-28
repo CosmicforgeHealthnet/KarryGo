@@ -44,6 +44,42 @@ process: `HANDOVER_CODE_SECRET`, `FLEET_PARTNER_SERVICE_URL`,
 `TAXI_FLEET_PARTNER_SERVICE_SECRET`). Run alone, a mode still reads the
 unprefixed name.
 
+## Database
+
+The modes can share one database, `driver_service`, with one schema each:
+`taxi`, `dispatch` and `hauling`. A mode's SQL uses plain table names, so the
+schema named in its database URL decides whose tables it reads and writes:
+
+```
+TAXI_DATABASE_URL=postgres://.../driver_service?sslmode=disable&options=-c%20search_path%3Dtaxi%2Cpublic
+```
+
+`.env.example` has all three. `public` holds only the pgcrypto extension,
+which belongs to the whole database and is shared. The combined command refuses
+to start if two modes would land in the same schema of the same database,
+because several modes have tables with the same names (`verification_*`,
+`custody_*`, `referral_outbox`, ...).
+
+Run alone, a mode still defaults to its old database of its own.
+
+```bash
+# Fresh local database (Postgres on 5452):
+bash scripts/bootstrap_services/driver-local-bootstrap.sh
+
+# Or bring over the data in the three old local databases first, then bootstrap:
+bash scripts/driver-merge/move-into-schemas.sh
+bash scripts/bootstrap_services/driver-local-bootstrap.sh
+```
+
+The move script only reads the old databases. It copies each one into its
+schema in a single transaction, checks every table's row count, and is safe to
+re-run (an already-moved schema is checked, not copied again).
+
+Migrations are tracked per schema: `taxi.taxi_schema_migrations`,
+`hauling.hauling_schema_migrations` (the trackers the Go runners use, so
+`TAXI_MIGRATION=true` agrees with the bootstrap) and
+`dispatch.local_schema_migrations`.
+
 ## Routing
 
 All existing paths are unchanged:

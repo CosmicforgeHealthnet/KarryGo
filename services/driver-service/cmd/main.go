@@ -10,6 +10,10 @@
 // Each mode keeps its own settings (TAXI_*, DISPATCH_*, HAULING_* and the
 // names it always read). For local development each mode's own .env file is
 // loaded from its folder.
+//
+// The modes can share one database, one schema each. Each mode's database URL
+// then names its schema (see .env.example), and startup refuses settings that
+// would put two modes in the same schema of the same database.
 package main
 
 import (
@@ -56,5 +60,19 @@ func main() {
 	if err != nil {
 		log.Fatalf("driver-service: %v", err)
 	}
+	databaseURLs := map[string]string{}
+	for _, mode := range cfg.Modes {
+		databaseURLs[mode] = os.Getenv(databaseURLKeys[mode])
+	}
+	if err := modhost.CheckSharedDatabases(databaseURLs); err != nil {
+		log.Fatalf("driver-service: %v", err)
+	}
 	modhost.Run(cfg, builders)
+}
+
+// databaseURLKeys names the setting each mode reads its database URL from.
+var databaseURLKeys = map[string]string{
+	"taxi":     "TAXI_DATABASE_URL",
+	"dispatch": "DISPATCH_DELIVERY_DATABASE_URL",
+	"hauling":  "HAULING_DATABASE_URL",
 }

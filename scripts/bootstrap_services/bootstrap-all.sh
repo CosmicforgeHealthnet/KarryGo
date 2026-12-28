@@ -23,6 +23,9 @@ SERVICES=(
   hauling
   dispatch
   taxi
+  # driver-service's one database (schemas taxi, dispatch, hauling). The three
+  # databases above stay for the modes run on their own until the cutover.
+  driver
   customer
   support-dispute
   referral
@@ -83,3 +86,4 @@ fi
 
 log "all bootstraps complete. start the Go services from their service directories, e.g.:"
 log "  cd services/driver-service/hauling && go run ./cmd"
+log "  cd services/driver-service && go run ./cmd    # all three modes, one database"
