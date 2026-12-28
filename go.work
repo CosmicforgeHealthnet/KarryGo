@@ -9,9 +9,7 @@ use (
 	./services/communication-service
 	./services/partner-web-service
 	./services/customer-service
-	./services/driver-dispatch-delivery-service
-	./services/driver-hauling-service
-	./services/driver-taxi-service
+	./services/driver-service
 	./services/fleet-partner-service
 	./services/media-file-service
 	./services/notification-service
