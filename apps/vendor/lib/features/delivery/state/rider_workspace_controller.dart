@@ -48,6 +48,10 @@ class RiderWorkspaceController extends ChangeNotifier {
       disposed = false,
       initialized = false;
   String? error, branchError;
+
+  /// False while Karryam is still reviewing the shop: no branch takes
+  /// deliveries until it is approved.
+  bool shopOpen = true;
   List<String> get actions =>
       loading || busy || stale || attempt.blocked || attempt.pending != null
       ? []
@@ -203,6 +207,7 @@ class RiderWorkspaceController extends ChangeNotifier {
               throw const FormatException('Incomplete rider branches');
             }
             branches.addAll((data['items'] as List).map(jsonObject));
+            shopOpen = data['shop_open'] != false;
             if (data['has_more'] != true) break;
             final next = data['next_offset'];
             if (next is! int || next <= offset) {
@@ -211,8 +216,9 @@ class RiderWorkspaceController extends ChangeNotifier {
             offset = next;
           }
           if (branches.isEmpty) {
-            branchError =
-                'None of your branches are open for deliveries yet. Ask your manager to finish setting up the branch or give you access to one.';
+            branchError = shopOpen
+                ? 'You haven’t been given a branch yet. Ask your manager to add you to one.'
+                : 'Your shop is still being reviewed by Karryam. You can go online once it’s approved.';
           }
         } catch (_) {
           branchError =

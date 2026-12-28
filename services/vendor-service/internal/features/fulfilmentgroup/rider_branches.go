@@ -77,5 +77,18 @@ func (h *Handler) riderBranches(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	ok(c, gin.H{"items": items, "has_more": more, "next_offset": offset + limit})
+	// shop_open tells a rider with no branches why: the shop is still being
+	// reviewed by Karryam (false), or they haven't been given a branch (true).
+	ok(c, gin.H{"items": items, "has_more": more, "next_offset": offset + limit,
+		"shop_open": h.service.riderShopOpen(c, actor.VendorID)})
+}
+
+// riderShopOpen reports whether Karryam has approved the business; until then
+// none of its branches take deliveries.
+func (s *Service) riderShopOpen(ctx context.Context, businessID string) bool {
+	var open bool
+	if err := s.store.db.QueryRow(ctx, `SELECT status='ACTIVE' FROM vendor_businesses WHERE id=$1`, businessID).Scan(&open); err != nil {
+		return true
+	}
+	return open
 }

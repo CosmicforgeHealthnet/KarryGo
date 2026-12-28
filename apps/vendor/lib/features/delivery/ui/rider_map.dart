@@ -51,9 +51,22 @@ Future<void> openDirections(BuildContext context, JsonObject stop) async {
 /// A rounded map with the job's stops (pickup and customer), the straight
 /// line between them, and the rider's own position when location is allowed.
 class RiderMap extends StatefulWidget {
-  const RiderMap({super.key, this.stops = const [], this.height = 240});
+  const RiderMap({
+    super.key,
+    this.stops = const [],
+    this.height = 240,
+    this.fill = false,
+    this.padding = EdgeInsets.zero,
+  });
   final List<JsonObject> stops;
   final double height;
+
+  /// Fills its parent edge to edge (the rider's Home) instead of a card.
+  final bool fill;
+
+  /// Space kept clear of panels drawn over the map, so the camera centres
+  /// in the visible part and the Google logo stays readable.
+  final EdgeInsets padding;
   @override
   State<RiderMap> createState() => _RiderMapState();
 }
@@ -80,8 +93,14 @@ class _RiderMapState extends State<RiderMap> {
           permission == LocationPermission.whileInUse;
       if (mounted) setState(() => _located = allowed);
       if (allowed && _points.isEmpty) {
-        final here = await Geolocator.getLastKnownPosition();
-        if (here != null && mounted) {
+        final here =
+            await Geolocator.getLastKnownPosition() ??
+            await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                timeLimit: Duration(seconds: 8),
+              ),
+            );
+        if (mounted) {
           await _map?.moveCamera(
             gm.CameraUpdate.newLatLngZoom(
               gm.LatLng(here.latitude, here.longitude),
@@ -141,13 +160,15 @@ class _RiderMapState extends State<RiderMap> {
         if (stopPoint(stop) != null) stop,
     ];
     return Container(
-      height: widget.height,
-      margin: const EdgeInsets.only(bottom: 24),
+      height: widget.fill ? null : widget.height,
+      margin: widget.fill ? null : const EdgeInsets.only(bottom: 24),
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: st.line),
-      ),
+      decoration: widget.fill
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: st.line),
+            ),
       child: _underTest
           ? ColoredBox(color: st.tint)
           : gm.GoogleMap(
@@ -162,6 +183,7 @@ class _RiderMapState extends State<RiderMap> {
               },
               myLocationEnabled: _located,
               myLocationButtonEnabled: false,
+              padding: widget.padding,
               zoomControlsEnabled: false,
               mapToolbarEnabled: false,
               compassEnabled: false,
@@ -207,7 +229,10 @@ class _RiderMapState extends State<RiderMap> {
 /// Tells a rider when location is off, not allowed, or the GPS signal is
 /// weak, with the one action that fixes it. Shows nothing when all is well.
 class RiderLocationNotice extends StatefulWidget {
-  const RiderLocationNotice({super.key});
+  const RiderLocationNotice({super.key, this.pill = false});
+
+  /// A small amber pill floating over the map, instead of a notice card.
+  final bool pill;
   @override
   State<RiderLocationNotice> createState() => _RiderLocationNoticeState();
 }
@@ -267,7 +292,23 @@ class _RiderLocationNoticeState extends State<RiderLocationNotice>
   }
 
   @override
-  Widget build(BuildContext context) => switch (_problem) {
+  Widget build(BuildContext context) {
+    if (widget.pill) {
+      return switch (_problem) {
+        'denied' => RiderAlertPill('Allow location', onTap: _fix),
+        'forever' => RiderAlertPill(
+          'Location is blocked. Open settings',
+          onTap: _fix,
+        ),
+        'off' => RiderAlertPill('Location is off. Turn it on', onTap: _fix),
+        'weak' => const RiderAlertPill('Weak GPS signal. Move to an open spot'),
+        _ => const SizedBox.shrink(),
+      };
+    }
+    return _card();
+  }
+
+  Widget _card() => switch (_problem) {
     'denied' => GrowNotice(
       'Allow location so the map can show where you are.',
       title: 'Location not allowed',
@@ -291,7 +332,53 @@ class _RiderLocationNoticeState extends State<RiderLocationNotice>
     ),
     'weak' => const GrowNotice(
       'Your GPS signal is weak. Move to an open spot for a better fix.',
+      tone: GrowTone.attention,
     ),
     _ => const SizedBox.shrink(),
   };
+}
+
+/// A small amber alert floating over the rider's map. Tapping it fixes the
+/// problem when there is something to do.
+class RiderAlertPill extends StatelessWidget {
+  const RiderAlertPill(this.text, {super.key, this.onTap});
+  final String text;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: st.amberTint,
+        borderRadius: BorderRadius.circular(999),
+        elevation: 2,
+        shadowColor: Colors.black26,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.error_outline_rounded, size: 18, color: st.amber),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    text,
+                    style: st.t(13, w: FontWeight.w600, c: st.amber),
+                  ),
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: st.amber),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

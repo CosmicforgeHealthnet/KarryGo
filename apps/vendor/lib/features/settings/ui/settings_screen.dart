@@ -103,92 +103,10 @@ class SettingsHub extends StatelessWidget {
     await onChanged();
   }
 
-  /// Leaves this business (staff only, never the owner), then signs out.
-  Future<void> _leave(BuildContext context) async {
-    final sure = await confirmSettings(
-      context,
-      'Leave this business?',
-      'You’ll lose access to it straight away. They can invite you again later.',
-      danger: true,
-    );
-    if (!sure || !context.mounted) return;
-    try {
-      await runtime.backend.accessApi.request(
-        'POST',
-        '/api/v1/vendor/staff/me/leave',
-      );
-      await runtime.signOut();
-    } catch (e) {
-      if (context.mounted) {
-        await settingsFeedback(
-          context,
-          title: 'Couldn’t leave',
-          message: SettingsController.message(e),
-        );
-      }
-    }
-  }
+  Future<void> _leave(BuildContext context) => leaveBusiness(context, runtime);
 
-  /// Asks Karryam to delete this person's account, then signs them out.
-  Future<void> _deleteAccount(BuildContext context) async {
-    final reason = TextEditingController();
-    final confirmed = await settingsSheet<bool>(
-      context,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SettingsHeading(
-            'Delete your account?',
-            subtitle:
-                'Your login and access to this business will be removed. Karryam’s team completes the deletion. Orders and payments stay in the business’s records, as the law requires.',
-          ),
-          TextField(
-            controller: reason,
-            maxLength: 500,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Why are you leaving? (optional)',
-            ),
-          ),
-        ],
-      ),
-      footer: Builder(
-        builder: (context) => SettingsAction(
-          'Delete account',
-          danger: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ),
-    );
-    final text = reason.text.trim();
-    reason.dispose();
-    if (confirmed != true || !context.mounted) return;
-    try {
-      await runtime.backend.accessApi.request(
-        'POST',
-        '/api/v1/vendor/staff/me/deletion-request',
-        body: VendorPayload({if (text.isNotEmpty) 'reason': text}),
-      );
-    } catch (e) {
-      if (context.mounted) {
-        await settingsFeedback(
-          context,
-          title: 'Couldn’t send your request',
-          message: 'Check your connection and try again.',
-        );
-      }
-      return;
-    }
-    if (!context.mounted) return;
-    await settingsFeedback(
-      context,
-      title: 'Request received',
-      message:
-          'You’ve been signed out. Karryam’s team will complete the deletion.',
-      success: true,
-    );
-    await runtime.signOut();
-  }
+  Future<void> _deleteAccount(BuildContext context) =>
+      requestAccountDeletion(context, runtime);
 
   @override
   Widget build(BuildContext context) {
@@ -536,6 +454,102 @@ class SettingsHub extends StatelessWidget {
 }
 
 /// Account styles: the Home and Earnings scale.
+/// Leaves this business (staff only, never the owner), then signs out.
+Future<void> leaveBusiness(BuildContext context, VendorRuntime runtime) async {
+  final sure = await confirmSettings(
+    context,
+    'Leave this business?',
+    'You’ll lose access to it straight away. They can invite you again later.',
+    danger: true,
+  );
+  if (!sure || !context.mounted) return;
+  try {
+    await runtime.backend.accessApi.request(
+      'POST',
+      '/api/v1/vendor/staff/me/leave',
+    );
+    await runtime.signOut();
+  } catch (e) {
+    if (context.mounted) {
+      await settingsFeedback(
+        context,
+        title: 'Couldn’t leave',
+        message: SettingsController.message(e),
+      );
+    }
+  }
+}
+
+/// Asks Karryam to delete this person's account, then signs them out.
+Future<void> requestAccountDeletion(
+  BuildContext context,
+  VendorRuntime runtime,
+) async {
+  final reason = TextEditingController();
+  final confirmed = await settingsSheet<bool>(
+    context,
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SettingsHeading(
+          'Delete your account?',
+          subtitle:
+              'Your login and access to this business will be removed. Karryam’s team completes the deletion. Orders and payments stay in the business’s records, as the law requires.',
+        ),
+        TextField(
+          controller: reason,
+          maxLength: 500,
+          maxLines: 2,
+          decoration: const InputDecoration(
+            labelText: 'Why are you leaving? (optional)',
+          ),
+        ),
+      ],
+    ),
+    footer: Builder(
+      builder: (context) => SettingsAction(
+        'Delete account',
+        danger: true,
+        onPressed: () => Navigator.pop(context, true),
+      ),
+    ),
+  );
+  final text = reason.text.trim();
+  reason.dispose();
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await runtime.backend.accessApi.request(
+      'POST',
+      '/api/v1/vendor/staff/me/deletion-request',
+      body: VendorPayload({if (text.isNotEmpty) 'reason': text}),
+    );
+  } catch (e) {
+    if (context.mounted) {
+      await settingsFeedback(
+        context,
+        title: 'Couldn’t send your request',
+        message: 'Check your connection and try again.',
+      );
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  await settingsFeedback(
+    context,
+    title: 'Request received',
+    message:
+        'You’ve been signed out. Karryam’s team will complete the deletion.',
+    success: true,
+  );
+  await runtime.signOut();
+}
+
+/// The More screen's account rows and version line, shared with the rider
+/// app's Account tab so both look the same.
+typedef AccountGroup = _AccountGroup;
+typedef AccountRow = _AccountRow;
+typedef AppVersionLine = _Version;
+
 class _A {
   _A(BuildContext context)
     : dark = Theme.of(context).brightness == Brightness.dark;
