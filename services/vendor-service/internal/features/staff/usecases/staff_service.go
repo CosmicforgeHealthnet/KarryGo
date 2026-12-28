@@ -66,7 +66,14 @@ type BranchScopeValidator interface {
 	BranchBelongsToVendor(ctx context.Context, vendorID, branchID string) (bool, error)
 }
 
+// InviteNotifier tells a newly added staff member which business added them
+// and how to sign in. Best effort: a failed message never undoes the invite.
+type InviteNotifier interface {
+	NotifyStaffInvited(ctx context.Context, vendorID, roleName, email string) error
+}
+
 type StaffService struct {
+	inviter     InviteNotifier
 	users       UserResolver
 	staff       *staffrepositories.StaffRepository
 	roles       *staffrepositories.RoleRepository
@@ -156,6 +163,9 @@ type InviteStaffInput struct {
 	BranchID     *string
 }
 
+// SetInviteNotifier turns on the "you've been added" message for new staff.
+func (s *StaffService) SetInviteNotifier(n InviteNotifier) { s.inviter = n }
+
 func (s *StaffService) InviteStaff(ctx context.Context, in InviteStaffInput) (staffmodels.Staff, error) {
 	if err := s.requirePermission(ctx, in.ActorStaffID, "vendor.staff.manage", Target{BranchID: in.BranchID}); err != nil {
 		return staffmodels.Staff{}, err
@@ -197,6 +207,9 @@ func (s *StaffService) InviteStaff(ctx context.Context, in InviteStaffInput) (st
 		BranchID: derefOr(in.BranchID, ""), After: staffRecord,
 	})
 	s.publishStaffEvent(ctx, "vendor.staff.created", in.VendorID, staffRecord.ID, staffRecord)
+	if s.inviter != nil && in.Email != "" {
+		_ = s.inviter.NotifyStaffInvited(ctx, in.VendorID, role.Name, in.Email)
+	}
 	return staffRecord, nil
 }
 

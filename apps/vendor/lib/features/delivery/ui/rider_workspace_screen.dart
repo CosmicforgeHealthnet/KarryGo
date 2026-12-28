@@ -43,9 +43,17 @@ String riderStage(Object? stage) => switch ('$stage') {
 };
 
 class RiderWorkspaceScreen extends StatefulWidget {
-  const RiderWorkspaceScreen({super.key, required this.runtime, this.id});
+  const RiderWorkspaceScreen({
+    super.key,
+    required this.runtime,
+    this.id,
+    this.onSignOut,
+  });
   final VendorRuntime runtime;
   final String? id;
+
+  /// Set when this is a rider's whole app: shows Sign out under the jobs.
+  final Future<void> Function()? onSignOut;
   @override
   State<RiderWorkspaceScreen> createState() => _RiderWorkspaceScreenState();
 }
@@ -381,6 +389,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                 );
               }(),
           ],
+        ),
+      if (widget.onSignOut != null)
+        SettingsGroup(
+          children: [SettingsRow('Sign out', onTap: () => widget.onSignOut!())],
         ),
     ];
   }

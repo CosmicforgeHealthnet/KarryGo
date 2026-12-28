@@ -633,6 +633,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             selectedIndex: _tab,
             onTap: _select,
             food: c.food,
+            hidden: {
+              if (!widget.runtime.can('vendor.orders.read')) 1,
+              if (!widget.runtime.canAny(const [
+                'vendor.food.catalogue.read',
+                'vendor.shop.read',
+              ]))
+                2,
+              if (!widget.runtime.can('vendor.finance.read')) 3,
+            },
           ),
         ),
       ),

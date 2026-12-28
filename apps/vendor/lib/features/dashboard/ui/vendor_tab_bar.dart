@@ -12,10 +12,14 @@ class VendorTabBar extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onTap,
+    this.hidden = const {},
     required this.food,
   });
   final int selectedIndex;
   final ValueChanged<int> onTap;
+
+  /// Tabs this person has no access to.
+  final Set<int> hidden;
   final bool food;
 
   @override
@@ -33,13 +37,14 @@ class VendorTabBar extends StatelessWidget {
               (3, 'Earnings'),
               (4, 'More'),
             ])
-              VendorTabItem(
-                index: i,
-                label: label,
-                food: food,
-                selected: selectedIndex,
-                onTap: onTap,
-              ),
+              if (!hidden.contains(i))
+                VendorTabItem(
+                  index: i,
+                  label: label,
+                  food: food,
+                  selected: selectedIndex,
+                  onTap: onTap,
+                ),
           ],
         ),
       ),

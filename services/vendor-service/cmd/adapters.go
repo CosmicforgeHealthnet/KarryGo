@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/notifications"
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -580,4 +583,43 @@ func (a vendorNameAdapter) VendorNames(ctx context.Context, vendorIDs []string) 
 		out[id] = name
 	}
 	return out, rows.Err()
+}
+
+// staffInviteNotifier emails a newly added staff member: which business
+// added them, their role, and that they sign in with this email in the
+// Karryam Vendor app. Email only, like sign-in codes: the platform has no
+// SMS channel yet.
+type staffInviteNotifier struct {
+	db     *pgxpool.Pool
+	client notifications.Notifier
+}
+
+func (n staffInviteNotifier) NotifyStaffInvited(ctx context.Context, vendorID, roleName, email string) error {
+	if n.client == nil || email == "" {
+		return nil
+	}
+	business := "a business"
+	if n.db != nil {
+		var name string
+		if err := n.db.QueryRow(ctx, `SELECT COALESCE(NULLIF(trading_name,''), legal_name) FROM vendor_businesses WHERE id=$1`, vendorID).Scan(&name); err == nil && name != "" {
+			business = name
+		}
+	}
+	role := strings.TrimSpace(roleName)
+	if role == "" {
+		role = "team member"
+	}
+	_, err := n.client.Send(ctx, notifications.Request{
+		IDempotencyKey: notifications.IdempotencyKey("vendor-service", "vendor.staff.invited", uuid.NewString()),
+		SourceService:  "vendor-service",
+		EventType:      "vendor.staff.invited",
+		Recipient:      notifications.Recipient{Type: "vendor_user", ID: email, Email: email},
+		Channels:       []string{notifications.ChannelEmail},
+		Title:          "You've been added to " + business + " on Karryam",
+		Body: "You've been added to " + business + " on Karryam as " + role + ". " +
+			"Download the Karryam Vendor app and sign in with this email address. " +
+			"We'll send you a code to sign in.",
+		Priority: notifications.PriorityNormal,
+	})
+	return err
 }

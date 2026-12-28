@@ -37,6 +37,13 @@ class VendorRuntime extends ChangeNotifier {
   final http.Client Function()? liveClientFactory;
   bool introCompleted = false;
   bool balancesVisible = true;
+
+  /// What the signed-in staff member may do, from their access grants. Null
+  /// until read (or if the read failed): then everything shows and the
+  /// server still refuses what isn't allowed.
+  Set<String>? permissions;
+  bool can(String code) => permissions == null || permissions!.contains(code);
+  bool canAny(Iterable<String> codes) => codes.any(can);
   void toggleBalances() {
     balancesVisible = !balancesVisible;
     _emit();
@@ -312,6 +319,7 @@ class VendorRuntime extends ChangeNotifier {
       } finally {
         page = VendorPage.signIn;
         _expiresAt = null;
+        permissions = null;
       }
     });
   }

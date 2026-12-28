@@ -179,47 +179,54 @@ class SettingsHub extends StatelessWidget {
         _AccountGroup(
           title: 'Business',
           rows: [
-            _AccountRow(
-              Icons.storefront_outlined,
-              'Store profile',
-              onTap: () => _storeProfile(context),
-            ),
-            _AccountRow(
-              Icons.schedule_rounded,
-              'Branches & opening hours',
-              onTap: () => _open(context, SettingsKind.branches),
-            ),
-            _AccountRow(
-              Icons.badge_outlined,
-              'Business details',
-              onTap: () => _open(context, SettingsKind.profile),
-            ),
-            _AccountRow(
-              Icons.category_outlined,
-              'What you sell',
-              trailing: food ? 'Food' : 'Shop',
-              onTap: () => _open(context, SettingsKind.capabilities),
-            ),
-            _AccountRow(
-              Icons.verified_outlined,
-              'Verification',
-              onTap: onSetup,
-            ),
+            if (runtime.can('vendor.brands.read'))
+              _AccountRow(
+                Icons.storefront_outlined,
+                'Store profile',
+                onTap: () => _storeProfile(context),
+              ),
+            if (runtime.can('vendor.branches.read'))
+              _AccountRow(
+                Icons.schedule_rounded,
+                'Branches & opening hours',
+                onTap: () => _open(context, SettingsKind.branches),
+              ),
+            if (runtime.can('vendor.business.read'))
+              _AccountRow(
+                Icons.badge_outlined,
+                'Business details',
+                onTap: () => _open(context, SettingsKind.profile),
+              ),
+            if (runtime.can('vendor.capabilities.read'))
+              _AccountRow(
+                Icons.category_outlined,
+                'What you sell',
+                trailing: food ? 'Food' : 'Shop',
+                onTap: () => _open(context, SettingsKind.capabilities),
+              ),
+            if (runtime.can('vendor.onboarding.read'))
+              _AccountRow(
+                Icons.verified_outlined,
+                'Verification',
+                onTap: onSetup,
+              ),
           ],
         ),
         _AccountGroup(
           title: 'Team',
           rows: [
-            _AccountRow(
-              Icons.group_outlined,
-              'Staff',
-              onTap: () => _open(context, SettingsKind.staff),
-            ),
-            _AccountRow(
-              Icons.admin_panel_settings_outlined,
-              'Roles & permissions',
-              onTap: () => _open(context, SettingsKind.roles),
-            ),
+            if (runtime.can('vendor.staff.read'))
+              _AccountRow(
+                Icons.group_outlined,
+                'Staff',
+                onTap: () => _open(context, SettingsKind.staff),
+              ),
+            if (runtime.can('vendor.roles.read'))
+              _AccountRow(
+                Icons.admin_panel_settings_outlined,
+                'Roles & permissions',
+                onTap: () => _open(context, SettingsKind.roles),
+              ),
             _AccountRow(
               Icons.key_outlined,
               'My access',
@@ -231,25 +238,27 @@ class SettingsHub extends StatelessWidget {
         _AccountGroup(
           title: 'Grow',
           rows: [
-            _AccountRow(
-              Icons.people_alt_outlined,
-              'Customers',
-              onTap: () => _push(context, CrmHub(runtime: runtime)),
-            ),
-            if (onReviews != null)
+            if (runtime.can('vendor.crm.read'))
+              _AccountRow(
+                Icons.people_alt_outlined,
+                'Customers',
+                onTap: () => _push(context, CrmHub(runtime: runtime)),
+              ),
+            if (onReviews != null && runtime.can('vendor.orders.read'))
               _AccountRow(
                 Icons.star_outline_rounded,
                 'Reviews',
                 subtitle: 'What customers say about you',
                 onTap: onReviews!,
               ),
-            _AccountRow(
-              Icons.local_offer_outlined,
-              'Discounts & offers',
-              onTap: () =>
-                  _push(context, PromotionsWorkspaceScreen(runtime: runtime)),
-            ),
-            if (food)
+            if (runtime.can('vendor.promotions.read'))
+              _AccountRow(
+                Icons.local_offer_outlined,
+                'Discounts & offers',
+                onTap: () =>
+                    _push(context, PromotionsWorkspaceScreen(runtime: runtime)),
+              ),
+            if (food && runtime.can('vendor.recipes.read'))
               _AccountRow(
                 Icons.soup_kitchen_outlined,
                 'Kitchen tools',
@@ -262,20 +271,22 @@ class SettingsHub extends StatelessWidget {
         _AccountGroup(
           title: 'Own delivery',
           rows: [
-            _AccountRow(
-              Icons.delivery_dining_outlined,
-              'Your riders’ deliveries',
-              subtitle: 'Only if your own team delivers',
-              onTap: () =>
-                  _push(context, VendorMissionsScreen(runtime: runtime)),
-            ),
-            _AccountRow(
-              Icons.route_outlined,
-              'My delivery jobs',
-              subtitle: 'When you deliver orders yourself',
-              onTap: () =>
-                  _push(context, RiderWorkspaceScreen(runtime: runtime)),
-            ),
+            if (runtime.can('vendor.fulfilment.mission.manage'))
+              _AccountRow(
+                Icons.delivery_dining_outlined,
+                'Your riders’ deliveries',
+                subtitle: 'Only if your own team delivers',
+                onTap: () =>
+                    _push(context, VendorMissionsScreen(runtime: runtime)),
+              ),
+            if (runtime.can('vendor.delivery.execute_assigned'))
+              _AccountRow(
+                Icons.route_outlined,
+                'My delivery jobs',
+                subtitle: 'When you deliver orders yourself',
+                onTap: () =>
+                    _push(context, RiderWorkspaceScreen(runtime: runtime)),
+              ),
           ],
         ),
         _AccountGroup(

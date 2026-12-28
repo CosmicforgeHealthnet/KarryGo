@@ -204,6 +204,9 @@ func main() {
 		Users: userResolverAdapter{users: userRepo}, Staff: staffRepo, Roles: roleRepo, Assignments: assignmentRepo,
 		Evaluator: evaluator, Audit: auditAdapter{recorder: auditRecorder}, Events: staffEvents, Branches: vendorService,
 	})
+	if cfg.NotificationURL != "" {
+		staffService.SetInviteNotifier(staffInviteNotifier{db: db, client: notificationClient})
+	}
 	roleService := staffusecases.NewRoleService(staffusecases.RoleServiceOptions{
 		Roles: roleRepo, Permissions: permissionRepo, Assignments: assignmentRepo, Evaluator: evaluator,
 		StepUp: authService, // *AuthService implements StepUpConsumer directly (ConsumeGrant)

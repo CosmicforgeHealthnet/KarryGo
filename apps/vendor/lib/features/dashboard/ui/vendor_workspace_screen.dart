@@ -5,6 +5,7 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../../core/widgets/vendor_widgets.dart';
 import '../../onboarding/ui/business_onboarding_screen.dart';
+import '../../delivery/ui/rider_workspace_screen.dart';
 import 'vendor_dashboard_screen.dart';
 
 class VendorWorkspaceScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class VendorWorkspaceScreen extends StatefulWidget {
 }
 
 class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
+  bool _limited = false;
   bool? _active;
   bool _loading = true;
   String? _error;
@@ -36,6 +38,31 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
     });
     try {
       final app = widget.runtime.backend;
+      // Read what this person may do first: a rider, or anyone without
+      // access to the business itself, must not land on the owner's screens
+      // (the server refuses them, which left riders stuck on an error).
+      try {
+        final access = await app.accessApi.request(
+          'GET',
+          '/api/v1/vendor/staff/me/access',
+        );
+        final data = access.data;
+        final rows = data is Map
+            ? data['grants'] as List? ?? const []
+            : const [];
+        widget.runtime.permissions = {
+          for (final g in rows)
+            if (g is Map && '${g['permission_code'] ?? ''}'.isNotEmpty)
+              '${g['permission_code']}',
+        };
+      } catch (_) {
+        widget.runtime.permissions = null;
+      }
+      if (!widget.runtime.can('vendor.business.read')) {
+        if (mounted) setState(() => _limited = true);
+        return;
+      }
+      if (mounted && _limited) setState(() => _limited = false);
       final business = await app.businessApi.getBusinessesBusinessId(
         businessId: app.scope.vendorId!,
       );
@@ -102,6 +129,14 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
         ),
       );
     }
+    if (_limited) {
+      return widget.runtime.can('vendor.delivery.execute_assigned')
+          ? RiderWorkspaceScreen(
+              runtime: widget.runtime,
+              onSignOut: widget.runtime.signOut,
+            )
+          : _NoAccessScreen(runtime: widget.runtime, onRetry: _load);
+    }
     if (_active == true) {
       return VendorDashboardScreen(
         runtime: widget.runtime,
@@ -115,4 +150,53 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
       onSubmitted: () => setState(() => _active = true),
     );
   }
+}
+
+/// Signed in, but no role that opens anything in the app yet.
+class _NoAccessScreen extends StatelessWidget {
+  const _NoAccessScreen({required this.runtime, required this.onRetry});
+  final VendorRuntime runtime;
+  final Future<void> Function() onRetry;
+  @override
+  Widget build(BuildContext context) => VendorScreenFrame(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AccessArtwork(Icons.lock_outline_rounded, size: 96),
+            const SizedBox(height: 28),
+            const Text(
+              'No access yet',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Ask your business owner to give you a role, then try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.45,
+                color: KarryamColors.gray.forInk(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    footer: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PrimaryAction(label: 'Try again', onPressed: onRetry),
+        const SizedBox(height: 8),
+        TextButton(onPressed: runtime.signOut, child: const Text('Sign out')),
+      ],
+    ),
+  );
 }
