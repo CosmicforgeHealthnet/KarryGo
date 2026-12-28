@@ -66,8 +66,9 @@ jobs:
           set -euo pipefail
           svc=driver-dispatch-delivery-service
           image="ghcr.io/cosmicforgehealthnet/$svc:$SHA"
+          # shellcheck disable=SC2046 # one build argument per line
           docker buildx build --push --file services/Dockerfile \
-            --build-arg SERVICE_DIR="$svc" \
+            $(bash deploy/platform/bin/build-args.sh "$svc") \
             --build-arg BUILD_COMMIT_SHA="$SHA" \
             --build-arg BUILD_VERSION="staging-$SHA" \
             --label org.opencontainers.image.revision="$SHA" \
@@ -76,7 +77,7 @@ jobs:
           digest=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/meta.json")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           # The migration set this image carries, for the approval record.
-          migrations=$(ls services/$svc/migrations | grep -E '^0000(69|7[0-9])_.*\.up\.sql$' | tr '\n' ' ')
+          migrations=$(ls services/driver-service/dispatch/migrations | grep -E '^0000(69|7[0-9])_.*\.up\.sql$' | tr '\n' ' ')
           echo "DISPATCH_IMAGE image=$image"
           echo "DISPATCH_IMAGE digest=$digest"
           echo "DISPATCH_IMAGE pending_migrations=$migrations"

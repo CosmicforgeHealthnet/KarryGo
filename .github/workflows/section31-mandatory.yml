@@ -164,7 +164,7 @@ jobs:
         shell: bash
         run: |
           (cd services/fleet-partner-service && go run ./cmd/test-migrate)
-          (cd services/driver-dispatch-delivery-service && go run ./cmd/test-migrate)
+          (cd services/driver-service/dispatch && go run ./cmd/test-migrate)
       - name: Mandatory Fleet PostgreSQL Redis contracts security failure injection performance and migrations
         working-directory: services/fleet-partner-service
         shell: bash
@@ -268,9 +268,9 @@ jobs:
           - services/api-gateway
           - services/partner-web-service
           - services/customer-service
-          - services/driver-dispatch-delivery-service
-          - services/driver-hauling-service
-          - services/driver-taxi-service
+          # One Go module for all three driver modes and the host that runs
+          # them together.
+          - services/driver-service
           - services/media-file-service
           - services/notification-service
           - services/payment-wallet-service
@@ -290,8 +290,8 @@ jobs:
             PGPASSWORD=karrygo_test createdb -h 127.0.0.1 -U karrygo_test "$db"
           done
       - name: Apply Dispatch integration migrations
-        if: matrix.module == 'services/driver-dispatch-delivery-service'
-        working-directory: services/driver-dispatch-delivery-service
+        if: matrix.module == 'services/driver-service'
+        working-directory: services/driver-service/dispatch
         run: go run ./cmd/test-migrate
       - working-directory: ${{ matrix.module }}
         # TAXI_TEST_DATABASE_URL is set on this job only, not repo-wide: a URL

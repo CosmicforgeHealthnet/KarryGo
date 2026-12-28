@@ -15,7 +15,7 @@ REDIS_DATA_DIR="${REDIS_DATA_DIR:-$KARRYGO_DATA_DIR/redis-6382}"
 ROLE_NAME="cosmicforge_logistics"
 ROLE_PASSWORD="cosmicforge_logistics"
 DB_NAME="dispatch_delivery_service"
-MIG_DIR="$ROOT_DIR/services/driver-dispatch-delivery-service/migrations"
+MIG_DIR="$ROOT_DIR/services/driver-service/dispatch/migrations"
 
 ensure_role_and_db() {
   log "ensuring dispatch role and database exist"
@@ -71,7 +71,7 @@ apply_migrations() {
 }
 
 seed_dev_riders() {
-  local seed="$ROOT_DIR/services/driver-dispatch-delivery-service/seeds/dev_seed.sql"
+  local seed="$ROOT_DIR/services/driver-service/dispatch/seeds/dev_seed.sql"
   if [ -f "$seed" ]; then
     log "seeding dev dispatch riders (idempotent)"
     local dsn="postgres://${ROLE_NAME}:${ROLE_PASSWORD}@localhost:${PG_PORT}/${DB_NAME}?sslmode=disable"
@@ -88,7 +88,7 @@ main() {
   seed_dev_riders
 
   log "ready. start the service with:"
-  printf 'cd %s/services/driver-dispatch-delivery-service && go run ./cmd\n' "$ROOT_DIR"
+  printf 'cd %s/services/driver-service/dispatch && go run ./cmd\n' "$ROOT_DIR"
 }
 
 main "$@"

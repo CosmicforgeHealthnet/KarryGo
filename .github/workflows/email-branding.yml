@@ -27,7 +27,7 @@ jobs:
             ./services/partner-web-service/... \
             ./services/customer-service/internal/features/auth/... \
             ./services/vendor-service/internal/features/auth/... \
-            ./services/driver-dispatch-delivery-service/internal/features/auth/... \
-            ./services/driver-taxi-service/internal/features/provider_auth/... \
-            ./services/driver-hauling-service/internal/features/provider_auth/... \
+            ./services/driver-service/dispatch/internal/features/auth/... \
+            ./services/driver-service/taxi/internal/features/provider_auth/... \
+            ./services/driver-service/hauling/internal/features/provider_auth/... \
             ./services/fleet-partner-service/internal/features/auth/...

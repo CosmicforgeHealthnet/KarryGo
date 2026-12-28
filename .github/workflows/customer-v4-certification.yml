@@ -77,8 +77,8 @@ jobs:
 
       - name: Download Go modules
         run: |
-          for module in shared/go services/customer-service services/driver-taxi-service services/driver-dispatch-delivery-service \
-                        services/driver-hauling-service services/vendor-service services/payment-wallet-service \
+          for module in shared/go services/customer-service services/driver-service/taxi services/driver-service/dispatch \
+                        services/driver-service/hauling services/vendor-service services/payment-wallet-service \
                         services/media-file-service services/notification-service services/support-dispute-service \
                         services/verification-compliance-service services/api-gateway; do
             (cd "$module" && go mod download)
@@ -87,8 +87,8 @@ jobs:
       - name: Build and vet V4 modules
         run: |
           set -euo pipefail
-          for module in shared/go services/customer-service services/driver-taxi-service services/driver-dispatch-delivery-service \
-                        services/driver-hauling-service services/vendor-service services/payment-wallet-service \
+          for module in shared/go services/customer-service services/driver-service/taxi services/driver-service/dispatch \
+                        services/driver-service/hauling services/vendor-service services/payment-wallet-service \
                         services/media-file-service services/notification-service services/support-dispute-service \
                         services/verification-compliance-service services/api-gateway; do
             echo "::group::$module"

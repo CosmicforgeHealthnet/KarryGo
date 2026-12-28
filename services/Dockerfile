@@ -2,6 +2,13 @@ ARG GO_VERSION=1.26.12-alpine
 FROM golang:${GO_VERSION} AS build
 
 ARG SERVICE_DIR
+# A service that lives inside a larger Go module (the driver modes, in
+# services/driver-service) names that module's folder, the folder holding its
+# own migrations and seeds, and its command. Every other service leaves these
+# alone and builds exactly as before.
+ARG SERVICE_MODULE=${SERVICE_DIR}
+ARG SERVICE_HOME=.
+ARG SERVICE_CMD=./cmd
 # Stamped by the deployment pipeline. They are build ARGs rather than anything
 # committed: a commit written into the tree describes the commit someone typed,
 # not the commit that was built, and OPS-002 is precisely about asking a running
@@ -13,22 +20,24 @@ ARG BUILD_VERSION=unknown
 WORKDIR /workspace
 
 COPY shared/go ./shared/go
-COPY services/${SERVICE_DIR} ./services/${SERVICE_DIR}
+COPY services/${SERVICE_MODULE} ./services/${SERVICE_MODULE}
 
-WORKDIR /workspace/services/${SERVICE_DIR}
+WORKDIR /workspace/services/${SERVICE_MODULE}
 RUN go mod download
 RUN CGO_ENABLED=0 go build -trimpath \
       -ldflags "-X cosmicforge/logistics/shared/go/serviceapp.commitSHA=${BUILD_COMMIT_SHA} \
                 -X cosmicforge/logistics/shared/go/serviceapp.buildTime=${BUILD_TIME} \
                 -X cosmicforge/logistics/shared/go/serviceapp.version=${BUILD_VERSION}" \
-      -o /bin/cosmicforge-logistics-service ./cmd
+      -o /bin/cosmicforge-logistics-service ${SERVICE_CMD}
 # Not every service has migrations or seeds. Creating the folders here means
 # the COPY lines below never fail on a service that has none.
-RUN mkdir -p migrations seeds
+RUN mkdir -p ${SERVICE_HOME}/migrations ${SERVICE_HOME}/seeds
 
 FROM alpine:3.22
-# Build ARGs do not cross stages; the COPY lines below need it again.
+# Build ARGs do not cross stages; the COPY lines below need them again.
 ARG SERVICE_DIR
+ARG SERVICE_MODULE=${SERVICE_DIR}
+ARG SERVICE_HOME=.
 # ca-certificates: outbound HTTPS (Paystack, Firebase, Google) fails without it.
 # wget: the container health check calls /ready with it.
 # postgresql16-client: deploy/platform/bin/migrate.sh applies migrations with psql
@@ -54,8 +63,8 @@ RUN apk add --no-cache ca-certificates wget postgresql16-client \
 # both live next to each other here and the process starts in this folder.
 WORKDIR /srv/app
 COPY --from=build /bin/cosmicforge-logistics-service /bin/cosmicforge-logistics-service
-COPY --from=build /workspace/services/${SERVICE_DIR}/migrations ./migrations
-COPY --from=build /workspace/services/${SERVICE_DIR}/seeds ./seeds
+COPY --from=build /workspace/services/${SERVICE_MODULE}/${SERVICE_HOME}/migrations ./migrations
+COPY --from=build /workspace/services/${SERVICE_MODULE}/${SERVICE_HOME}/seeds ./seeds
 COPY deploy/platform/bin/migrate.sh /srv/app/migrate.sh
 
 USER cosmicforge

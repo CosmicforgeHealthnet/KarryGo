@@ -82,4 +82,4 @@ if [ "${#FAILED[@]}" -gt 0 ]; then
 fi
 
 log "all bootstraps complete. start the Go services from their service directories, e.g.:"
-log "  cd services/driver-hauling-service && go run ./cmd"
+log "  cd services/driver-service/hauling && go run ./cmd"

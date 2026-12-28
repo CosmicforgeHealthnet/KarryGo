@@ -73,9 +73,9 @@ jobs:
         run: |
           set -euo pipefail
           # The real Taxi owner process is required by TestTaxiOwnerProcessPostgresMTLS.
-          go build -tags admin_policy_test -o "$ADMIN_TAXI_TEST_BINARY" ./services/driver-taxi-service/cmd
+          go build -tags admin_policy_test -o "$ADMIN_TAXI_TEST_BINARY" ./services/driver-service/taxi/cmd
           # Same package set as admin-bridge.yml: testgate.py requires all of it.
-          go test -race -json -count=1 -timeout=600s ./services/admin-backoffice-service/... ./services/driver-taxi-service/internal/features/adminread ./services/analytics-service/internal/features/adminprivacy ./shared/go/analyticsadmin ./shared/go/adminpolicy/... > test-artifacts/bridge-s16-38.jsonl
+          go test -race -json -count=1 -timeout=600s ./services/admin-backoffice-service/... ./services/driver-service/taxi/internal/features/adminread ./services/analytics-service/internal/features/adminprivacy ./shared/go/analyticsadmin ./shared/go/adminpolicy/... > test-artifacts/bridge-s16-38.jsonl
           python scripts/admin-bridge/testgate.py test-artifacts/bridge-s16-38.jsonl
       - uses: actions/upload-artifact@v4
         if: always()

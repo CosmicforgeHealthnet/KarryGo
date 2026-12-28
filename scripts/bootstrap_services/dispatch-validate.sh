@@ -11,7 +11,7 @@ set -euo pipefail
 #   bash scripts/bootstrap_services/dispatch-local-bootstrap.sh
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SERVICE_DIR="$ROOT_DIR/services/driver-dispatch-delivery-service"
+SERVICE_DIR="$ROOT_DIR/services/driver-service/dispatch"
 
 PORT="${PORT:-8103}"
 PG_PORT="${PG_PORT:-5435}"

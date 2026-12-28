@@ -19,7 +19,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-MIGRATIONS="$ROOT/services/driver-dispatch-delivery-service/migrations"
+MIGRATIONS="$ROOT/services/driver-service/dispatch/migrations"
 PLATFORM="$ROOT/deploy/platform"
 REPO=ghcr.io/cosmicforgehealthnet/driver-dispatch-delivery-service
 APP=karrygo-dispatch-delivery-service

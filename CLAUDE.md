@@ -36,6 +36,8 @@ Primary architecture reference: `docs/architecture.md`. Older service-boundary r
 
 ### Backend Services
 
+> **Driver services merged (feat/driver-merge):** `driver-taxi-service`, `driver-dispatch-delivery-service` and `driver-hauling-service` now live in one Go module, `services/driver-service`, as `taxi/`, `dispatch/` and `hauling/`. Each folder is unchanged inside (own `internal/`, `migrations/`, `seeds/`, `.env`, `cmd/`), so the paths below now read `services/driver-service/<mode>/...`. `services/driver-service/cmd` runs all three in one process on port `8116`; each mode still runs alone on its old port with `cd services/driver-service/<mode> && go run ./cmd`. See `services/driver-service/README.md`.
+
 - `services/api-gateway`: Public edge/routing service scaffold.
 - `services/customer-service`: Customer auth, refresh sessions, profile, saved locations, preferences, request history.
 - `services/driver-taxi-service`: Taxi providers, cars, ride bookings, matching, trip lifecycle scaffold.

@@ -42,11 +42,11 @@ apply_migrations() {
   while IFS= read -r migration; do
     log "  -> $(basename "$migration")"
     "$PSQL_BIN" "$dsn" -f "$migration"
-  done < <(list_migrations "$ROOT_DIR/services/driver-hauling-service/migrations")
+  done < <(list_migrations "$ROOT_DIR/services/driver-service/hauling/migrations")
 }
 
 seed_dev_providers() {
-  local seed="$ROOT_DIR/services/driver-hauling-service/seeds/dev_seed.sql"
+  local seed="$ROOT_DIR/services/driver-service/hauling/seeds/dev_seed.sql"
   if [ -f "$seed" ]; then
     log "seeding dev truck providers (idempotent)"
     local dsn="postgres://${ROLE_NAME}:${ROLE_PASSWORD}@localhost:${PG_PORT}/${DB_NAME}?sslmode=disable"
@@ -63,7 +63,7 @@ main() {
   seed_dev_providers
 
   log "ready. start the service with:"
-  printf 'cd %s/services/driver-hauling-service && go run ./cmd\n' "$ROOT_DIR"
+  printf 'cd %s/services/driver-service/hauling && go run ./cmd\n' "$ROOT_DIR"
 }
 
 main "$@"

@@ -231,8 +231,9 @@ jobs:
               return 0
             fi
             echo "== building $s ($df)"
+            # shellcheck disable=SC2046 # one build argument per line
             docker buildx build --push --file "$df" \
-              --build-arg SERVICE_DIR="$s" \
+              $(bash deploy/platform/bin/build-args.sh "$s") \
               --build-arg BUILD_COMMIT_SHA="$SHA" \
               --build-arg BUILD_VERSION="staging-$SHA" \
               --label org.opencontainers.image.revision="$SHA" \
