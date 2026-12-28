@@ -111,7 +111,9 @@ func (h *Handler) target(ctx context.Context, actor production.Actor, kind, id s
 		if err != nil {
 			return err
 		}
-		if !scope.Global {
+		// Anyone in the business may see the logo (customers see it on the
+		// storefront); only business-wide staff may change it.
+		if write && !scope.Global {
 			return apperrors.Forbidden("Brand media requires business-wide access.", nil)
 		}
 		_, err = h.Vendors.GetBrand(ctx, vendors.Actor{StaffID: actor.StaffID, VendorID: actor.VendorID, SessionID: actor.SessionID}, actor.VendorID, id)

@@ -2,11 +2,11 @@ import '../../chat/ui/rider_chat_contacts.dart';
 import 'package:karryam_chat/karryam_chat.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
+import '../../settings/state/settings_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/theme/vendor_appearance.dart';
-import '../../dashboard/ui/home_v2.dart' show V2SpotArt;
 import '../../dashboard/ui/vendor_tab_bar.dart' show RiderTabBar;
 import '../../settings/ui/settings_screen.dart'
     show
@@ -192,15 +192,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                const Center(
-                  child: SizedBox(
-                    width: 168,
-                    height: 144,
-                    child: FittedBox(
-                      child: V2SpotArt(Icons.delivery_dining_rounded),
-                    ),
-                  ),
-                ),
+                Center(child: _bigIcon(Icons.delivery_dining_rounded)),
                 const SizedBox(height: 24),
                 Text(
                   'New delivery',
@@ -505,24 +497,58 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
   String get _shopName =>
       '${widget.runtime.businesses.where((b) => b['id'] == widget.runtime.auth.session?.vendorId).firstOrNull?['name'] ?? 'Your shop'}';
 
-  /// Deliveries finished today.
-  int get _doneToday {
-    final now = DateTime.now();
-    bool today(Object? raw) {
-      final d = DateTime.tryParse('${raw ?? ''}')?.toLocal();
-      return d != null &&
-          d.year == now.year &&
-          d.month == now.month &&
-          d.day == now.day;
-    }
+  /// The branch the rider works from, shown only when the shop has more
+  /// than one to choose from.
+  String? get _branchName {
+    if (c.branches.length < 2) return null;
+    final id = c.availability?['branch_id'];
+    final name = c.branches
+        .where((b) => b['id'] == id)
+        .firstOrNull?['display_name'];
+    return name == null || '$name'.trim().isEmpty ? null : '$name';
+  }
 
-    return c.missions
-        .where(
-          (m) =>
-              m['stage'] == 'COMPLETED' &&
-              today(jsonObject(m['mission'])['updated_at']),
-        )
-        .length;
+  /// The shop's logo, read once for the header.
+  Uint8List? _logo;
+  bool _logoAsked = false;
+  Future<void> _loadLogo() async {
+    if (_logoAsked) return;
+    _logoAsked = true;
+    final brands = SettingsController(
+      widget.runtime.backend,
+      SettingsKind.brands,
+    );
+    try {
+      await brands.load();
+      final brand = brands.rows.firstOrNull;
+      final ref = (brand?['media_refs'] as List? ?? const [])
+          .map(jsonObject)
+          .where((e) => e['kind'] == 'LOGO')
+          .firstOrNull?['media_ref']
+          ?.toString();
+      if (brand == null || ref == null) return;
+      final bytes = await widget.runtime.backend.client.mediaFile(
+        ref,
+        'BRAND',
+        '${brand['id']}',
+      );
+      if (mounted) setState(() => _logo = bytes);
+    } catch (_) {
+      // No logo: the header shows the shop's initials.
+    } finally {
+      brands.dispose();
+    }
+  }
+
+  /// A big, calm icon on a soft circle, for empty and alert screens.
+  Widget _bigIcon(IconData icon) {
+    final st = SettingsStyle(context);
+    return Container(
+      width: 120,
+      height: 120,
+      decoration: BoxDecoration(color: st.tint, shape: BoxShape.circle),
+      child: Icon(icon, size: 60, color: st.teal),
+    );
   }
 
   bool get _availabilityLocked {
@@ -622,12 +648,25 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
 
   /// Shop name and today's count on the left, chat and the rider on the right.
   Widget _homeHeader(SettingsStyle st) {
-    final done = _doneToday;
+    unawaited(_loadLogo());
+    final branch = _branchName;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: _floating(st, 20),
       child: Row(
         children: [
+          // The shop's logo beside its name; the circle on the right is you.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: _logo == null
+                  ? GrowAvatar(_shopName, size: 40)
+                  : Image.memory(_logo!, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -639,15 +678,15 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   overflow: TextOverflow.ellipsis,
                   style: st.t(16, w: FontWeight.w700),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  done == 0
-                      ? 'No deliveries yet today'
-                      : done == 1
-                      ? '1 delivery today'
-                      : '$done deliveries today',
-                  style: st.t(13, c: st.muted),
-                ),
+                if (branch != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    branch,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: st.t(13, c: st.muted),
+                  ),
+                ],
               ],
             ),
           ),
@@ -665,7 +704,15 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () => setState(() => _tab = 2),
-              child: GrowAvatar(_shopName, size: 40),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: st.tint,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.person_rounded, size: 22, color: st.teal),
+              ),
             ),
           ),
         ],
@@ -686,7 +733,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
             button: true,
             label: 'Go online',
             child: Material(
-              color: locked ? st.line : st.teal,
+              color: locked ? st.muted.withValues(alpha: .18) : st.teal,
               shape: const CircleBorder(),
               elevation: locked ? 0 : 6,
               shadowColor: st.teal.withValues(alpha: .5),
@@ -706,13 +753,26 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                               color: Colors.white,
                             ),
                           )
-                        : Text(
-                            'GO',
-                            style: st.t(
-                              24,
-                              w: FontWeight.w800,
-                              c: locked ? st.muted : Colors.white,
-                            ),
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'GO',
+                                style: st.t(
+                                  24,
+                                  w: FontWeight.w800,
+                                  c: locked
+                                      ? st.muted.withValues(alpha: .7)
+                                      : Colors.white,
+                                ),
+                              ),
+                              if (locked)
+                                Icon(
+                                  Icons.lock_rounded,
+                                  size: 14,
+                                  color: st.muted.withValues(alpha: .7),
+                                ),
+                            ],
                           ),
                   ),
                 ),
@@ -840,11 +900,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
       child: Column(
         children: [
-          SizedBox(
-            width: 168,
-            height: 144,
-            child: FittedBox(child: V2SpotArt(icon)),
-          ),
+          _bigIcon(icon),
           const SizedBox(height: 20),
           Text(
             title,
