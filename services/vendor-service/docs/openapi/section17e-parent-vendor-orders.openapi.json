@@ -1220,7 +1220,12 @@
             "description": "Nothing is waiting for an answer."
           }
         },
-        "summary": "The customer answers 'Did you get your order?' for a delivery the shop marked done itself. Yes completes the order and the shop is paid; a problem keeps the money held for Karryam support."
+        "summary": "The customer answers 'Did you get your order?' for a delivery the shop marked done itself. Yes completes the order and the shop is paid; a problem keeps the money held for Karryam support.",
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ]
       }
     },
     "/vendor/commerce/orders/{vendorOrderId}/shop-delivered": {
@@ -1256,7 +1261,12 @@
             "description": "The order isn't on its way."
           }
         },
-        "summary": "The shop's own rider (without the app) delivered the order. It shows as delivered and waits for the customer to confirm before the shop is paid; with no answer it confirms itself after 24 hours."
+        "summary": "The shop's own rider (without the app) delivered the order. It shows as delivered and waits for the customer to confirm before the shop is paid; with no answer it confirms itself after 24 hours.",
+        "security": [
+          {
+            "vendorStaffBearer": []
+          }
+        ]
       }
     },
     "/commerce/orders": {
