@@ -74,7 +74,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     value: 1,
     duration: const Duration(milliseconds: 220),
   );
-  int _tab = 0;
+
+  /// Opens on the screen that matches this person's job: Home for those who
+  /// handle orders, Earnings for finance, the menu for kitchen and stock
+  /// staff, otherwise More.
+  late int _tab = () {
+    final rt = widget.runtime;
+    if (rt.can('vendor.orders.read')) return 0;
+    if (rt.can('vendor.finance.read')) return 3;
+    if (rt.canAny(const ['vendor.food.catalogue.read', 'vendor.shop.read'])) {
+      return 2;
+    }
+    return 4;
+  }();
   final _status = GlobalKey<V2OpenCardState>();
   bool _scrolled = false;
   final _navVisible = ValueNotifier<bool>(true);
@@ -634,7 +646,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             onTap: _select,
             food: c.food,
             hidden: {
-              if (!widget.runtime.can('vendor.orders.read')) 1,
+              if (!widget.runtime.can('vendor.orders.read')) ...{0, 1},
               if (!widget.runtime.canAny(const [
                 'vendor.food.catalogue.read',
                 'vendor.shop.read',
@@ -781,11 +793,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         menuEmpty:
             c.catalogueLoaded && c.foodEntries.isEmpty && c.shopEntries.isEmpty,
         onRating: c.branch == null ? null : _openReviews,
-        onAddMenu: _quickActions().first.onTap,
+        onAddMenu: _quickActions().any((a) => a.onTap == _addAction)
+            ? _addAction
+            : null,
       ),
       const V2Rule(),
       // 2. Everyday jobs.
-      V2ActionRow(_quickActions()),
+      if (_quickActions() case final actions when actions.isNotEmpty)
+        V2ActionRow(actions),
       const V2Rule(),
       // 3. New requests need a decision now; live orders are under way.
       if (_new.isNotEmpty) ...[
@@ -1347,35 +1362,55 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
 
   /// The four jobs a vendor does most, done right here.
-  List<V2QuickAction> _quickActions() => [
-    V2QuickAction(
-      Icons.add_circle_outline_rounded,
-      c.food ? 'Add item' : 'Add product',
-      c.branchId == null
-          ? () {}
-          : !c.food
-          ? _addShopProduct
-          : c.shop
-          ? _addItem
-          : _addDish,
-    ),
-    c.food
-        ? V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
-        : V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
-    if (!_underReview)
-      _status.currentState?.isOpen == false
-          ? V2QuickAction(
-              Icons.play_circle_outline_rounded,
-              'Resume',
-              () => _status.currentState?.resume(),
-            )
-          : V2QuickAction(
-              Icons.pause_circle_outline_rounded,
-              'Pause',
-              () => _status.currentState?.openSheet(),
-            ),
-    V2QuickAction(Icons.account_balance_wallet_outlined, 'Withdraw', _withdraw),
-  ];
+  /// Adds a dish or product: the first quick action and the empty chart's
+  /// "Add your menu" link.
+  VoidCallback get _addAction => c.branchId == null
+      ? () {}
+      : !c.food
+      ? _addShopProduct
+      : c.shop
+      ? _addItem
+      : _addDish;
+
+  /// The everyday jobs, each only for staff whose role can do it.
+  List<V2QuickAction> _quickActions() {
+    final rt = widget.runtime;
+    return [
+      if (c.food
+          ? rt.can('vendor.food.catalogue.manage')
+          : rt.canAny(const [
+              'vendor.shop.catalogue.manage',
+              'vendor.shop.listings.manage',
+            ]))
+        V2QuickAction(
+          Icons.add_circle_outline_rounded,
+          c.food ? 'Add item' : 'Add product',
+          _addAction,
+        ),
+      if (c.food && rt.can('vendor.food.operations.manage'))
+        V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
+      else if (!c.food && rt.can('vendor.shop.inventory.read'))
+        V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
+      if (!_underReview && rt.can('vendor.branch.settings.manage'))
+        _status.currentState?.isOpen == false
+            ? V2QuickAction(
+                Icons.play_circle_outline_rounded,
+                'Resume',
+                () => _status.currentState?.resume(),
+              )
+            : V2QuickAction(
+                Icons.pause_circle_outline_rounded,
+                'Pause',
+                () => _status.currentState?.openSheet(),
+              ),
+      if (rt.can('vendor.finance.withdraw'))
+        V2QuickAction(
+          Icons.account_balance_wallet_outlined,
+          'Withdraw',
+          _withdraw,
+        ),
+    ];
+  }
 
   Future<void> _soldOut() async {
     if (!c.catalogueLoaded) await c.loadCatalogue();

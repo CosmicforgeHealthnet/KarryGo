@@ -59,11 +59,35 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
         widget.runtime.permissions = null;
       }
       unawaited(widget.runtime.loadBusinesses());
-      if (!widget.runtime.can('vendor.business.read')) {
+      final rt = widget.runtime;
+      // Anything that is work at the shop itself. A person with none of it
+      // but who delivers is a rider; with none of it at all, they have no
+      // role that opens anything yet.
+      final shopWork =
+          rt.permissions != null &&
+          rt.canAny(const [
+            'vendor.orders.read',
+            'vendor.food.catalogue.read',
+            'vendor.shop.read',
+            'vendor.finance.read',
+            'vendor.crm.read',
+            'vendor.inventory.read',
+            'vendor.production.read',
+            'vendor.purchasing.read',
+            'vendor.marketing.read',
+            'vendor.promotions.read',
+            'vendor.onboarding.read',
+          ]);
+      if (rt.permissions != null && !shopWork) {
         if (mounted) setState(() => _limited = true);
         return;
       }
       if (mounted && _limited) setState(() => _limited = false);
+      // Setup is the owner's job: staff who can't see it go straight in.
+      if (!rt.can('vendor.onboarding.read')) {
+        if (mounted) setState(() => _active = true);
+        return;
+      }
       final business = await app.businessApi.getBusinessesBusinessId(
         businessId: app.scope.vendorId!,
       );
