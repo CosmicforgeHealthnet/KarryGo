@@ -403,12 +403,12 @@ func Load() (Config, error) {
 		CustomerServiceURL:              os.Getenv("DISPATCH_CUSTOMER_SERVICE_URL"),
 		CustomerServiceSecret:           []byte(os.Getenv("DISPATCH_CUSTOMER_SERVICE_SECRET")),
 		CustomerStandingEnforced:        getEnvBool("DISPATCH_CUSTOMER_STANDING_ENFORCED", false),
-		HandoverSecret:                  []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		HandoverSecret:                  []byte(getEnv(sharedKey("HANDOVER_CODE_SECRET"), "development-handover-code-secret")),
 		TrackTokenSecret:                []byte(getEnv("DISPATCH_TRACK_TOKEN_SECRET", "development-dispatch-track-token-secret")),
 		AvailabilityRadiusKM:            getEnvFloat("DISPATCH_AVAILABILITY_RADIUS_KM", 10),
 		RoutesAPIKey:                    os.Getenv("DISPATCH_ROUTES_API_KEY"),
-		FleetServiceURL:                 getEnv("FLEET_PARTNER_SERVICE_URL", ""),
-		FleetServiceSecret:              []byte(getEnv("FLEET_PARTNER_SERVICE_SECRET", "")),
+		FleetServiceURL:                 getEnv(sharedKey("FLEET_PARTNER_SERVICE_URL"), ""),
+		FleetServiceSecret:              []byte(getEnv(sharedKey("FLEET_PARTNER_SERVICE_SECRET"), "")),
 		FleetEventsConsumerEnabled:      getEnvBool("DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED", false),
 		VendorServiceSecret:             []byte(getEnv("VENDOR_SERVICE_SECRET", "")),
 		VerificationServiceSecret:       []byte(getEnv("VERIFICATION_SERVICE_SECRET", "")),
@@ -419,8 +419,8 @@ func Load() (Config, error) {
 		CommerceEventDeliveryEnabled:    getEnvBool("DISPATCH_COMMERCE_EVENT_DELIVERY_ENABLED", false),
 		CommerceEventDeliveryPath:       getEnv("DISPATCH_COMMERCE_EVENT_DELIVERY_PATH", "/api/v1/internal/dispatch/v1/commerce/events"),
 		CommerceQuoteTTL:                time.Duration(getEnvInt("COMMERCE_QUOTE_TTL_SECONDS", 900)) * time.Second,
-		FleetServiceCaller:              getEnv("FLEET_PARTNER_SERVICE_CALLER", "driver-dispatch-delivery-service"),
-		FleetServiceTimeout:             time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
+		FleetServiceCaller:              getEnv(sharedKey("FLEET_PARTNER_SERVICE_CALLER"), "driver-dispatch-delivery-service"),
+		FleetServiceTimeout:             time.Duration(getEnvInt(sharedKey("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS"), 5)) * time.Second,
 		RouteServiceabilityEnabled:      getEnvBool("DISPATCH_ROUTE_SERVICEABILITY_ENABLED", false),
 		PackagePolicyEnabled:            getEnvBool("DISPATCH_PACKAGE_POLICY_ENABLED", false),
 
@@ -516,7 +516,7 @@ func Load() (Config, error) {
 		OrganizationProvidersKillSwitch:       getEnvBool("DISPATCH_ORGANIZATION_PROVIDERS_KILL_SWITCH", false),
 		ProviderOrganizationOffersEnabled:     getEnvBool("DISPATCH_PROVIDER_ORGANIZATION_OFFERS_ENABLED", false),
 		ProviderCompanyAssignmentsEnabled:     getEnvBool("DISPATCH_PROVIDER_COMPANY_ASSIGNMENTS_ENABLED", false),
-		ProviderOrganizationModeEnabled:       getEnvBool("PROVIDER_ORGANIZATION_MODE_ENABLED", false),
+		ProviderOrganizationModeEnabled:       getEnvBool(sharedKey("PROVIDER_ORGANIZATION_MODE_ENABLED"), false),
 
 		FleetRelayEnabled:       getEnvBool("DISPATCH_FLEET_RELAY_ENABLED", false),
 		FleetRelayBatchSize:     getEnvInt("DISPATCH_FLEET_RELAY_BATCH_SIZE", 20),
@@ -726,4 +726,16 @@ func requiredEnv(key string) (string, error) {
 	}
 
 	return value, nil
+}
+
+// sharedKey names a setting that every driver mode reads under the same
+// name. When the modes run together in driver-service each one reads its own
+// DISPATCH_-prefixed copy first, so they can hold different values (each mode
+// signs to Fleet as itself, for example). Run on its own, the unprefixed name
+// still works exactly as before.
+func sharedKey(key string) string {
+	if _, ok := os.LookupEnv("DISPATCH_" + key); ok {
+		return "DISPATCH_" + key
+	}
+	return key
 }

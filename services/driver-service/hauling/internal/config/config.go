@@ -299,7 +299,7 @@ func Load() Config {
 		ProviderRefreshSecret: []byte(os.Getenv("HAULING_PROVIDER_REFRESH_SECRET")),
 		ProviderOTPSecret:     []byte(os.Getenv("HAULING_PROVIDER_OTP_SECRET")),
 		CustomerTokenSecret:   []byte(os.Getenv("HAULING_CUSTOMER_TOKEN_SECRET")),
-		HandoverSecret:        []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		HandoverSecret:        []byte(getEnv(sharedKey("HANDOVER_CODE_SECRET"), "development-handover-code-secret")),
 		TrackTokenSecret:      []byte(getEnv("HAULING_TRACK_TOKEN_SECRET", "development-hauling-track-token-secret")),
 
 		AccessTokenTTL:  time.Duration(getEnvInt("HAULING_ACCESS_TOKEN_TTL_SECONDS", 3600)) * time.Second,
@@ -355,11 +355,11 @@ func Load() Config {
 		HaulingTypedFinancialVisibilityEnabled: getEnvBool("HAULING_TYPED_FINANCIAL_VISIBILITY_ENABLED", true),
 		HaulingManagedSettlementEnabled:        getEnvBool("HAULING_MANAGED_SETTLEMENT_ENABLED", false),
 
-		FleetServiceURL:                 os.Getenv("FLEET_PARTNER_SERVICE_URL"),
-		FleetServiceCaller:              getEnv("FLEET_PARTNER_SERVICE_CALLER", "driver-hauling-service"),
-		FleetServiceSecret:              []byte(os.Getenv("FLEET_PARTNER_SERVICE_SECRET")),
-		FleetServiceTimeout:             time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
-		ProviderOrganizationModeEnabled: getEnvBool("PROVIDER_ORGANIZATION_MODE_ENABLED", false),
+		FleetServiceURL:                 os.Getenv(sharedKey("FLEET_PARTNER_SERVICE_URL")),
+		FleetServiceCaller:              getEnv(sharedKey("FLEET_PARTNER_SERVICE_CALLER"), "driver-hauling-service"),
+		FleetServiceSecret:              []byte(os.Getenv(sharedKey("FLEET_PARTNER_SERVICE_SECRET"))),
+		FleetServiceTimeout:             time.Duration(getEnvInt(sharedKey("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS"), 5)) * time.Second,
+		ProviderOrganizationModeEnabled: getEnvBool(sharedKey("PROVIDER_ORGANIZATION_MODE_ENABLED"), false),
 
 		CapabilityMatchingEnabled:     getEnvBool("HAULING_CAPABILITY_MATCHING_ENABLED", false),
 		FailClosedTruckLookup:         getEnvBool("HAULING_FAIL_CLOSED_TRUCK_LOOKUP", false),
@@ -586,4 +586,16 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+// sharedKey names a setting that every driver mode reads under the same
+// name. When the modes run together in driver-service each one reads its own
+// HAULING_-prefixed copy first, so they can hold different values (each mode
+// signs to Fleet as itself, for example). Run on its own, the unprefixed name
+// still works exactly as before.
+func sharedKey(key string) string {
+	if _, ok := os.LookupEnv("HAULING_" + key); ok {
+		return "HAULING_" + key
+	}
+	return key
 }

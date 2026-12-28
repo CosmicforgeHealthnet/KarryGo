@@ -337,7 +337,7 @@ func Load() Config {
 		ProviderRefreshSecret:    []byte(os.Getenv("TAXI_PROVIDER_REFRESH_SECRET")),
 		ProviderOTPSecret:        []byte(os.Getenv("TAXI_PROVIDER_OTP_SECRET")),
 		CustomerTokenSecret:      []byte(os.Getenv("TAXI_CUSTOMER_TOKEN_SECRET")),
-		HandoverSecret:           []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		HandoverSecret:           []byte(getEnv(sharedKey("HANDOVER_CODE_SECRET"), "development-handover-code-secret")),
 		TaxiGoodsDeliveryEnabled: getEnvBool("TAXI_GOODS_DELIVERY_ENABLED", false),
 		TaxiGoodsPricingJSON:     os.Getenv("TAXI_GOODS_PRICING"),
 		TaxiGoodsHandoverSecret:  []byte(os.Getenv("TAXI_GOODS_HANDOVER_SECRET")),
@@ -382,11 +382,11 @@ func Load() Config {
 		AdminAccessPolicyKeysFile: os.Getenv("TAXI_ADMIN_ACCESS_POLICY_KEYS_FILE"),
 		MetricsAuthToken:          os.Getenv("TAXI_METRICS_AUTH_TOKEN"),
 
-		FleetServiceURL:                os.Getenv("FLEET_PARTNER_SERVICE_URL"),
+		FleetServiceURL:                os.Getenv(sharedKey("FLEET_PARTNER_SERVICE_URL")),
 		FleetServiceCaller:             getEnv("TAXI_FLEET_SERVICE_CALLER", "driver-taxi-service"),
-		FleetServiceSecret:             []byte(os.Getenv("FLEET_PARTNER_SERVICE_SECRET")),
+		FleetServiceSecret:             []byte(os.Getenv(sharedKey("FLEET_PARTNER_SERVICE_SECRET"))),
 		TaxiFleetEventsConsumerEnabled: getEnvBool("TAXI_FLEET_EVENTS_CONSUMER_ENABLED", false),
-		FleetServiceTimeout:            time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
+		FleetServiceTimeout:            time.Duration(getEnvInt(sharedKey("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS"), 5)) * time.Second,
 		TaxiFleetProviderWorkEnabled:   getEnvBool("TAXI_FLEET_PROVIDER_WORK_ENABLED", false),
 
 		ServiceProductsEnabled:        getEnvBool("TAXI_SERVICE_PRODUCTS_ENABLED", false),
@@ -711,4 +711,16 @@ func getEnvFloat(key string, fallback float64) float64 {
 		return fallback
 	}
 	return f
+}
+
+// sharedKey names a setting that every driver mode reads under the same
+// name. When the modes run together in driver-service each one reads its own
+// TAXI_-prefixed copy first, so they can hold different values (each mode
+// signs to Fleet as itself, for example). Run on its own, the unprefixed name
+// still works exactly as before.
+func sharedKey(key string) string {
+	if _, ok := os.LookupEnv("TAXI_" + key); ok {
+		return "TAXI_" + key
+	}
+	return key
 }

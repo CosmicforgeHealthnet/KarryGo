@@ -24,7 +24,7 @@ func ApplyMigrations(ctx context.Context, db *pgxpool.Pool) error {
 	if _, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS taxi_schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
 		return fmt.Errorf("create migration tracker: %w", err)
 	}
-	entries, err := os.ReadDir("migrations")
+	entries, err := os.ReadDir(migrationsDir())
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func ApplyMigrations(ctx context.Context, db *pgxpool.Pool) error {
 		if applied {
 			continue
 		}
-		migrationPath := filepath.Join("migrations", name)
+		migrationPath := filepath.Join(migrationsDir(), name)
 		migration, err := os.ReadFile(migrationPath)
 		if err != nil {
 			return fmt.Errorf("read migration %s: %w", migrationPath, err)
@@ -69,4 +69,15 @@ func ApplyMigrations(ctx context.Context, db *pgxpool.Pool) error {
 	}
 
 	return nil
+}
+
+// migrationsDir is where this mode's migration files are read from:
+// TAXI_MIGRATIONS_DIR, or "migrations" in the working directory. Run on its own
+// the mode starts in its own folder; driver-service starts one level up and
+// sets TAXI_MIGRATIONS_DIR to "taxi/migrations".
+func migrationsDir() string {
+	if dir := os.Getenv("TAXI_MIGRATIONS_DIR"); dir != "" {
+		return dir
+	}
+	return "migrations"
 }
