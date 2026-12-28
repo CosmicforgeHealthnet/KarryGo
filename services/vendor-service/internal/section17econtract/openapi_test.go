@@ -187,9 +187,10 @@ func TestSection17ERoutesEqualTheContract(t *testing.T) {
 
 	// Section 17's routes plus Section 18 lifecycle and Shop picking evidence
 	// routes, including the root-mounted authenticated logistics ingress.
-	// Plus the four order review routes.
-	if len(code) != 49 {
-		t.Fatalf("shared order routes=%d want 49: %v", len(code), sorted(code))
+	// Plus the four order review routes, and the shop-marked delivery pair
+	// (shop marks it delivered, customer answers).
+	if len(code) != 51 {
+		t.Fatalf("shared order routes=%d want 51: %v", len(code), sorted(code))
 	}
 	if strings.Join(sorted(code), "\n") != strings.Join(sorted(spec), "\n") {
 		t.Fatalf("code/spec drift\ncode=%v\nspec=%v", sorted(code), sorted(spec))

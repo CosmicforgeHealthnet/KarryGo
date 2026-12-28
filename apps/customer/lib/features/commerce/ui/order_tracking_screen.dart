@@ -1,4 +1,5 @@
 import 'food_live_map.dart';
+import 'own_rider_live_map.dart';
 import '../../../shared/trip/tracking_layout.dart';
 import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
@@ -183,16 +184,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         final delivery = order == null ? null : _liveDelivery(order);
         if (order != null && delivery != null) {
           return TrackingScaffold(
-            map: FoodLiveMap(
-              key: ValueKey('map-${delivery.missionRef}'),
-              missionRef: delivery.missionRef,
-              accessToken: widget.scope.controller.accessToken,
-              storeName: order.vendorOrders.isEmpty
-                  ? null
-                  : _storeName(order.vendorOrders.first),
-              shop: order.domain == CommerceDomain.shop.wire,
-              fill: true,
-            ),
+            map: delivery.ownRiderOnMap
+                ? OwnRiderLiveMap(delivery: delivery)
+                : FoodLiveMap(
+                    key: ValueKey('map-${delivery.missionRef}'),
+                    missionRef: delivery.missionRef,
+                    accessToken: widget.scope.controller.accessToken,
+                    storeName: order.vendorOrders.isEmpty
+                        ? null
+                        : _storeName(order.vendorOrders.first),
+                    shop: order.domain == CommerceDomain.shop.wire,
+                    fill: true,
+                  ),
             menu: [
               TrackingMenuItem(
                 Icons.help_outline_rounded,
@@ -235,6 +238,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   /// The delivery being tracked live on the map, while it is under way.
   OrderDelivery? _liveDelivery(ParentOrder order) {
     final delivery = order.activeDelivery;
+    if (delivery != null && delivery.ownRiderOnMap && !order.isTerminal) {
+      return delivery;
+    }
     if (delivery == null ||
         !delivery.isPlatform ||
         delivery.missionRef.isEmpty ||

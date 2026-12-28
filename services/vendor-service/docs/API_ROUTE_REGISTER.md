@@ -1784,6 +1784,7 @@ new plan version and a platform mission projection.
 | POST | /api/v1/vendor/delivery/rider/missions/{missionId}/actions/{action} | Apply a controlled lifecycle action | Assigned Rider; OCC + idempotency; secure actions handover-gated |
 | GET | /api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code | Show the rider's live pickup code for branch staff to check | Assigned Rider only, on the way to or at pickup; passed through from Dispatch, never stored or cached |
 | GET | /api/v1/vendor/delivery/rider/missions/{missionId}/return-code | Prepare and show the assigned rider live return code | Assigned Rider only after the rider explicitly starts returning; Dispatch owns issuance and renewal; no-store |
+| PUT | /api/v1/vendor/delivery/rider/missions/{missionId}/location | Assigned rider reports their live position while out on the delivery | Assigned Rider only, while on the road; latest position only; shown to the customer while the rider carries the order |
 | POST | /api/v1/vendor/fulfilment/vendor-missions/{missionId}/fallbacks | Start/recover pre-custody platform fallback | Vendor mission manager; OCC + idempotency |
 | GET | /api/v1/vendor/fulfilment/vendor-missions/fallbacks/{operationRef} | Inspect durable fallback linkage | Vendor mission manager in branch scope |
 

@@ -75,10 +75,14 @@ class OrderDelivery {
     this.failedAt,
     this.updatedAt,
     this.chatReference,
+    this.riderAt,
+    this.destination,
   });
 
   factory OrderDelivery.fromJson(Map<String, dynamic> json) {
     final rider = readMap(json, 'rider');
+    final riderAt = readMap(json, 'rider_location');
+    final destination = readMap(json, 'destination');
     return OrderDelivery(
       status: readString(json, 'status'),
       deliveryType: readString(json, 'delivery_type'),
@@ -104,6 +108,18 @@ class OrderDelivery {
       failedAt: readTime(json, 'failed_at'),
       updatedAt: readTime(json, 'updated_at'),
       chatReference: readOptionalString(json, 'chat_reference'),
+      riderAt: riderAt.isEmpty
+          ? null
+          : (
+              lat: readDouble(riderAt, 'latitude'),
+              lng: readDouble(riderAt, 'longitude'),
+            ),
+      destination: destination.isEmpty
+          ? null
+          : (
+              lat: readDouble(destination, 'latitude'),
+              lng: readDouble(destination, 'longitude'),
+            ),
     );
   }
 
@@ -138,6 +154,17 @@ class OrderDelivery {
 
   /// The customer's chat with the current rider, while one is shown.
   final String? chatReference;
+
+  /// Where the shop's own rider is, while they carry the order and their app
+  /// has reported recently. Karryam riders are tracked through Dispatch.
+  final ({double lat, double lng})? riderAt;
+
+  /// The drop-off the shop's own rider is heading to.
+  final ({double lat, double lng})? destination;
+
+  /// The shop's own rider is on the way and can be shown on a map.
+  bool get ownRiderOnMap =>
+      isVendorOwned && status == pickedUp && destination != null;
 
   /// A rider search or ride is still under way.
   bool get isActive => rank >= 0;

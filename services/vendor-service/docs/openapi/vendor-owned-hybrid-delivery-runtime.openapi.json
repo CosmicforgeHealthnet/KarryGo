@@ -272,6 +272,72 @@
         },
         "summary": "Prepare and read the assigned Vendor Rider return code"
       }
+    },
+    "/api/v1/vendor/delivery/rider/missions/{missionId}/location": {
+      "put": {
+        "operationId": "vendor_owned_hybrid_delivery_runtime_openapi_put_api_v1_vendor_delivery_rider_missions_missionId_location",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "missionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "properties": {
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "accuracy_m": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "heading": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 360
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Position kept; only the latest is stored and the customer sees it while the rider carries the order"
+          },
+          "404": {
+            "description": "Not assigned"
+          },
+          "409": {
+            "description": "The rider is not out on this delivery"
+          },
+          "422": {
+            "description": "Invalid position"
+          }
+        },
+        "summary": "The assigned Vendor Rider reports their live position"
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import '../../chat/ui/rider_chat_contacts.dart';
 import 'package:karryam_chat/karryam_chat.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -8,9 +9,11 @@ import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../settings/ui/business_switcher.dart';
 import 'rider_map.dart';
+import 'rider_qr_scanner.dart';
 import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
+import '../state/rider_location_sharer.dart';
 import '../state/rider_workspace_controller.dart';
 
 String riderActionLabel(String action) => switch (action) {
@@ -84,6 +87,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       if (_finished.contains('${m['stage']}')) m,
   ];
   Timer? checkIn;
+
+  /// Shares the rider's position with the customer while they're on a job.
+  late final _location = RiderLocationSharer(widget.runtime);
   @override
   void initState() {
     super.initState();
@@ -91,6 +97,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     if (widget.id == null) {
       WidgetsBinding.instance.addObserver(this);
       checkIn = Timer.periodic(const Duration(minutes: 10), (_) => c.checkIn());
+      if (!Platform.environment.containsKey('FLUTTER_TEST')) _location.start();
     }
   }
 
@@ -102,6 +109,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
   @override
   void dispose() {
     checkIn?.cancel();
+    _location.stop();
     WidgetsBinding.instance.removeObserver(this);
     c.dispose();
     super.dispose();
@@ -133,8 +141,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           saved['reason_code']?.toString() ??
           (mock ? 'Receiver could not be reached' : ''),
     );
-    // Only the 6-digit code: nobody types QR text by hand.
-    const method = 'OTP';
+    // The rider types the 6-digit code, or scans the customer's QR code.
     JsonObject? input = {};
     if (secure || action == 'receiver-unavailable') {
       input = await settingsSheet<JsonObject>(
@@ -159,6 +166,30 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                 ),
               ],
               const SizedBox(height: 20),
+              if (action == 'complete-delivery') ...[
+                SettingsAction(
+                  'Scan their QR code',
+                  icon: Icons.qr_code_scanner_rounded,
+                  secondary: true,
+                  onPressed: () async {
+                    final token = await scanDeliveryQr(context);
+                    if (token == null || !context.mounted) return;
+                    Navigator.pop(context, {
+                      'evidence': ?evidence,
+                      'method': 'QR',
+                      'credential': token,
+                    });
+                  },
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Or type the code they tell you',
+                  style: SettingsStyle(
+                    context,
+                  ).t(13, c: SettingsStyle(context).muted),
+                ),
+                const SizedBox(height: 6),
+              ],
               if (secure) ...[
                 TextField(
                   controller: credential,
@@ -167,9 +198,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   enableSuggestions: false,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: method == 'OTP'
-                        ? (action == 'return' ? 'Return code' : 'Delivery code')
-                        : 'QR code text',
+                    labelText: action == 'return'
+                        ? 'Return code'
+                        : 'Delivery code',
                   ),
                   onChanged: (_) => set(() {}),
                 ),
@@ -189,7 +220,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                           ? null
                           : () => Navigator.pop(context, {
                               'evidence': ?evidence,
-                              'method': method,
+                              'method': 'OTP',
                               'credential': credential.text,
                             }))
                     : reason.text.trim().isEmpty

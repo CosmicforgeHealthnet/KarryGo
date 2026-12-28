@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../data/commerce_delivery_handover_api.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
@@ -156,18 +157,80 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
   Widget build(BuildContext context) {
     final code = _deliveryCode;
     final loadingFirst = code == null && (_loading || _error == null);
+    final qr = code?.qrToken ?? '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: CosmicforgeLogisticsVerificationCodeCard(
-        title: 'Your delivery code',
-        subtitle:
-            'Give this code to your rider only after you receive your order.',
-        code: code?.code,
-        expiresAt: code?.expiresAt,
-        isLoading: loadingFirst || (_resending && code == null),
-        errorMessage: _error?.message,
-        onResend: widget.vendorOwned ? null : _resend,
-        canResend: !_resending,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CosmicforgeLogisticsVerificationCodeCard(
+            title: 'Your delivery code',
+            subtitle:
+                'Give this code to your rider only after you receive your order.',
+            code: code?.code,
+            expiresAt: code?.expiresAt,
+            isLoading: loadingFirst || (_resending && code == null),
+            errorMessage: _error?.message,
+            onResend: widget.vendorOwned ? null : _resend,
+            canResend: !_resending,
+          ),
+          if (qr.isNotEmpty)
+            Align(
+              child: TextButton.icon(
+                onPressed: () => _showQr(qr),
+                icon: const Icon(Icons.qr_code_2_rounded),
+                label: const Text('Show as QR code'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _showQr(String token) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Let your rider scan this',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Only after you have your order.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              // Always dark on white so any camera reads it, in dark mode too.
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: QrImageView(
+                  data: token,
+                  size: 220,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

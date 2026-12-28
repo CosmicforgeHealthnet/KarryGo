@@ -345,7 +345,28 @@ type CustomerDelivery struct {
 	// MissionRef is the delivery mission the customer's app resolves for the
 	// live map and the delivery code.
 	MissionRef string `json:"mission_ref,omitempty"`
+	// RiderLocation is where a vendor's own rider is, shared only while they
+	// carry the order and their app has reported recently.
+	RiderLocation *CustomerRiderLocation `json:"rider_location,omitempty"`
+	// Destination is the drop-off the vendor's own rider is heading to.
+	Destination *CustomerMapPoint `json:"destination,omitempty"`
 }
+
+// CustomerMapPoint is a position on the customer's map.
+type CustomerMapPoint struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+// CustomerRiderLocation is a vendor rider's last reported position.
+type CustomerRiderLocation struct {
+	CustomerMapPoint
+	Heading    *float64  `json:"heading,omitempty"`
+	RecordedAt time.Time `json:"recorded_at"`
+}
+
+// riderLocationFresh: an older position is hidden rather than shown as live.
+const riderLocationFresh = 3 * time.Minute
 
 // CustomerRider is the limited rider view shared while a delivery is active.
 type CustomerRider struct {
@@ -581,13 +602,18 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 		return out, nil
 	}
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (v.id) v.id, m.id, CASE WHEN m.status IN ('RETURN_REQUIRED','RETURNED') THEN COALESCE(rt.stage,m.status) ELSE m.status END, m.assigned_at, m.updated_at,
-		       COALESCE(NULLIF(br.display_name,''), b.display_name, '')
+		       COALESCE(NULLIF(br.display_name,''), b.display_name, ''),
+		       p.latitude, p.longitude, p.heading, p.recorded_at, d.latitude, d.longitude
 		  FROM commerce_vendor_orders v
 		  JOIN commerce_fulfilment_groups g ON g.parent_order_id = v.parent_order_id
 		  JOIN commerce_vendor_missions m ON m.group_id = g.id AND m.branch_id = v.branch_id
 		  LEFT JOIN commerce_vendor_mission_runtime rt ON rt.vendor_mission_id = m.id
 		  LEFT JOIN vendor_branches b ON b.id = m.branch_id AND b.business_id = m.business_id
 		  LEFT JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = m.business_id
+		  LEFT JOIN commerce_vendor_rider_positions p ON p.vendor_mission_id = m.id
+		  LEFT JOIN LATERAL (SELECT st.latitude, st.longitude FROM commerce_fulfilment_plan_stops st
+		                      WHERE st.plan_mission_id = m.plan_mission_id AND st.stop_type = 'DROPOFF'
+		                      ORDER BY st.sequence DESC LIMIT 1) d ON true
 		 WHERE v.id = ANY($1) AND m.assigned_staff_id IS NOT NULL
 		   AND m.status IN ('ASSIGNED','READY_FOR_PICKUP','CUSTODY_TRANSFERRED','OUT_FOR_DELIVERY','RETURN_REQUIRED','RETURNED')
 		 ORDER BY v.id, m.assigned_at DESC NULLS LAST, m.id`, vendorOrderIDs)
@@ -597,12 +623,26 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 	defer rows.Close()
 	for rows.Next() {
 		var vendorOrderID, missionID, status, business string
-		var assignedAt *time.Time
+		var assignedAt, recordedAt *time.Time
 		var updatedAt time.Time
-		if err = rows.Scan(&vendorOrderID, &missionID, &status, &assignedAt, &updatedAt, &business); err != nil {
+		var riderLat, riderLng, heading, dropLat, dropLng *float64
+		if err = rows.Scan(&vendorOrderID, &missionID, &status, &assignedAt, &updatedAt, &business,
+			&riderLat, &riderLng, &heading, &recordedAt, &dropLat, &dropLng); err != nil {
 			return nil, err
 		}
-		out[vendorOrderID] = ownRiderDelivery(missionID, status, business, assignedAt, updatedAt)
+		view := ownRiderDelivery(missionID, status, business, assignedAt, updatedAt)
+		// The rider's position is shared only while they carry the order.
+		if view.Status == DeliveryPickedUp && riderLat != nil && riderLng != nil && recordedAt != nil &&
+			time.Since(*recordedAt) < riderLocationFresh {
+			view.RiderLocation = &CustomerRiderLocation{
+				CustomerMapPoint: CustomerMapPoint{Latitude: *riderLat, Longitude: *riderLng},
+				Heading:          heading, RecordedAt: recordedAt.UTC(),
+			}
+		}
+		if view.Status == DeliveryPickedUp && dropLat != nil && dropLng != nil && (*dropLat != 0 || *dropLng != 0) {
+			view.Destination = &CustomerMapPoint{Latitude: *dropLat, Longitude: *dropLng}
+		}
+		out[vendorOrderID] = view
 	}
 	return out, rows.Err()
 }

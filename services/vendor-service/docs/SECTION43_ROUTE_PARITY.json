@@ -1,8 +1,8 @@
 {
   "section": "43 - API Contract Families",
-  "productionRouteCount": 932,
-  "openapiOperationCount": 942,
-  "uniqueOpenapiRouteCount": 932,
+  "productionRouteCount": 933,
+  "openapiOperationCount": 943,
+  "uniqueOpenapiRouteCount": 933,
   "registeredRoutes": [
     "DELETE /api/v1/commerce/carts/{cartId}/delivery-address",
     "DELETE /api/v1/commerce/carts/{cartId}/items",
@@ -894,6 +894,7 @@
     "PUT /api/v1/vendor/crm/loyalty/tiers",
     "PUT /api/v1/vendor/delivery/branches/{branchId}/policy",
     "PUT /api/v1/vendor/delivery/rider/availability",
+    "PUT /api/v1/vendor/delivery/rider/missions/{missionId}/location",
     "PUT /api/v1/vendor/food/items/{itemId}/availability",
     "PUT /api/v1/vendor/food/items/{itemId}/availability-source",
     "PUT /api/v1/vendor/food/items/{itemId}/branch-override",
@@ -1828,6 +1829,7 @@
     "PUT /api/v1/vendor/crm/loyalty/tiers",
     "PUT /api/v1/vendor/delivery/branches/{branchId}/policy",
     "PUT /api/v1/vendor/delivery/rider/availability",
+    "PUT /api/v1/vendor/delivery/rider/missions/{missionId}/location",
     "PUT /api/v1/vendor/food/items/{itemId}/availability",
     "PUT /api/v1/vendor/food/items/{itemId}/availability-source",
     "PUT /api/v1/vendor/food/items/{itemId}/branch-override",
@@ -1888,7 +1890,7 @@
     "Vendor Business": 273,
     "Vendor CRM": 122,
     "Vendor Catalogue": 163,
-    "Vendor Delivery": 32,
+    "Vendor Delivery": 33,
     "Vendor Inventory": 75,
     "Vendor Orders": 31,
     "Vendor Purchasing": 56

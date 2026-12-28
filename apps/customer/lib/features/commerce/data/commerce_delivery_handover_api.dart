@@ -7,6 +7,7 @@ class CommerceDeliveryCode {
     required this.code,
     this.expiresAt,
     this.attemptsRemaining,
+    this.qrToken = '',
   });
 
   factory CommerceDeliveryCode.fromJson(Map<String, dynamic> json) =>
@@ -16,11 +17,16 @@ class CommerceDeliveryCode {
         attemptsRemaining: int.tryParse(
           (json['attempts_remaining'] ?? '').toString(),
         ),
+        qrToken: (json['qr_token'] ?? '').toString(),
       );
 
   final String code;
   final DateTime? expiresAt;
   final int? attemptsRemaining;
+
+  /// What the rider scans instead of typing the code; empty when the delivery
+  /// service doesn't issue one.
+  final String qrToken;
 }
 
 class CommerceDeliveryCodeException implements Exception {

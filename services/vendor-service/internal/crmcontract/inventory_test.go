@@ -146,7 +146,7 @@ import (
 // Vendor Insights adds one read.
 // Account deletion requests add one command.
 // Restoring a removed food item adds one command.
-const ExpectedRouteCount = 932
+const ExpectedRouteCount = 933
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.

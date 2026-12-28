@@ -768,6 +768,7 @@ func RegisterRoutes(root *gin.RouterGroup, h *Handler, enabled bool) {
 	rider.POST("/missions/:missionId/actions/:action", h.executeRiderAction)
 	rider.GET("/missions/:missionId/pickup-code", h.riderPickupCode)
 	rider.GET("/missions/:missionId/return-code", h.riderReturnCode)
+	rider.PUT("/missions/:missionId/location", h.reportRiderLocation)
 }
 
 // riderPickupCode shows the assigned rider the code branch staff check before

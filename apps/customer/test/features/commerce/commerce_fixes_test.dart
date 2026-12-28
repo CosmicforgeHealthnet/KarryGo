@@ -181,6 +181,22 @@ void main() {
     expect(vo({'outcome': 'DISPUTED'}).shopDeliveryOutcome, 'DISPUTED');
   });
 
+  test('a shop rider on the way shows on the map with the drop-off', () {
+    OrderDelivery d(Map<String, dynamic> extra) => OrderDelivery.fromJson({
+      'status': 'picked_up',
+      'chat_reference': 'cvm_1',
+      ...extra,
+    });
+    final onMap = d({
+      'rider_location': {'latitude': 6.5, 'longitude': 3.3},
+      'destination': {'latitude': 6.6, 'longitude': 3.4},
+    });
+    expect(onMap.ownRiderOnMap, isTrue);
+    expect(onMap.riderAt?.lat, 6.5);
+    expect(onMap.destination?.lng, 3.4);
+    expect(d({}).ownRiderOnMap, isFalse);
+  });
+
   test('search hits out of stock or unavailable are not available', () {
     SearchHit hit(String status) =>
         SearchHit.fromJson({'name': 'x', 'availability_status': status});
