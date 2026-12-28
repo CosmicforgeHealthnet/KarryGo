@@ -7,6 +7,7 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../settings/ui/business_switcher.dart';
+import 'rider_map.dart';
 import '../../settings/ui/grow_kit.dart';
 import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
@@ -62,6 +63,26 @@ class RiderWorkspaceScreen extends StatefulWidget {
 class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     with WidgetsBindingObserver {
   late final c = RiderWorkspaceController(widget.runtime, id: widget.id);
+
+  /// The rider's own app (signed in as a rider only): Home, Jobs, Account.
+  bool get _shell => widget.onSignOut != null && widget.id == null;
+  int _tab = 0;
+
+  static const _finished = {
+    'COMPLETED',
+    'RETURNED',
+    'FAILED',
+    'FALLBACK_STARTED',
+    'FALLBACK_COMPLETED',
+  };
+  List<JsonObject> get _active => [
+    for (final m in c.missions)
+      if (!_finished.contains('${m['stage']}')) m,
+  ];
+  List<JsonObject> get _done => [
+    for (final m in c.missions)
+      if (_finished.contains('${m['stage']}')) m,
+  ];
   Timer? checkIn;
   @override
   void initState() {
@@ -219,6 +240,18 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       credential: input['credential'] as String?,
       reason: input['reason'] as String?,
     );
+    if (ok && (action == 'complete-delivery' || action == 'return')) {
+      if (!mounted) return;
+      await settingsFeedback(
+        context,
+        title: action == 'return' ? 'Back at the shop' : 'Delivered',
+        message: action == 'return'
+            ? 'The order is back with the shop.'
+            : 'Nice work. The customer has their order.',
+        success: true,
+      );
+      return;
+    }
     await feedback(ok);
   }
 
@@ -293,7 +326,140 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     );
   }
 
-  List<Widget> listPage() {
+  /// One job as a row: what's happening and where it's going.
+  Widget jobRow(JsonObject value) {
+    final mission = jsonObject(value['mission']);
+    final stops = (mission['stops'] as List? ?? const [])
+        .map(jsonObject)
+        .toList();
+    final drop = stops.where((x) => x['stop_type'] != 'PICKUP');
+    return SettingsRow(
+      riderStage(value['stage']),
+      subtitle: drop.isEmpty ? null : '${drop.last['address'] ?? ''}',
+      onTap: () => openJob(mission),
+    );
+  }
+
+  /// Home: the map, the on/off switch and the job in hand.
+  List<Widget> homeTab() {
+    final st = SettingsStyle(context);
+    final current = _active.firstOrNull;
+    final mission = current == null ? null : jsonObject(current['mission']);
+    final stops = mission == null
+        ? const <JsonObject>[]
+        : (mission['stops'] as List? ?? const []).map(jsonObject).toList();
+    final drop = stops.where((x) => x['stop_type'] != 'PICKUP').lastOrNull;
+    return [
+      const GrowTitle('Deliveries', subtitle: 'Your shop gives you the jobs.'),
+      const RiderLocationNotice(),
+      RiderMap(stops: stops, height: 300),
+      ...availabilityCard(),
+      if (current == null)
+        const GrowEmpty(
+          icon: Icons.delivery_dining_outlined,
+          title: 'No job right now',
+          message: 'Stay online. Your next delivery shows here.',
+        )
+      else
+        Container(
+          margin: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.all(20),
+          decoration: st.box(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Current job',
+                      style: st.t(13, w: FontWeight.w600, c: st.muted),
+                    ),
+                  ),
+                  if (_active.length > 1)
+                    GrowTag('${_active.length - 1} more', level: 0),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                riderStage(current['stage']),
+                style: st.t(20, w: FontWeight.w700),
+              ),
+              if (drop != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '${drop['address'] ?? ''}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: st.t(14, c: st.muted),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SettingsAction('Open job', onPressed: () => openJob(mission!)),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// Jobs: what's on now, then what's done.
+  List<Widget> jobsTab() => [
+    const GrowTitle('Jobs'),
+    if (c.missions.isEmpty && c.error == null)
+      const GrowEmpty(
+        icon: Icons.receipt_long_outlined,
+        title: 'No jobs yet',
+        message: 'Deliveries your shop gives you show here.',
+      ),
+    if (_active.isNotEmpty)
+      SettingsGroup(
+        title: 'Now',
+        children: [for (final m in _active) jobRow(m)],
+      ),
+    if (_done.isNotEmpty)
+      SettingsGroup(
+        title: 'Done',
+        children: [for (final m in _done) jobRow(m)],
+      ),
+  ];
+
+  /// Account: which business, switching, leaving, signing out.
+  List<Widget> accountTab() {
+    final st = SettingsStyle(context);
+    final current = widget.runtime.businesses
+        .where((b) => b['id'] == widget.runtime.auth.session?.vendorId)
+        .firstOrNull;
+    return [
+      const GrowTitle('Account'),
+      Container(
+        margin: const EdgeInsets.only(bottom: 24),
+        padding: const EdgeInsets.all(18),
+        decoration: st.box(),
+        child: Row(
+          children: [
+            GrowAvatar('${current?['name'] ?? 'Rider'}', size: 48),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${current?['name'] ?? 'Your shop'}',
+                    style: st.t(17, w: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('Rider', style: st.t(14, c: st.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      ...accountRows(),
+    ];
+  }
+
+  List<Widget> availabilityCard() {
     final st = SettingsStyle(context);
     final state = c.availability?['state'];
     final on = state == 'AVAILABLE' || state == 'BUSY';
@@ -309,12 +475,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                         .isNotEmpty ==
                     true);
     return [
-      const GrowTitle(
-        'My delivery jobs',
-        subtitle: 'Deliveries your shop has given you.',
-      ),
       Container(
-        margin: const EdgeInsets.only(bottom: 28),
+        margin: const EdgeInsets.only(bottom: 24),
         padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
         decoration: on
             ? BoxDecoration(
@@ -364,6 +526,16 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           action: locked ? null : 'Try again',
           onAction: availability,
         ),
+    ];
+  }
+
+  List<Widget> listPage() {
+    return [
+      const GrowTitle(
+        'My delivery jobs',
+        subtitle: 'Deliveries your shop has given you.',
+      ),
+      ...availabilityCard(),
       if (c.missions.isEmpty && c.error == null)
         const GrowEmpty(
           icon: Icons.delivery_dining_outlined,
@@ -373,27 +545,15 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       else if (c.missions.isNotEmpty)
         SettingsGroup(
           title: 'Your jobs',
-          children: [
-            for (final value in c.missions)
-              () {
-                final mission = jsonObject(value['mission']);
-                final stops = (mission['stops'] as List? ?? const [])
-                    .map(jsonObject)
-                    .toList();
-                final drop = stops.where((x) => x['stop_type'] != 'PICKUP');
-                return SettingsRow(
-                  riderStage(value['stage']),
-                  subtitle: drop.isEmpty
-                      ? null
-                      : '${drop.last['address'] ?? ''}',
-                  onTap: () => openJob(mission),
-                );
-              }(),
-          ],
+          children: [for (final value in c.missions) jobRow(value)],
         ),
+    ];
+  }
+
+  List<Widget> accountRows() {
+    return [
       if (widget.onSignOut != null)
         SettingsGroup(
-          title: 'Account',
           children: [
             if (widget.runtime.businesses.length > 1)
               SettingsRow(
@@ -411,7 +571,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   'You\u2019ll stop getting their deliveries straight away. They can invite you again later.',
                   danger: true,
                 );
-                if (!sure || !context.mounted) return;
+                if (!sure || !mounted) return;
                 try {
                   await widget.runtime.backend.accessApi.request(
                     'POST',
@@ -419,9 +579,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   );
                   await widget.onSignOut!();
                 } catch (e) {
-                  if (context.mounted) {
+                  if (mounted) {
                     await settingsFeedback(
-                      context,
+                      this.context,
                       title: 'Couldn\u2019t leave',
                       message: '$e',
                     );
@@ -448,17 +608,43 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
         subtitle: done ? 'This job is finished.' : 'Follow the steps below.',
         trailing: done ? const GrowTag('Done', level: 0) : null,
       ),
+      // The code is what the rider needs most right now: above the map.
+      if (c.pickupCode != null || c.pickupCodeError != null)
+        code(
+          'Your pickup code',
+          c.pickupCode,
+          c.pickupCodeError,
+          'Show this to the shop staff before they hand you the order.',
+        ),
+      if (c.returnCode != null || c.returnCodeError != null)
+        code(
+          'Your return code',
+          c.returnCode,
+          c.returnCodeError,
+          'Use this to confirm the return when you’re back at the shop.',
+        ),
+      if (!done) RiderMap(stops: stops, height: 240),
       if (stops.isNotEmpty)
         SettingsGroup(
           title: 'Route',
           children: [
             for (final (i, stop) in stops.indexed)
-              SettingsRow(switch ('${stop['stop_type']}') {
-                'PICKUP' => 'Pick up',
-                'DROPOFF' || 'DELIVERY' || 'RECEIVER' => 'Deliver to',
-                'RETURN' => 'Return to',
-                _ => 'Stop ${i + 1}',
-              }, subtitle: '${stop['address'] ?? 'No address given'}'),
+              SettingsRow(
+                switch ('${stop['stop_type']}') {
+                  'PICKUP' => 'Pick up',
+                  'DROPOFF' || 'DELIVERY' || 'RECEIVER' => 'Deliver to',
+                  'RETURN' => 'Return to',
+                  _ => 'Stop ${i + 1}',
+                },
+                subtitle: '${stop['address'] ?? 'No address given'}',
+                trailingWidget: done
+                    ? null
+                    : TextButton.icon(
+                        onPressed: () => openDirections(context, stop),
+                        icon: const Icon(Icons.near_me_rounded, size: 18),
+                        label: const Text('Directions'),
+                      ),
+              ),
           ],
         ),
       if (value['receiver_unavailable_reason'] != null)
@@ -474,20 +660,6 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
             hub: hub,
             missionId: mission['vendor_mission_id']?.toString() ?? widget.id!,
           ),
-        ),
-      if (c.pickupCode != null || c.pickupCodeError != null)
-        code(
-          'Your pickup code',
-          c.pickupCode,
-          c.pickupCodeError,
-          'Show this to the shop staff before they hand you the order.',
-        ),
-      if (c.returnCode != null || c.returnCodeError != null)
-        code(
-          'Your return code',
-          c.returnCode,
-          c.returnCodeError,
-          'Use this to confirm the return when you’re back at the shop.',
         ),
       if (c.attempt.pending != null)
         GrowNotice(
@@ -523,7 +695,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                     : ChatHeaderButton(hub: widget.runtime.riderChat!),
               ),
           ],
-          bottom: steps.isEmpty
+          bottom: _shell
+              ? _RiderTabs(
+                  selected: _tab,
+                  onTap: (i) => setState(() => _tab = i),
+                )
+              : steps.isEmpty
               ? null
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -551,7 +728,13 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   action: c.busy || c.loading ? null : 'Try again',
                   onAction: c.load,
                 ),
-              if (widget.id == null)
+              if (_shell)
+                ...switch (_tab) {
+                  0 => homeTab(),
+                  1 => jobsTab(),
+                  _ => accountTab(),
+                }
+              else if (widget.id == null)
                 ...listPage()
               else if (c.record != null)
                 ...jobPage(c.record!),
@@ -561,4 +744,61 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       );
     },
   );
+}
+
+/// The rider's own tabs: Home, Jobs, Account.
+class _RiderTabs extends StatelessWidget {
+  const _RiderTabs({required this.selected, required this.onTap});
+  final int selected;
+  final ValueChanged<int> onTap;
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    Widget item(int i, IconData off, IconData on, String label) {
+      final active = i == selected;
+      final color = active ? st.teal : st.muted;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => onTap(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(active ? on : off, color: color, size: 26),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        item(0, Icons.map_outlined, Icons.map_rounded, 'Home'),
+        item(
+          1,
+          Icons.receipt_long_outlined,
+          Icons.receipt_long_rounded,
+          'Jobs',
+        ),
+        item(2, Icons.person_outline_rounded, Icons.person_rounded, 'Account'),
+      ],
+    );
+  }
 }

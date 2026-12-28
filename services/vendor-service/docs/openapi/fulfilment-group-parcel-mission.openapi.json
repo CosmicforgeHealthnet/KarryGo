@@ -830,6 +830,14 @@
           "business_id": {
             "type": "string"
           },
+          "latitude": {
+            "description": "Map position of the stop, for directions.",
+            "type": "number"
+          },
+          "longitude": {
+            "description": "Map position of the stop, for directions.",
+            "type": "number"
+          },
           "fulfilment_unit_id": {
             "description": "Set on pickup stops only.",
             "type": "string"

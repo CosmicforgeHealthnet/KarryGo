@@ -187,9 +187,10 @@ type Stop struct {
 	BusinessID string `json:"business_id,omitempty"`
 	BranchID   string `json:"branch_id,omitempty"`
 
-	Address   string  `json:"address,omitempty"`
-	Latitude  float64 `json:"-"`
-	Longitude float64 `json:"-"`
+	Address string `json:"address,omitempty"`
+	// The map position, so a rider can get directions to it.
+	Latitude  float64 `json:"latitude,omitempty"`
+	Longitude float64 `json:"longitude,omitempty"`
 }
 
 // PlanMission is one planned mission slot inside one plan version.

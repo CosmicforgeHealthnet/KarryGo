@@ -481,6 +481,10 @@ func TestIAM_SuspendReactivate_VersionConflictAndAuditTrail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invite target: %v", err)
 	}
+	// Invited staff only become members once they accept at sign-in.
+	if _, err := pool.Exec(ctx, `UPDATE vendor_staff SET status='active' WHERE id=$1`, target.ID); err != nil {
+		t.Fatalf("accept invitation: %v", err)
+	}
 
 	var sessionsRevoked bool
 	revoke := func(ctx context.Context, staffID, reason string) error { sessionsRevoked = true; return nil }
