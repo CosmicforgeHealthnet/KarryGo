@@ -27,6 +27,8 @@ var registeredRoutes = []struct {
 	{"POST", "/auth/verify"},
 	{"POST", "/auth/refresh"},
 	{"POST", "/auth/logout"},
+	{"GET", "/auth/businesses"},
+	{"POST", "/auth/switch"},
 	{"POST", "/auth/step-up/start"},
 	{"POST", "/auth/step-up/verify"},
 	{"GET", "/staff"},
