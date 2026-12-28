@@ -206,7 +206,10 @@ func (r *PostgresWalletRepository) postReferral(ctx context.Context, input Refer
 				SourceService:   "referral-service",
 				SourceReference: input.Reference,
 				IdempotencyKey:  input.IdempotencyKey,
-				Metadata:        map[string]interface{}{"reason": input.Reason},
+				// The owner referral-service addressed, kept because the posting
+				// may land in a driver's combined wallet: totals per addressed
+				// account stay exact for reconciliation.
+				Metadata: map[string]interface{}{"reason": input.Reason, "addressed_owner_id": input.OwnerID},
 			}, []walletmodels.LedgerEntry{
 				{AccountID: debit, Side: walletmodels.SideDebit, AmountKobo: input.AmountKobo, Currency: input.Currency, Memo: memo},
 				{AccountID: credit, Side: walletmodels.SideCredit, AmountKobo: input.AmountKobo, Currency: input.Currency, Memo: memo},
@@ -243,16 +246,23 @@ func (r *PostgresWalletRepository) GetReferralTotals(ctx context.Context, ownerT
 	}
 	currency = walletmodels.DefaultCurrency(currency)
 	totals := ReferralTotals{OwnerType: ownerType, OwnerID: ownerID}
-	err := r.db.QueryRow(ctx, `
+	// Postings addressed to this owner may sit in a driver's combined wallet,
+	// so search the whole group and count only what was addressed here.
+	group, err := r.ownerGroup(ctx, ownerType, ownerID)
+	if err != nil {
+		return ReferralTotals{}, err
+	}
+	err = r.db.QueryRow(ctx, `
 		SELECT
 			COALESCE(SUM(e.amount_kobo) FILTER (WHERE t.transaction_type = $4 AND e.side = 'credit'), 0),
 			COALESCE(SUM(e.amount_kobo) FILTER (WHERE t.transaction_type = $5 AND e.side = 'debit'), 0)
 		FROM ledger_entries e
 		JOIN ledger_transactions t ON t.id = e.transaction_id
 		JOIN wallet_accounts a ON a.id = e.account_id
-		WHERE a.owner_type = $1 AND a.owner_id = $2 AND a.currency = $3
-		  AND a.account_type IN ($6, $7)`,
-		ownerType, ownerID, currency, TransactionReferralCredit, TransactionReferralReversal, earningsType, promotionalType,
+		WHERE a.owner_type = $1 AND a.owner_id = ANY($8) AND a.currency = $3
+		  AND a.account_type IN ($6, $7)
+		  AND COALESCE(t.metadata->>'addressed_owner_id', a.owner_id) = $2`,
+		ownerType, ownerID, currency, TransactionReferralCredit, TransactionReferralReversal, earningsType, promotionalType, group,
 	).Scan(&totals.CreditedKobo, &totals.ReversedKobo)
 	if err != nil {
 		return ReferralTotals{}, err

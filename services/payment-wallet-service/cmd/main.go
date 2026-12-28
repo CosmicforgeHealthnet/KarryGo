@@ -244,6 +244,7 @@ func main() {
 		},
 		RegisterRoot: func(router *gin.Engine) {
 			walletAdmin.RegisterOn(router.Group(""))
+			wallethttp.RegisterDriverEventRoutes(router, walletService, cfg.DriverEventsSecrets)
 			walletCommands.Register(router)
 			financeReports.Register(router)
 		},

@@ -128,7 +128,7 @@ type ReferralEligibilityChecker interface {
 // fails closed: no answer from referral-service means no payout. Customers
 // cannot use it; they have no identity verification yet.
 func (s *WalletService) RequestReferralWithdrawal(ctx context.Context, input RequestWithdrawalInput) (walletmodels.Withdrawal, error) {
-	if !referralProviderTypes[input.ProviderType] {
+	if !referralProviderTypes[input.ProviderType] && input.ProviderType != walletmodels.ProviderTypeDriver {
 		return walletmodels.Withdrawal{}, apperrors.Forbidden("Referral earnings can only be withdrawn by drivers and riders.", nil)
 	}
 	if s.referralEligibility == nil || len(s.referralPepper) == 0 {
@@ -168,9 +168,16 @@ func (s *WalletService) RequestReferralWithdrawal(ctx context.Context, input Req
 	if err != nil {
 		return walletmodels.Withdrawal{}, err
 	}
+	actorType, actorID, err := s.referralActorFor(ctx, input.ProviderType, input.ProviderID)
+	if err != nil {
+		return walletmodels.Withdrawal{}, err
+	}
+	if actorID == "" {
+		return walletmodels.Withdrawal{}, referralIneligible(referralcontract.IneligibleUnknownAccount)
+	}
 	answer, err := s.referralEligibility.CheckWithdrawal(ctx, referralcontract.WithdrawalEligibilityRequest{
-		ActorType:       referralcontract.ActorTypeForWalletProvider(input.ProviderType),
-		ActorID:         input.ProviderID,
+		ActorType:       referralcontract.ActorTypeForWalletProvider(actorType),
+		ActorID:         actorID,
 		AmountKobo:      input.AmountKobo,
 		BankAccountHash: referralcontract.HashBankAccount(s.referralPepper, account.BankCode, account.AccountNumber),
 	})

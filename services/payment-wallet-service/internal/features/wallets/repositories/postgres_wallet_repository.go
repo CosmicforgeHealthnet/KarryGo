@@ -120,6 +120,10 @@ func (r *PostgresWalletRepository) ListWalletTransactionsBefore(ctx context.Cont
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
+	group, err := r.ownerGroup(ctx, ownerType, ownerID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT
 			t.reference,
@@ -128,15 +132,17 @@ func (r *PostgresWalletRepository) ListWalletTransactionsBefore(ctx context.Cont
 			e.amount_kobo,
 			e.currency,
 			e.memo,
-			e.created_at
+			e.created_at,
+			t.source_service
 		FROM ledger_entries e
 		JOIN ledger_transactions t ON t.id = e.transaction_id
 		JOIN wallet_accounts a ON a.id = e.account_id
-		WHERE a.owner_type = $1 AND a.owner_id = $2 AND e.currency = $3
+		WHERE a.owner_type = $1 AND a.owner_id = ANY($2) AND e.currency = $3
+			AND t.transaction_type <> $6
 			AND ($5::timestamptz IS NULL OR e.created_at < $5)
 		ORDER BY e.created_at DESC, e.id DESC
 		LIMIT $4
-	`, ownerType, ownerID, walletmodels.DefaultCurrency(currency), limit, before)
+	`, ownerType, group, walletmodels.DefaultCurrency(currency), limit, before, walletmodels.TransactionDriverWalletMerge)
 	if err != nil {
 		return nil, err
 	}
@@ -145,6 +151,7 @@ func (r *PostgresWalletRepository) ListWalletTransactionsBefore(ctx context.Cont
 	var transactions []walletmodels.WalletTransaction
 	for rows.Next() {
 		var transaction walletmodels.WalletTransaction
+		var sourceService string
 		if err := rows.Scan(
 			&transaction.Reference,
 			&transaction.TransactionType,
@@ -153,9 +160,11 @@ func (r *PostgresWalletRepository) ListWalletTransactionsBefore(ctx context.Cont
 			&transaction.Currency,
 			&transaction.Memo,
 			&transaction.CreatedAt,
+			&sourceService,
 		); err != nil {
 			return nil, err
 		}
+		transaction.ServiceLine = walletmodels.ServiceLineForSource(sourceService)
 		transactions = append(transactions, transaction)
 	}
 	return transactions, rows.Err()
@@ -713,6 +722,9 @@ func (r *PostgresWalletRepository) RequestWithdrawal(ctx context.Context, input 
 			return err
 		}
 		ownerType, ownerID, payableType := payableOwner(input.ProviderType, input.ProviderID)
+		if ownerID, err = lockAndResolveProviderOwner(ctx, tx, ownerType, ownerID); err != nil {
+			return err
+		}
 		if err := requireHolderMay(ctx, tx, ownerType, ownerID, true); err != nil {
 			return err
 		}
@@ -1266,7 +1278,11 @@ func (r *PostgresWalletRepository) accountBalance(ctx context.Context, ownerType
 	if accountType == "" {
 		return 0, nil
 	}
-	row := r.db.QueryRow(ctx, accountBalanceSQL()+` WHERE a.owner_type = $1 AND a.owner_id = $2 AND a.account_type = $3 AND a.currency = $4`, ownerType, ownerID, accountType, walletmodels.DefaultCurrency(currency))
+	group, err := r.ownerGroup(ctx, ownerType, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	row := r.db.QueryRow(ctx, accountBalanceSQL()+` WHERE a.owner_type = $1 AND a.owner_id = ANY($2) AND a.account_type = $3 AND a.currency = $4`, ownerType, group, accountType, walletmodels.DefaultCurrency(currency))
 	var balance int64
 	if err := row.Scan(&balance); err != nil {
 		return 0, err
@@ -1294,7 +1310,14 @@ func (r *PostgresWalletRepository) withTx(ctx context.Context, fn func(pgx.Tx) e
 	return nil
 }
 
+// ensureAccount returns (creating if needed) an owner's account. A provider
+// owner linked to a driver resolves to the driver's combined wallet, so every
+// posting addressed to a mode account lands there (see driver_wallet.go).
 func (r *PostgresWalletRepository) ensureAccount(ctx context.Context, tx pgx.Tx, ownerType string, ownerID string, accountType string, currency string, normalBalance string) (walletmodels.Account, error) {
+	ownerID, err := lockAndResolveProviderOwner(ctx, tx, ownerType, ownerID)
+	if err != nil {
+		return walletmodels.Account{}, err
+	}
 	id := uuid.NewString()
 	row := tx.QueryRow(ctx, `
 		INSERT INTO wallet_accounts (id, owner_type, owner_id, account_type, currency, normal_balance)
@@ -1612,10 +1635,10 @@ func (r *PostgresWalletRepository) GetTransactionPin(ctx context.Context, provid
 
 func (r *PostgresWalletRepository) CreateTransactionPin(ctx context.Context, providerType string, providerID string, pinHash string) (walletmodels.TransactionPin, error) {
 	row := r.db.QueryRow(ctx, `
-		INSERT INTO provider_transaction_pins (id, provider_type, provider_id, pin_hash)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO provider_transaction_pins (id, provider_type, provider_id, pin_hash, pin_set_at)
+		VALUES ($1, $2, $3, $4, now())
 		ON CONFLICT (provider_type, provider_id) DO UPDATE
-		SET pin_hash = EXCLUDED.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now()
+		SET pin_hash = EXCLUDED.pin_hash, failed_attempts = 0, locked_until = NULL, pin_set_at = now(), updated_at = now()
 		WHERE provider_transaction_pins.pin_hash = ''
 		RETURNING id::text, provider_type, provider_id, pin_hash, failed_attempts, locked_until, created_at, updated_at
 	`, uuid.NewString(), providerType, providerID, pinHash)
@@ -1631,7 +1654,8 @@ func (r *PostgresWalletRepository) CreateTransactionPin(ctx context.Context, pro
 func (r *PostgresWalletRepository) UpdateTransactionPin(ctx context.Context, providerType string, providerID string, pinHash string, failedAttempts int, lockedUntil *time.Time) (walletmodels.TransactionPin, error) {
 	row := r.db.QueryRow(ctx, `
 		UPDATE provider_transaction_pins
-		SET pin_hash = $3, failed_attempts = $4, locked_until = $5, updated_at = now()
+		SET pin_set_at = CASE WHEN pin_hash <> $3 THEN now() ELSE pin_set_at END,
+		    pin_hash = $3, failed_attempts = $4, locked_until = $5, updated_at = now()
 		WHERE provider_type = $1 AND provider_id = $2 AND pin_hash <> ''
 		RETURNING id::text, provider_type, provider_id, pin_hash, failed_attempts, locked_until, created_at, updated_at
 	`, providerType, providerID, pinHash, failedAttempts, lockedUntil)

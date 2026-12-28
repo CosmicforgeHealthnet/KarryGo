@@ -24,7 +24,8 @@ Every response uses the platform envelope:
 | Caller | Auth mode | Endpoints |
 |--------|-----------|-----------|
 | Customer app | Customer bearer token (`role=customer`, `service=customer`) | `/wallets/*`, `/topups` |
-| Provider apps (taxi / dispatch / hauling) | Provider bearer token (`service` = `taxi`\|`dispatch`\|`hauling`) | `/provider/*` |
+| Provider apps (taxi / dispatch / hauling) and the driver app | Provider bearer token (`service` = `taxi`\|`dispatch`\|`hauling`\|`driver`) | `/provider/*` |
+| driver-service | HMAC service auth, its own secret (`PAYMENT_WALLET_DRIVER_EVENTS_SECRET`) | `POST /internal/driver-events/v1/events` (root, not under the API base) |
 | Other backend services | HMAC service auth (`shared/go/serviceauth`) | `/internal/*` |
 | Paystack | Webhook signature (`x-paystack-signature`) | `/webhooks/paystack` |
 
@@ -84,6 +85,47 @@ provider tables with `provider_type = "customer"` (`funding_source = "customer_w
 - `GET /pin/status` → `{ pin_set }`; `POST /pin` `{ pin }` → `201 { pin_set: true }`; `PUT /pin` `{ current_pin, new_pin }` → `{ pin_set: true }`.
 
 ---
+
+## Combined driver wallet
+
+A driver who works in several modes has one wallet, `driver:<driver_id>`.
+driver-service announces each link between a driver and a mode account as
+`identity.driver.linked.v1`, delivered (HMAC-signed, as `driver-service`) to
+`POST /internal/driver-events/v1/events`. On each link the wallet, in one
+transaction:
+
+- records the link in `provider_identity_aliases` (permanent; an account can
+  belong to one driver only, a second driver gets `409`);
+- moves every balance of the mode wallet (`taxi:<id>`, `dispatch:<id>`,
+  `truck_provider:<id>`) into the driver wallet with balanced ledger
+  transfers (`transaction_type = driver_wallet_merge`). History is never edited;
+- moves bank accounts across (a duplicate of one the driver already has is
+  retired, and the most recently chosen default stays the default);
+- moves withdrawal history and any withdrawal in flight;
+- keeps the transaction PIN that was set most recently (`pin_set_at`); the
+  other stops working.
+
+Redelivering the event changes nothing. After the link:
+
+- **Writes:** anything addressed to the mode account (job settlement, managed
+  settlement, commerce release, referral credits) lands in the driver wallet.
+  Callers keep sending the identifiers they always have. `ensureAccount`
+  resolves the link under an advisory lock that linking also takes, so a
+  settlement racing the link is either moved or lands in the driver wallet.
+- **Reads:** balances and history cover the driver wallet plus every mode wallet
+  merged into it. The merge transfers are hidden from history, and each entry
+  carries `service_line` (`taxi`, `dispatch`, `hauling`).
+- **Provider endpoints:** the driver token (`service=driver`) and a linked mode
+  token both act as the driver.
+- **Restrictions:** a restriction on any mode wallet keeps applying to the
+  driver wallet. HQ adjustments to a merged mode wallet are refused; adjust the
+  driver wallet instead.
+- **Referral:** per-account referral totals stay exact (each posting records
+  the account it was addressed to). A referral cash-out by the driver is
+  checked against their first linked mode account.
+
+Outside development `PAYMENT_WALLET_DRIVER_EVENTS_SECRET` has no default; while
+it is unset the ingress refuses every caller.
 
 ## Provider endpoints (provider bearer)
 

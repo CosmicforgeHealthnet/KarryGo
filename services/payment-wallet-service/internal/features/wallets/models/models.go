@@ -15,6 +15,15 @@ const (
 	OwnerTypeJob      = "job"
 	OwnerTypePlatform = "platform"
 
+	// ProviderTypeDriver keys a driver's combined wallet ("driver:<id>"):
+	// one balance for every mode (taxi, dispatch, haulage) the driver works.
+	ProviderTypeDriver = "driver"
+
+	// TransactionDriverWalletMerge moves a mode wallet's balance into the
+	// driver's combined wallet when the two are linked. It is an internal
+	// transfer, so it is left out of the driver's transaction history.
+	TransactionDriverWalletMerge = "driver_wallet_merge"
+
 	AccountPaystackReceivable = "paystack_receivable"
 	AccountPaystackBalance    = "paystack_balance"
 	AccountCustomerAvailable  = "customer_available"
@@ -146,6 +155,22 @@ type WalletTransaction struct {
 	Currency        string    `json:"currency"`
 	Memo            string    `json:"memo"`
 	CreatedAt       time.Time `json:"created_at"`
+	// ServiceLine is the mode a job-related entry came from (taxi, dispatch,
+	// hauling), so a combined driver wallet can still be broken down by mode.
+	ServiceLine string `json:"service_line,omitempty"`
+}
+
+// ServiceLineForSource names the driver mode behind a ledger source service.
+func ServiceLineForSource(sourceService string) string {
+	switch sourceService {
+	case "taxi-service", "driver-taxi-service", "TAXI":
+		return "taxi"
+	case "dispatch-delivery-service", "driver-dispatch-delivery-service", "DISPATCH":
+		return "dispatch"
+	case "driver-hauling-service", "hauling-service", "HAULAGE", "HAULING":
+		return "hauling"
+	}
+	return ""
 }
 
 type ProviderBankAccount struct {

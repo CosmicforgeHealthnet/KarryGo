@@ -156,6 +156,17 @@ func (e Executor) adjustWallet(ctx context.Context, tx pgx.Tx, in admincommand.E
 	if h.version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
+	// A mode wallet combined into a driver's wallet holds no money any more;
+	// adjust the driver's wallet instead of leaving a stray balance here.
+	if h.ownerType == "provider" {
+		var combined bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM provider_identity_aliases WHERE owner_id=$1)`, h.ownerID).Scan(&combined); err != nil {
+			return admincommand.Transition{}, err
+		}
+		if combined {
+			return admincommand.Transition{}, admincommand.ErrRejected
+		}
+	}
 	// The executor requested and decides this adjustment; an active policy
 	// must govern the operation (a carried HQ approver must be someone else).
 	policy, err := hqApprovalSatisfies(ctx, tx, in, "", OperationWalletAdjustment, "")

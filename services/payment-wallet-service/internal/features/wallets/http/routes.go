@@ -33,7 +33,7 @@ func RegisterRoutes(group *gin.RouterGroup, service *walletusecases.WalletServic
 	customer.PUT("/pin", handler.CustomerChangeTransactionPin)
 
 	provider := group.Group("/provider")
-	provider.Use(providerBearerMiddleware(providerAccessSecrets))
+	provider.Use(providerBearerMiddleware(providerAccessSecrets), canonicalProviderMiddleware(service))
 	provider.GET("/banks", handler.SupportedBanks)
 	provider.GET("/earnings", handler.ProviderEarnings)
 	provider.GET("/transactions", handler.ProviderTransactions)

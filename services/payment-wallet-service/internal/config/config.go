@@ -19,6 +19,7 @@ type Config struct {
 	CustomerAccessTokenSecret  []byte
 	ProviderAccessTokenSecrets map[string][]byte
 	ServiceSecrets             serviceauth.Secrets
+	DriverEventsSecrets        serviceauth.Secrets
 
 	// MetricsAuthToken gates GET <api-base>/metrics. Empty means the route
 	// refuses every request: settlement backlog and reconciliation counts
@@ -118,7 +119,7 @@ func Load() Config {
 		// signs access tokens with. The hauling default mirrors
 		// HAULING_PROVIDER_TOKEN_SECRET in driver-hauling-service. Production must set
 		// matching values on both services explicitly.
-		ProviderAccessTokenSecrets: parseSecretMap(getEnv("PAYMENT_WALLET_PROVIDER_ACCESS_TOKEN_SECRETS", "taxi=development-taxi-access-token-secret,dispatch=development-dispatch-access-token-secret,hauling=development-hauling-provider-token-secret")),
+		ProviderAccessTokenSecrets: parseSecretMap(getEnv("PAYMENT_WALLET_PROVIDER_ACCESS_TOKEN_SECRETS", "taxi=development-taxi-access-token-secret,dispatch=development-dispatch-access-token-secret,hauling=development-hauling-provider-token-secret,driver=development-driver-access-token-secret")),
 		// driver-hauling-service signs with HAULING_PAYMENT_SECRET; the key must
 		// match that service's HMAC identity (driver-hauling-service) and secret.
 		// support-dispute-service signs with SUPPORT_DISPUTE_PAYMENT_SECRET (used
@@ -127,6 +128,10 @@ func Load() Config {
 		// referral-service signs with REFERRAL_WALLET_SECRET (referral rewards).
 		ServiceSecrets:   serviceauth.ParseSecrets(getEnv("PAYMENT_WALLET_SERVICE_SECRETS", "taxi-service=development-payment-wallet-service-secret,dispatch-delivery-service=development-payment-wallet-service-secret,driver-hauling-service=development-hauling-payment-secret,admin-backoffice-service=development-payment-wallet-service-secret,support-dispute-service=development-support-dispute-payment-secret,vendor-service=development-vendor-wallet-secret,referral-service=development-referral-wallet-secret")),
 		MetricsAuthToken: getEnv("PAYMENT_WALLET_METRICS_AUTH_TOKEN", ""),
+		// driver-service announces driver links (identity.driver.linked.v1) with
+		// its DRIVER_EVENTS_SECRET. It is kept apart from ServiceSecrets so that
+		// caller can reach the driver-event ingress and nothing else.
+		DriverEventsSecrets: driverEventsSecrets(getEnv("APP_ENV", "development")),
 
 		NotificationURL:    os.Getenv("PAYMENT_WALLET_NOTIFICATION_URL"),
 		NotificationSecret: []byte(os.Getenv("PAYMENT_WALLET_NOTIFICATION_SECRET")),
@@ -235,4 +240,15 @@ func parseSecretMap(value string) map[string][]byte {
 		secrets[service] = secret
 	}
 	return secrets
+}
+
+// driverEventsSecrets is driver-service's secret for the driver-event ingress.
+// That ingress moves balances between wallets, so outside development it has
+// no default: unset, it refuses every caller.
+func driverEventsSecrets(appEnv string) serviceauth.Secrets {
+	fallback := "development-driver-events-secret"
+	if appEnv != "development" && appEnv != "test" && appEnv != "local" {
+		fallback = ""
+	}
+	return serviceauth.Secrets{"driver-service": []byte(getEnv("PAYMENT_WALLET_DRIVER_EVENTS_SECRET", fallback))}
 }

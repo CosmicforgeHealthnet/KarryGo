@@ -150,7 +150,12 @@ there is no phone; it is safe to leave on. An account linked to another
 driver, or a second account in one mode, is not linked; it is recorded in
 `driver.driver_link_conflicts` for an operator. Links are never edited. Each
 link adds an `identity.driver.linked.v1` event to `driver.driver_outbox`,
-relayed when `DRIVER_EVENTS_URL` and `DRIVER_EVENTS_SECRET` are set.
+relayed when `DRIVER_EVENTS_URL` and `DRIVER_EVENTS_SECRET` are set. The
+event goes to payment-wallet-service (`DRIVER_EVENTS_URL` is its bare origin;
+the secret matches its `PAYMENT_WALLET_DRIVER_EVENTS_SECRET`), which combines
+the linked mode wallets into one driver balance. Its `provider_type` is the
+key the wallet uses for the mode account: `taxi`, `dispatch` or
+`truck_provider` (haulage).
 
 **Joining a mode** creates that mode's account for the driver's phone number
 (or email) exactly as that mode's own sign-in would, then hands over to that

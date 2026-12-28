@@ -35,6 +35,16 @@ type LinkedEvent struct {
 	LinkedAt     time.Time `json:"linked_at"`
 }
 
+// WalletProviderType is how payment-wallet addresses a mode account
+// ("<type>:<id>"): the provider_type each mode settles earnings under.
+// Haulage settles as "truck_provider", not "hauling".
+func WalletProviderType(line driverlink.Line) string {
+	if line == driverlink.Hauling {
+		return "truck_provider"
+	}
+	return string(line)
+}
+
 // LinkOutcome says what Link did.
 type LinkOutcome string
 
@@ -106,7 +116,7 @@ func (s *Service) tryLink(ctx context.Context, driverID string, line driverlink.
 	envelope, err := outbox.NewEnvelope(Producer, EventDriverLinked, "driver", driverID, 1, LinkedEvent{
 		DriverID:     driverID,
 		ServiceLine:  string(line),
-		ProviderType: string(line),
+		ProviderType: WalletProviderType(line),
 		ProviderID:   account.ProviderID,
 		LinkedBy:     source,
 		LinkedAt:     enrollment.LinkedAt.UTC(),

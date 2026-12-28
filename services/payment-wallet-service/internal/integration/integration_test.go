@@ -85,6 +85,13 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("clean test database: %v", err)
 	}
 
+	// Driver wallet links are permanent at runtime (a row trigger refuses
+	// UPDATE and DELETE) and their rollback is refused while any exist, so the
+	// suite clears them the same way, keeping it re-runnable.
+	if _, err := pool.Exec(context.Background(), "TRUNCATE provider_identity_aliases"); err != nil {
+		t.Fatalf("clean driver wallet links: %v", err)
+	}
+
 	// Truncating wipes the seeded permission/role/policy catalogue. Every
 	// migration that seeds it is idempotent, so replaying them in order
 	// restores exactly what a freshly migrated database would hold — including
