@@ -17,7 +17,7 @@ import (
 )
 
 // DefaultAddr is driver-service's own port.
-const DefaultAddr = ":8116"
+const DefaultAddr = ":8117"
 
 // Config says what to run and where.
 type Config struct {

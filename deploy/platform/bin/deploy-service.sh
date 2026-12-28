@@ -23,6 +23,9 @@ NEW_IMAGE="$2"
 # This hold has no environment-variable bypass. Lift only in a separately
 # reviewed transition after live consumer/receipt/rollback certification.
 [ "$SVC_KEY" != driver-dispatch-delivery-service ] || die "Dispatch transition BLOCKED: use the reviewed stop/migrate/verify/start recovery plan; no automated deploy or downgrade"
+# driver-service carries Dispatch, so the same hold applies. Its first start is
+# the reviewed cutover in docs/driver-merge-cutover.md, never this script.
+[ "$SVC_KEY" != driver-service ] || die "driver-service transition BLOCKED: it runs Dispatch; follow docs/driver-merge-cutover.md (no automated deploy or downgrade)"
 
 case "$NEW_IMAGE" in
   *:latest|*:staging) die "refusing a reusable tag ($NEW_IMAGE). Deploy an immutable :<commit> tag so it can be rolled back." ;;

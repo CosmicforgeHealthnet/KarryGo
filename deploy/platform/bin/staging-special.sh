@@ -29,7 +29,8 @@ assert_no_other_dispatch_consumers() {
       [ -z "$remaining" ] || die "cannot inspect existing container: $c"
       continue
     fi
-    case "$ref" in *driver-dispatch-delivery-service*|*dispatch-delivery*)
+    # driver-service runs Dispatch too (taxi, dispatch and hauling in one image).
+    case "$ref" in *driver-dispatch-delivery-service*|*dispatch-delivery*|*/driver-service:*)
       [ "$(docker inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' "$c")" = "false no" ] || die "another Dispatch consumer can run: $c";;
     esac
   done

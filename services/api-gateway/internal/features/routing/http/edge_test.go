@@ -78,7 +78,7 @@ func newFixture(t *testing.T, timeout time.Duration) *fixture {
 	upstreams := map[string]*recordingUpstream{}
 	origins := map[string]string{}
 	for _, name := range []string{models.UpstreamCustomer, models.UpstreamDispatch, models.UpstreamWallet,
-		models.UpstreamTaxi, models.UpstreamFleet} {
+		models.UpstreamTaxi, models.UpstreamFleet, models.UpstreamDriver} {
 		upstreams[name] = newUpstream(t, name)
 		origins[name] = upstreams[name].server.URL
 	}
@@ -119,6 +119,8 @@ func TestTheLongestPrefixOwnsThePath(t *testing.T) {
 		"/api/v1/payment-wallet/wallets/me":  models.UpstreamWallet,
 		"/api/v1/taxi/customer/bookings":     models.UpstreamTaxi,
 		"/fleet-partner/v1/organizations/o1": models.UpstreamFleet,
+		"/api/v1/driver/auth/start":          models.UpstreamDriver,
+		"/api/v1/driver/me":                  models.UpstreamDriver,
 	}
 	for path, want := range cases {
 		before := f.upstreams[want].count()

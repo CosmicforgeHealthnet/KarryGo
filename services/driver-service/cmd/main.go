@@ -3,7 +3,7 @@
 //
 // Settings:
 //
-//	DRIVER_HTTP_ADDR         combined listener (default :8116)
+//	DRIVER_HTTP_ADDR         combined listener (default :8117; 8116 is communication-service)
 //	DRIVER_MODES             modes to run, in order (default taxi,dispatch,hauling,driver)
 //	DRIVER_LEGACY_LISTENERS  keep old ports open, e.g. taxi=:8102,dispatch=:8103,hauling=:8104
 //

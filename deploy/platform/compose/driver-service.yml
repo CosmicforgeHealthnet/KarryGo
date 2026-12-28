@@ -1,0 +1,92 @@
+# driver-service: taxi, dispatch, hauling and the driver account in one
+# process. It replaces karrygo-taxi-service, karrygo-dispatch-delivery-service
+# and karrygo-hauling-service; see docs/driver-merge-cutover.md before using
+# this file. It is not in services.tsv until the cutover adds it.
+#
+# Nothing else on the server changes:
+#   * The container answers to the three old container names on karrygo-net
+#     (network aliases) and listens on their old ports (DRIVER_LEGACY_LISTENERS),
+#     so every caller, the api-gateway and Fleet reach it exactly as before,
+#     with no settings change. The old containers must be stopped first: two
+#     containers with one name on a network would split the traffic.
+#   * Each mode keeps its own database and Redis containers, which stay in the
+#     old compose projects (karrygo-taxi-db, karrygo-dispatch-delivery-db,
+#     karrygo-hauling-db, ...), so rolling back is stopping this container and
+#     starting the old ones.
+#   * The modes' settings come from modes.env, generated from the three old
+#     settings files by settings/driver-service.sh (bin/driver-service-env.py).
+#
+# New here: the driver account's database (karrygo-driver-db), schema driver.
+name: karrygo-driver-service
+
+services:
+  app:
+    extends:
+      file: common.yml
+      service: go-service
+    image: ${IMAGE:?IMAGE must name an immutable image (set by deploy-service.sh)}
+    container_name: karrygo-driver-service
+    env_file:
+      - /opt/karrygo/driver-service/modes.env
+      - /opt/karrygo/driver-service/driver.env
+    environment:
+      DRIVER_HTTP_ADDR: ":8117"
+      DRIVER_LEGACY_LISTENERS: "taxi=:8102,dispatch=:8103,hauling=:8104"
+      # As in compose/driver-dispatch-delivery-service.yml: rider photos,
+      # verification documents and delivery proofs on the permanent volume.
+      AVATAR_UPLOAD_ROOT: /data/uploads/avatars
+      VERIFICATION_UPLOAD_ROOT: /data/uploads/verification
+      TRIP_PROOF_UPLOAD_ROOT: /data/uploads/trip-proofs
+      # Dispatch prices car parcels with taxi; taxi is in this same process,
+      # still reached over the network so nothing in dispatch changes.
+      DISPATCH_TAXI_URL: http://karrygo-taxi-service:8102
+    networks:
+      karrygo-net:
+        aliases:
+          - karrygo-taxi-service
+          - karrygo-dispatch-delivery-service
+          - karrygo-hauling-service
+    volumes:
+      - karrygo-dispatch-uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    # Reachable only from the server itself, as the old containers were.
+    ports:
+      - "127.0.0.1:8117:8117"
+      - "127.0.0.1:8102:8102"
+      - "127.0.0.1:4103:8103"
+      - "127.0.0.1:8104:8104"
+    # The three old containers' limits together (384m + 512m + 384m).
+    mem_limit: 1280m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8117/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+
+  # The driver account's own database (schema driver). Later the modes move
+  # into it too, one schema each (docs/driver-merge-cutover.md, stage B).
+  db:
+    extends:
+      file: common.yml
+      service: postgres
+    container_name: karrygo-driver-db
+    env_file:
+      - /opt/karrygo/driver-service/db.env
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    mem_limit: 256m
+
+networks:
+  karrygo-net:
+    external: true
+
+volumes:
+  db-data:
+    name: karrygo-driver-db-data
+  # Dispatch's existing uploads volume; external, so removing this stack can
+  # never delete it.
+  karrygo-dispatch-uploads:
+    external: true

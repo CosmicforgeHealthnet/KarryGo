@@ -44,6 +44,10 @@ const (
 	UpstreamAdmin        = "admin"
 	UpstreamVerification = "verification"
 	UpstreamReferral     = "referral"
+	// UpstreamDriver is driver-service's combined listener: the driver
+	// account (one sign-in across taxi, dispatch and hauling). Unset until
+	// driver-service runs; until then its paths answer 404, as any unset upstream.
+	UpstreamDriver = "driver"
 )
 
 // Route is one forwarded prefix.
@@ -71,6 +75,7 @@ func DefaultRoutes() []Route {
 		{"/api/v1/dispatch", UpstreamDispatch, ScopeMixed},
 		{"/api/v1/taxi", UpstreamTaxi, ScopeMixed},
 		{"/api/v1/hauling", UpstreamHauling, ScopeMixed},
+		{"/api/v1/driver", UpstreamDriver, ScopeProvider},
 		{"/api/v1/payment-wallet", UpstreamWallet, ScopeMixed},
 		{"/api/v1/notifications/ws", UpstreamNotification, ScopePublic},
 		{"/api/v1/support-disputes", UpstreamSupport, ScopeMixed},

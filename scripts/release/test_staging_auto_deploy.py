@@ -69,6 +69,24 @@ class AutomaticStagingDeploy(unittest.TestCase):
         self.assertEqual(picked(offline, "services/admin-backoffice-service/cmd/main.go"), "admin-backoffice-service")
         self.assertEqual(picked(offline, "services/customer-service/cmd/main.go"), "customer-service")
 
+    def test_driver_modes_follow_their_folders_in_driver_service(self):
+        # The three modes keep their service keys but live in services/driver-service.
+        classifier = ROOT / "deploy/platform/bin/changed-services.py"
+        keys = ["driver-taxi-service", "driver-dispatch-delivery-service", "driver-hauling-service"]
+        def picked(*paths):
+            return subprocess.check_output(
+                [sys.executable, str(classifier), *keys], input="\n".join(paths), text=True, cwd=ROOT,
+            ).split()
+
+        self.assertEqual(picked("services/driver-service/taxi/internal/features/rides/x.go"), ["driver-taxi-service"])
+        self.assertEqual(picked("services/driver-service/dispatch/migrations/000999_x.up.sql"),
+                         ["driver-dispatch-delivery-service"])
+        self.assertEqual(picked("services/driver-service/hauling/seeds/dev_seed.sql"), ["driver-hauling-service"])
+        self.assertEqual(picked("services/driver-service/go.mod"), keys)
+        # Files outside every mode's image (no Go toolchain needed for these).
+        self.assertEqual(picked("services/driver-service/README.md", "services/driver-service/Dockerfile",
+                                "services/driver-service/platform/migrations/001_shared_outboxes.sql"), [])
+
     def test_dispatch_schema_change_goes_through_certification(self):
         special = SPECIAL.read_text()
         self.assertNotIn("forward migration certification required", special)

@@ -24,7 +24,7 @@ jobs:
       - name: Authorization denial paths, workflow surfaces and genuine disposable restore
         run: python -m unittest discover -s scripts/release -p 'test_*.py' -v
       - name: Shell syntax
-        run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh deploy/platform/bin/staging-special.sh deploy/platform/bin/dispatch-forward-migrate.sh deploy/platform/bin/auto-deploy-one.sh deploy/platform/bin/reapply-settings.sh deploy/platform/bin/runtime-inventory.sh scripts/release/test-dispatch-forward-migrate.sh
+        run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh deploy/platform/bin/staging-special.sh deploy/platform/bin/dispatch-forward-migrate.sh deploy/platform/bin/auto-deploy-one.sh deploy/platform/bin/reapply-settings.sh deploy/platform/bin/runtime-inventory.sh scripts/release/test-dispatch-forward-migrate.sh deploy/platform/bin/apply-env.sh deploy/platform/bin/approve-driver.sh deploy/platform/bin/driver-cutover-preflight.sh deploy/platform/settings/driver-service.sh
       - name: Validate staging worker systemd units (no execution)
         run: |
           systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer

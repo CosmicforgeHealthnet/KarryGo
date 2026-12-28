@@ -25,7 +25,7 @@ class NetworkPolicyTests(unittest.TestCase):
 
     def test_public_guard_inbound_only_and_never_management(self):
         candidate = policy.render_public_guard("eth0")
-        self.assertIn("8101-8116", candidate)  # 8110 merged into the service range
+        self.assertIn("8101-8117", candidate)  # 8110 merged into the service range
         self.assertIn('iifname "eth0"', candidate)
         self.assertNotIn("hook output", candidate)
         self.assertEqual(candidate.count("policy accept"), 2)

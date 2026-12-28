@@ -1,0 +1,84 @@
+name: Build driver-service image (no deploy)
+# Builds and pushes ONE driver-service image (taxi, dispatch, hauling and the
+# driver account in one process) tagged with the commit, and records its
+# immutable digest, for the reviewed cutover in docs/driver-merge-cutover.md.
+#
+# driver-service is not in deploy/platform/services.tsv until that cutover, so
+# the automatic staging deploy never builds it; this is how its first image is
+# made. Like build-dispatch-image.yml it never touches the staging server: it
+# names none of the deploy host, user or key secrets and opens no remote
+# shell. deploy-service.sh keeps refusing driver-service (it runs Dispatch).
+# Runs when this file changes on staging (a workflow cannot be started by hand
+# until it exists on the default branch), or manually.
+on:
+  push:
+    branches: [staging]
+    paths:
+      - .github/workflows/build-driver-service-image.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-driver-service-image
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'CosmicforgeHealthnet/KarryGo' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Require authorized staging initiator
+        shell: bash
+        env:
+          AUTHORIZED_INITIATORS: ${{ vars.STAGING_RELEASE_INITIATORS }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          try:
+              allowed = json.loads(os.environ.get('AUTHORIZED_INITIATORS', ''))
+          except (ValueError, TypeError):
+              allowed = None
+          if not isinstance(allowed, list) or not allowed or os.environ['ACTOR'] not in allowed:
+              sys.exit('Not an authorized staging release initiator')
+          print('Staging release initiator authorized')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push, record the digest
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          svc=driver-service
+          image="ghcr.io/cosmicforgehealthnet/$svc:$SHA"
+          docker buildx build --push --file services/driver-service/Dockerfile \
+            --build-arg BUILD_COMMIT_SHA="$SHA" \
+            --build-arg BUILD_VERSION="staging-$SHA" \
+            --label org.opencontainers.image.revision="$SHA" \
+            --metadata-file "$RUNNER_TEMP/meta.json" \
+            --tag "$image" .
+          digest=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/meta.json")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "DRIVER_SERVICE_IMAGE image=$image"
+          echo "DRIVER_SERVICE_IMAGE digest=$digest"
+          {
+            echo "### driver-service image built (not deployed)"
+            echo "- image: \`$image\`"
+            echo "- digest: \`$digest\`"
+            echo "- revision: \`$SHA\`"
+            echo
+            echo "Next: docs/driver-merge-cutover.md, step A3 (preflight)."
+          } >> "$GITHUB_STEP_SUMMARY"

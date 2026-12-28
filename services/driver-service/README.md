@@ -10,7 +10,7 @@ person sign in once and work in several modes.
 | `dispatch/` | `driver-dispatch-delivery-service` | 8103 |
 | `hauling/` | `driver-hauling-service` | 8104 |
 | `driver/` | new: the driver account (one sign-in, links to mode accounts) | combined only |
-| `cmd/` | new: all of them together | 8116 |
+| `cmd/` | new: all of them together | 8117 |
 | `internal/modhost/` | new: runs the modes together | |
 | `internal/driverlink/` | new: what the modes and the driver account share | |
 
@@ -32,7 +32,7 @@ The combined command loads `.env` here, then each mode's `<mode>/.env`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `DRIVER_HTTP_ADDR` | `:8116` | the one port for every mode |
+| `DRIVER_HTTP_ADDR` | `:8117` | the one port for every mode |
 | `DRIVER_MODES` | `taxi,dispatch,hauling,driver` | which modes to run |
 | `DRIVER_LEGACY_LISTENERS` | off | keep old ports open, e.g. `taxi=:8102,dispatch=:8103,hauling=:8104` |
 | `TAXI_MIGRATIONS_DIR`, `HAULING_MIGRATIONS_DIR` | `taxi/migrations`, `hauling/migrations` | where those modes read migrations |
@@ -245,3 +245,16 @@ Until the combined service replaces them, the three modes deploy under their
 old service keys (`driver-taxi-service`, `driver-dispatch-delivery-service`,
 `driver-hauling-service`). `deploy/platform/bin/build-args.sh` gives
 `services/Dockerfile` the folder, module and command for each.
+`deploy/platform/bin/changed-services.py` picks a mode when its own folder,
+`go.mod`/`go.sum` or a package of `internal/` that its command imports changes.
+
+The combined service has its own image (`services/driver-service/Dockerfile`,
+built by the **Build driver-service image (no deploy)** workflow) and compose
+file (`deploy/platform/compose/driver-service.yml`). On staging it takes over
+the three old container names and ports, so no caller changes, while each mode
+keeps its own database and Redis. Its settings are `driver.env` plus
+`modes.env`, which `deploy/platform/settings/driver-service.sh` rebuilds from
+the three old settings files (`deploy/platform/bin/driver-service-env.py`).
+`deploy-service.sh` refuses it, because it runs Dispatch: the first start, and
+for now every update, follow `docs/driver-merge-cutover.md`. Read that page
+before touching staging.

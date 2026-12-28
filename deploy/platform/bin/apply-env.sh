@@ -10,6 +10,20 @@
 source "$(dirname "$0")/lib.sh"
 
 [ $# -eq 1 ] || die "usage: apply-env.sh <service-key>"
+# After the driver-service cutover the taxi, dispatch and hauling modes run
+# inside driver-service (their rows leave services.tsv), but their settings
+# still live in taxi.env, dispatch.env and hauling.env. A change to one of
+# those rebuilds modes.env and recreates driver-service; it never starts an
+# old container next to it (two Dispatch consumers, two owners of one name).
+case "$1" in
+  driver-taxi-service|driver-dispatch-delivery-service|driver-hauling-service)
+    if ! grep -qE "^$1[[:space:]]*[|]" "$REGISTRY" && grep -qE '^driver-service[[:space:]]*[|]' "$REGISTRY"; then
+      log "$1 runs inside driver-service; applying the change there"
+      bash "$PLATFORM_DIR/settings/driver-service.sh"
+      set -- driver-service
+    fi
+    ;;
+esac
 load_service "$1"
 check_service_files
 [ -f "$SVC_RELEASE" ] || die "$SVC_KEY has no release.env yet; deploy it first."

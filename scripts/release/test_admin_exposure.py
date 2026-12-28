@@ -25,7 +25,7 @@ NGINX_CONFS = (
 ADMIN_COMPOSE = ROOT / "deploy/platform/compose/admin-backoffice-service.yml"
 CLOSE_PORTS = ROOT / "deploy/platform/bin/close-public-ports.sh"
 EXPOSURE_SCRIPTS = sorted((ROOT / "scripts/admin-bridge/exposure").glob("*.sh"))
-INTERNAL_PORTS = {8080, 8110, 5432, 6379, *range(8101, 8117), *range(5433, 5452), *range(6380, 6392)}
+INTERNAL_PORTS = {8080, 8110, 5432, 6379, *range(8101, 8118), *range(5433, 5452), *range(6380, 6392)}
 APPROVED_BINDS = {"127.0.0.1", "${ADMIN_PRIVATE_BIND_IP:-127.0.0.1}"}
 NEVER_BLOCK = (22, 80, 443)
 
@@ -185,7 +185,7 @@ class ClosePublicPorts(unittest.TestCase):
 
     def test_covers_admin_and_internal_ports_but_never_management(self):
         listed = self.run_script("--list-ports").stdout.split()
-        for port in (8110, 5432, 6379, 4100, 4101, 4103, *range(8101, 8117)):
+        for port in (8110, 5432, 6379, 4100, 4101, 4103, *range(8101, 8118)):
             self.assertTrue(_covered(port, listed), port)
         for port in NEVER_BLOCK:
             self.assertFalse(_covered(port, listed), port)

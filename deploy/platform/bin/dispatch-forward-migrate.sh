@@ -118,7 +118,8 @@ consumers() {
   local c img
   for c in $(docker ps -a --format '{{.Names}}'); do
     img="$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null)" || continue
-    case "$img" in *driver-dispatch-delivery-service*|*dispatch-delivery*) echo "$c" ;; esac
+    # driver-service runs Dispatch too (taxi, dispatch and hauling in one image).
+    case "$img" in *driver-dispatch-delivery-service*|*dispatch-delivery*|*/driver-service:*) echo "$c" ;; esac
   done
 }
 running_consumers() {

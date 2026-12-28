@@ -9,6 +9,16 @@ the per-service Dockerfiles copy nothing else): its own folder
 services/<key>/ and the shared module shared/go/. So:
 
 - services/<key>/...            -> that service.
+- services/driver-service/...   -> the three driver modes keep their service
+                                   keys but live in this one module (see
+                                   build-args.sh). A mode is picked by its own
+                                   folder (<mode>/: code, migrations, seeds),
+                                   the module's go.mod/go.sum, and any other
+                                   package of the module its command imports
+                                   (internal/driverlink, internal/modhost, ...),
+                                   measured with `go list -deps`. The combined
+                                   key driver-service is picked by any change
+                                   in the folder.
 - The Backoffice hq-staging-policy host tool is built separately and is never
   installed in the running Backoffice app image.
 - go.work, go.work.sum          -> nothing. Neither file is copied into any
@@ -53,8 +63,25 @@ def shared_dockerfile_services():
     return keys
 
 
+# Driver modes built from services/driver-service (build-args.sh).
+DRIVER_MODULE = "driver-service"
+DRIVER_MODE_FOLDERS = {
+    "driver-taxi-service": "taxi",
+    "driver-dispatch-delivery-service": "dispatch",
+    "driver-hauling-service": "hauling",
+}
+
+
+def module_of(key):
+    """The services/ folder holding the key's go.mod, and what its image builds."""
+    mode = DRIVER_MODE_FOLDERS.get(key)
+    if mode and not (ROOT / "services" / key).exists():
+        return DRIVER_MODULE, f"./{mode}/cmd"
+    return key, "./..."
+
+
 def requires_shared(key):
-    mod = ROOT / "services" / key / "go.mod"
+    mod = ROOT / "services" / module_of(key)[0] / "go.mod"
     return mod.exists() and SHARED_MODULE in mod.read_text()
 
 
@@ -76,23 +103,51 @@ def _build_root():
     return _BUILD_ROOT
 
 
-def imported_shared_packages(key):
-    """Every shared/go package in the service's build graph (non-test packages)."""
-    source = ROOT / "services" / key
+_DEPS = {}
+
+
+def build_deps(key):
+    """Every package (import path) in the service's build graph (non-test packages)."""
+    folder, packages = module_of(key)
+    if (folder, packages) in _DEPS:
+        return _DEPS[(folder, packages)]
+    source = ROOT / "services" / folder
     if not (source / "go.mod").exists():
         return set()
-    service_dir = _build_root() / "services" / key
+    service_dir = _build_root() / "services" / folder
     if not service_dir.exists():
         shutil.copytree(source, service_dir, ignore=shutil.ignore_patterns(".git", "node_modules", ".next"))
     env = dict(os.environ, GOWORK="off", GOFLAGS="-mod=mod")
     result = subprocess.run(
-        ["go", "list", "-deps", "-f", "{{.ImportPath}}", "./..."],
+        ["go", "list", "-deps", "-f", "{{.ImportPath}}", packages],
         cwd=service_dir, env=env, capture_output=True, text=True,
     )
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
         raise SystemExit(f"cannot compute the import graph of {key}")
-    return {p for p in result.stdout.split() if p == SHARED_MODULE or p.startswith(SHARED_MODULE + "/")}
+    _DEPS[(folder, packages)] = set(result.stdout.split())
+    return _DEPS[(folder, packages)]
+
+
+def imported_shared_packages(key):
+    """Every shared/go package in the service's build graph (non-test packages)."""
+    return {p for p in build_deps(key) if p == SHARED_MODULE or p.startswith(SHARED_MODULE + "/")}
+
+
+def driver_mode_affected(key, path):
+    """Whether a changed services/driver-service/... file is in a mode's image."""
+    mode = DRIVER_MODE_FOLDERS[key]
+    rest = path[len(f"services/{DRIVER_MODULE}/"):]
+    if rest.startswith(mode + "/") or rest in ("go.mod", "go.sum"):
+        return True
+    # Each mode imports only its own folder and the module's internal/ (the
+    # combined cmd/, the driver account and platform/ are never in a
+    # single-mode image), so only internal/ needs the import graph.
+    if not rest.endswith(".go") or not rest.startswith("internal/"):
+        return False
+    module_path = "cosmicforge/logistics/services/" + DRIVER_MODULE
+    package = module_path + ("/" + os.path.dirname(rest) if os.path.dirname(rest) else "")
+    return package in build_deps(key)
 
 
 def main():
@@ -120,6 +175,9 @@ def main():
             continue
         for k in candidates:
             if path.startswith(f"services/{k}/"):
+                picked.add(k)
+            elif (module_of(k)[0] == DRIVER_MODULE and k != DRIVER_MODULE
+                  and path.startswith(f"services/{DRIVER_MODULE}/") and driver_mode_affected(k, path)):
                 picked.add(k)
 
     if shared_module_files:

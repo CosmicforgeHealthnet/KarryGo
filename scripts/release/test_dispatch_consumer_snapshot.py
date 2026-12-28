@@ -31,7 +31,12 @@ docker() {
   if [ "$1" = inspect ]; then
     case "$SCENARIO" in vanished|unreadable|confirmation_error) return 1;; esac
     if [[ "$*" == *Config.Image* ]]; then
-      if [ "$SCENARIO" = unrelated ]; then printf 'vendor-service:abc\n'; else printf 'driver-dispatch-delivery-service:abc\n'; fi
+      case "$SCENARIO" in
+        unrelated) printf 'vendor-service:abc\n';;
+        combined) printf 'ghcr.io/cosmicforgehealthnet/driver-service:abc\n';;
+        other_driver) printf 'ghcr.io/cosmicforgehealthnet/driver-taxi-service:abc\n';;
+        *) printf 'driver-dispatch-delivery-service:abc\n';;
+      esac
     else
       case "$SCENARIO" in stopped_disabled) printf 'false no\n';; stopped_restart) printf 'false always\n';; *) printf 'true always\n';; esac
     fi
@@ -65,6 +70,16 @@ docker() {
                 result = self.check_scenario(scenario)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('another Dispatch consumer can run', result.stderr)
+
+    def test_combined_driver_service_counts_as_a_dispatch_consumer(self):
+        # driver-service runs Dispatch inside the same process as taxi and hauling.
+        result = self.check_scenario('combined')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('another Dispatch consumer can run', result.stderr)
+
+    def test_other_single_mode_driver_image_is_not_a_dispatch_consumer(self):
+        result = self.check_scenario('other_driver')
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_inspection_error_for_existing_object_fails_closed(self):
         result = self.check_scenario('unreadable')

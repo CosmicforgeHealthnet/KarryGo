@@ -123,7 +123,7 @@ for target in "http://admin-backoffice-service:8110/api/v1/admin/users" \
 done
 
 PORTS=(4100 4101 4103 8080 8110 5432 6379)
-for port in $(seq 8101 8116); do PORTS+=("$port"); done
+for port in $(seq 8101 8117); do PORTS+=("$port"); done
 if [ "$scan_ports" = 1 ]; then
   command -v timeout >/dev/null || { echo "coreutils timeout is required for port probes" >&2; exit 2; }
   for port in "${PORTS[@]}"; do

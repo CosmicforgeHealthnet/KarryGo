@@ -55,7 +55,7 @@ HQ VPN peer ──wg──> ADMIN_PRIVATE_BIND_IP:8110 ──> admin app ──a
 * **Host firewall**: `deploy/platform/bin/close-public-ports.sh` drops,
   in Docker's `DOCKER-USER` chain and only for packets arriving on the public
   interface in the ORIGINAL conntrack direction, the host ports 4100, 4101,
-  4103, 8080, 8110, 8101-8116, 5432-5451 and 6379-6391. 22/80/443 can never be
+  4103, 8080, 8110, 8101-8117, 5432-5451 and 6379-6391. 22/80/443 can never be
   listed (the script refuses) and outbound traffic is never matched. It is a
   **dry run by default**; `--apply` inserts the rules idempotently and installs a
   boot unit. `deploy/platform/network/admin_policy.py --public-interface <if>`

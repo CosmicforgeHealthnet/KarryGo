@@ -22,6 +22,12 @@ case "$kind" in
 esac
 [ -n "$phone" ] || die "usage: $0 taxi|truck <phone> [--trucks]"
 
+# After the driver-service cutover the mode runs inside karrygo-driver-service,
+# which listens on the same old port.
+if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != true ] &&
+   [ "$(docker inspect -f '{{.State.Running}}' karrygo-driver-service 2>/dev/null)" = true ]; then
+  container=karrygo-driver-service
+fi
 ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$container" | awk '{print $1}')"
 [ -n "$ip" ] || die "$container is not running"
 

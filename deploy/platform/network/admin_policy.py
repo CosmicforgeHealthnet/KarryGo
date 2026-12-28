@@ -14,7 +14,7 @@ def private(value, loopback=False):
 # Section 20/29: host ports that must never answer on the public interface.
 # Kept identical to PORTS in deploy/platform/bin/close-public-ports.sh (a test
 # compares the two). "a:b" is an inclusive range.
-PROTECTED_PORTS = ("4100", "4101", "4103", "8080", "8110", "8101:8116", "5432:5451", "6379:6391")
+PROTECTED_PORTS = ("4100", "4101", "4103", "8080", "8110", "8101:8117", "5432:5451", "6379:6391")
 # Management and web ingress. A rendering that would drop any of these is refused.
 NEVER_BLOCK = (22, 80, 443)
 

@@ -229,7 +229,7 @@ class StagingPairingDispatchCallbackTest(unittest.TestCase):
         return dict(e.split("=", 1) for e in self.values(self.dispatch_env)["DISPATCH_SERVICE_SECRETS"].split(","))
 
     def builtin(self):
-        source = (ROOT / "services" / "driver-dispatch-delivery-service" / "internal" / "config" / "config.go").read_text()
+        source = (ROOT / "services" / "driver-service" / "dispatch" / "internal" / "config" / "config.go").read_text()
         match = re.search(r'getEnv\("DISPATCH_SERVICE_SECRETS", "([^"]*)"\)', source)
         self.assertIsNotNone(match, "Dispatch DISPATCH_SERVICE_SECRETS default not found")
         return dict(e.split("=", 1) for e in match.group(1).split(","))

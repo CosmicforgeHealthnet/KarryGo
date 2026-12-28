@@ -29,10 +29,10 @@ set -euo pipefail
 
 # Host ports (or first:last ranges) that must never be reachable from the
 # internet. Section 20/29 additions: 8110 (private admin bridge listener), the
-# Go service ports 8101-8116, the per-service PostgreSQL ports 5432-5451 and
+# Go service ports 8101-8117, the per-service PostgreSQL ports 5432-5451 and
 # Redis ports 6379-6391 used by the local/staging layout, and 8080 (gateway's
 # container port, should it ever be published directly).
-PORTS=(4100 4101 4103 8080 8110 8101:8116 5432:5451 6379:6391)
+PORTS=(4100 4101 4103 8080 8110 8101:8117 5432:5451 6379:6391)
 NEVER_BLOCK=(22 80 443)
 COMMENT="karrygo-close-public-ports"
 UNIT=/etc/systemd/system/karrygo-close-public-ports.service
