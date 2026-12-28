@@ -144,12 +144,20 @@ class RiderWorkspaceController extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> load() async {
-    if (loading || busy || disposed) return;
-    loading = true;
-    stale = true;
-    error = null;
-    emit();
+  bool _refreshing = false;
+
+  /// [quiet] is the background check for new jobs: nothing on screen
+  /// changes until the answer is in, and a failed check is ignored.
+  Future<void> load({bool quiet = false}) async {
+    if (loading || busy || disposed || _refreshing) return;
+    if (quiet) {
+      _refreshing = true;
+    } else {
+      loading = true;
+      stale = true;
+      error = null;
+      emit();
+    }
     try {
       if (!initialized) {
         await attempt.restore();
@@ -228,13 +236,16 @@ class RiderWorkspaceController extends ChangeNotifier {
       }
       stale = false;
     } catch (e) {
-      error = e is ApiException
-          ? e.message
-          : e is FormatException
-          ? 'We could not read the latest details. Pull to refresh and try again.'
-          : 'Could not connect. Refresh to continue.';
+      if (!quiet) {
+        error = e is ApiException
+            ? e.message
+            : e is FormatException
+            ? 'We could not read the latest details. Pull to refresh and try again.'
+            : 'Could not connect. Refresh to continue.';
+      }
     } finally {
       loading = false;
+      _refreshing = false;
       emit();
     }
   }

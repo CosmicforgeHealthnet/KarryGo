@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/theme/vendor_appearance.dart';
 import '../../dashboard/ui/home_v2.dart' show V2SpotArt;
+import '../../dashboard/ui/vendor_tab_bar.dart' show RiderTabBar;
 import '../../settings/ui/settings_screen.dart'
     show
         AccountGroup,
@@ -125,7 +126,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       if (!_underTest) {
         _location.start();
         _poll = Timer.periodic(const Duration(seconds: 15), (_) {
-          if (_foreground && !c.busy && !c.loading) c.load();
+          if (_foreground && !c.busy && !c.loading) c.load(quiet: true);
         });
       }
     } else if (!_underTest) {
@@ -191,7 +192,15 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Spacer(),
-                const Center(child: V2SpotArt(Icons.delivery_dining_rounded)),
+                const Center(
+                  child: SizedBox(
+                    width: 168,
+                    height: 144,
+                    child: FittedBox(
+                      child: V2SpotArt(Icons.delivery_dining_rounded),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 Text(
                   'New delivery',
@@ -231,7 +240,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground) {
       c.checkIn();
-      c.load();
+      c.load(quiet: true);
     }
   }
 
@@ -596,17 +605,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           ),
         ],
       ),
-      bottomNavigationBar: ColoredBox(
-        color: st.canvas,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: _RiderTabs(
-              selected: _tab,
-              onTap: (i) => setState(() => _tab = i),
-            ),
-          ),
-        ),
+      bottomNavigationBar: RiderTabBar(
+        selected: _tab,
+        onTap: (i) => setState(() => _tab = i),
       ),
     );
   }
@@ -721,19 +722,28 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           const SizedBox(height: 14),
         ],
         Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
           decoration: _floating(st, 22),
           child: Row(
             children: [
               Container(
-                width: 10,
-                height: 10,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: online ? st.teal : st.muted,
+                  color: online ? st.tint : st.canvas,
                   shape: BoxShape.circle,
                 ),
+                child: Icon(
+                  state == 'BUSY'
+                      ? Icons.delivery_dining_rounded
+                      : online
+                      ? Icons.wifi_tethering_rounded
+                      : Icons.power_settings_new_rounded,
+                  size: 22,
+                  color: online ? st.teal : st.muted,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -830,7 +840,11 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
       child: Column(
         children: [
-          V2SpotArt(icon),
+          SizedBox(
+            width: 168,
+            height: 144,
+            child: FittedBox(child: V2SpotArt(icon)),
+          ),
           const SizedBox(height: 20),
           Text(
             title,
@@ -906,9 +920,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           ],
         ),
       ),
-      if (widget.runtime.businesses.length > 1)
-        AccountGroup(
-          rows: [
+      AccountGroup(
+        title: 'Business',
+        rows: [
+          if (widget.runtime.businesses.length > 1)
             AccountRow(
               Icons.swap_horiz_rounded,
               'Switch business',
@@ -916,8 +931,14 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   'You work with ${widget.runtime.businesses.length} businesses',
               onTap: () => showBusinessSwitcher(context, widget.runtime),
             ),
-          ],
-        ),
+          AccountRow(
+            Icons.exit_to_app_rounded,
+            'Leave this business',
+            subtitle: 'Stop working as $_shopName\u2019s rider',
+            onTap: () => leaveBusiness(context, widget.runtime),
+          ),
+        ],
+      ),
       AccountGroup(
         title: 'App',
         rows: [
@@ -956,27 +977,19 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
         rows: [
           AccountRow(
             Icons.logout_rounded,
-            'Leave this business',
-            danger: true,
-            onTap: () => leaveBusiness(context, widget.runtime),
-          ),
-          AccountRow(
-            Icons.logout_rounded,
             'Sign out',
             danger: true,
             chevron: false,
             onTap: _signOut,
           ),
-          AccountRow(
-            Icons.person_remove_outlined,
-            'Delete account',
-            danger: true,
-            chevron: false,
-            onTap: () => requestAccountDeletion(context, widget.runtime),
-          ),
         ],
       ),
-      const SizedBox(height: 4),
+      SettingsAction(
+        'Delete account',
+        danger: true,
+        onPressed: () => requestAccountDeletion(context, widget.runtime),
+      ),
+      const SizedBox(height: 20),
       const AppVersionLine(),
     ];
   }
@@ -1184,12 +1197,13 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                     : ChatHeaderButton(hub: widget.runtime.riderChat!),
               ),
           ],
-          bottom: _shell
-              ? _RiderTabs(
+          bottomBar: _shell
+              ? RiderTabBar(
                   selected: _tab,
                   onTap: (i) => setState(() => _tab = i),
                 )
-              : steps.isEmpty
+              : null,
+          bottom: _shell || steps.isEmpty
               ? null
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1232,61 +1246,4 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       );
     },
   );
-}
-
-/// The rider's own tabs: Home, Jobs, Account.
-class _RiderTabs extends StatelessWidget {
-  const _RiderTabs({required this.selected, required this.onTap});
-  final int selected;
-  final ValueChanged<int> onTap;
-  @override
-  Widget build(BuildContext context) {
-    final st = SettingsStyle(context);
-    Widget item(int i, IconData off, IconData on, String label) {
-      final active = i == selected;
-      final color = active ? st.teal : st.muted;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: active,
-          label: label,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => onTap(i),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(active ? on : off, color: color, size: 26),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      color: color,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        item(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
-        item(
-          1,
-          Icons.delivery_dining_outlined,
-          Icons.delivery_dining_rounded,
-          'Jobs',
-        ),
-        item(2, Icons.person_outline_rounded, Icons.person_rounded, 'Account'),
-      ],
-    );
-  }
 }

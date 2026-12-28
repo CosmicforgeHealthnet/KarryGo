@@ -52,6 +52,36 @@ class VendorTabBar extends StatelessWidget {
   );
 }
 
+/// The rider app's bar: Home, Jobs, Account, drawn like the vendor bar.
+class RiderTabBar extends StatelessWidget {
+  const RiderTabBar({super.key, required this.selected, required this.onTap});
+  final int selected;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) => VendorGlass(
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            for (final (i, label) in [(0, 'Home'), (1, 'Jobs'), (2, 'Account')])
+              VendorTabItem(
+                index: i,
+                label: label,
+                food: false,
+                rider: true,
+                selected: selected,
+                onTap: onTap,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class VendorTabItem extends StatelessWidget {
   const VendorTabItem({
     super.key,
@@ -60,10 +90,14 @@ class VendorTabItem extends StatelessWidget {
     required this.food,
     required this.selected,
     required this.onTap,
+    this.rider = false,
   });
   final int index, selected;
   final String label;
   final bool food;
+
+  /// The rider app's symbols: house, parcel, person.
+  final bool rider;
   final ValueChanged<int> onTap;
 
   @override
@@ -89,6 +123,7 @@ class VendorTabItem extends StatelessWidget {
                 _TabSymbol(
                   index: index,
                   food: food,
+                  rider: rider,
                   active: active,
                   color: color,
                   detail: dark ? const Color(0xFF141517) : Colors.white,
@@ -122,9 +157,10 @@ class _TabSymbol extends StatelessWidget {
     required this.active,
     required this.color,
     required this.detail,
+    this.rider = false,
   });
   final int index;
-  final bool food, active;
+  final bool food, active, rider;
   final Color color, detail;
   @override
   Widget build(BuildContext context) {
@@ -132,6 +168,12 @@ class _TabSymbol extends StatelessWidget {
     final ink = hex(color), line = hex(active ? detail : color);
     final fill = active ? ink : 'none';
     final shape = switch (index) {
+      1 when rider =>
+        // A parcel: the job.
+        '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5Z" fill="$fill" stroke="$ink"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" fill="none" stroke="$line"/>',
+      2 when rider =>
+        // A person: the rider's account.
+        '<circle cx="12" cy="8" r="4" fill="$fill" stroke="$ink"/><path d="M4.5 20.5Q5 15 12 15q7 0 7.5 5.5Z" fill="$fill" stroke="$ink"/>',
       0 =>
         '<path d="M4 9.5 10 4.5Q12 3 14 4.5L20 9.5Q21 10.5 20.7 12L19 19Q18.7 21 16.5 21H7.5Q5.3 21 5 19L3.3 12Q3 10.5 4 9.5Z" fill="$fill" stroke="$ink"/><path d="M12 14v3.5" fill="none" stroke="$line"/>',
       1 =>

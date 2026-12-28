@@ -162,7 +162,7 @@ class _RiderMapState extends State<RiderMap> {
     return Container(
       height: widget.fill ? null : widget.height,
       margin: widget.fill ? null : const EdgeInsets.only(bottom: 24),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: widget.fill ? Clip.none : Clip.antiAlias,
       decoration: widget.fill
           ? null
           : BoxDecoration(

@@ -472,11 +472,15 @@ class GrowPage extends StatelessWidget {
     required this.children,
     this.onRefresh,
     this.bottom,
+    this.bottomBar,
     this.actions,
   });
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
   final Widget? bottom;
+
+  /// A full-width bar of its own (tabs), used as is instead of [bottom].
+  final Widget? bottomBar;
   final List<Widget>? actions;
   @override
   Widget build(BuildContext context) {
@@ -500,14 +504,16 @@ class GrowPage extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: bottom == null
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: bottom,
-              ),
-            ),
+      bottomNavigationBar:
+          bottomBar ??
+          (bottom == null
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: bottom,
+                  ),
+                )),
     );
   }
 }
