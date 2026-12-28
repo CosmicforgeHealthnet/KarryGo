@@ -57,6 +57,7 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
         };
         final name = data is Map ? '${data['display_name'] ?? ''}'.trim() : '';
         widget.runtime.myName = name.isEmpty ? null : name;
+        widget.runtime.accessRead();
       } catch (_) {
         widget.runtime.permissions = null;
       }

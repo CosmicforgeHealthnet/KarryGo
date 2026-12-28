@@ -530,6 +530,18 @@ class VendorRuntime extends ChangeNotifier {
     }
   }
 
+  bool get _hasRiderRole =>
+      permissions?.contains('vendor.delivery.execute_assigned') == true;
+
+  /// Called once this person's access has been read, so a rider's chat
+  /// connects straight away rather than at the next check.
+  void accessRead() {
+    final staffId = _app?.auth.session?.staffId;
+    if (staffId == null || !_hasRiderRole) return;
+    _riderStaff[staffId] = true;
+    _syncChat();
+  }
+
   /// One quiet look at whether the staff member rides for any branch; only
   /// riders get a rider chat connection. A failed look keeps the last answer.
   Future<void> _checkRider(VendorApp app, String staffId) async {
@@ -540,7 +552,9 @@ class VendorRuntime extends ChangeNotifier {
         query: {'limit': '1'},
       );
       final items = r.object['items'];
-      _riderStaff[staffId] = items is List && items.isNotEmpty;
+      // A rider has their chat even while the shop is still under review
+      // (no branch is open for deliveries yet).
+      _riderStaff[staffId] = items is List && items.isNotEmpty || _hasRiderRole;
     } catch (_) {
       return;
     } finally {

@@ -465,34 +465,12 @@ class SettingsHub extends StatelessWidget {
 /// Leaves this business (staff only, never the owner), then signs out.
 /// Lets the signed-in person set or correct their own name. True when saved.
 Future<bool> editMyName(BuildContext context, VendorRuntime runtime) async {
-  final name = TextEditingController(text: runtime.myName ?? '');
-  final save = await settingsSheet<bool>(
+  final typed = await settingsSheet<String>(
     context,
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SettingsHeading(
-          'Your name',
-          subtitle:
-              'Your team sees this name, and customers see your first name when you deliver.',
-        ),
-        TextField(
-          controller: name,
-          autofocus: true,
-          maxLength: 80,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Full name'),
-        ),
-      ],
-    ),
-    footer: Builder(
-      builder: (context) =>
-          SettingsAction('Save', onPressed: () => Navigator.pop(context, true)),
-    ),
+    _NameSheet(initial: runtime.myName ?? ''),
   );
-  final text = name.text.trim();
-  name.dispose();
-  if (save != true || text.isEmpty || !context.mounted) return false;
+  final text = (typed ?? '').trim();
+  if (text.isEmpty || !context.mounted) return false;
   try {
     final r = await runtime.backend.accessApi.request(
       'PUT',
@@ -512,6 +490,52 @@ Future<bool> editMyName(BuildContext context, VendorRuntime runtime) async {
     }
     return false;
   }
+}
+
+/// The name field owns its text box, so the box lives until the sheet has
+/// finished closing.
+class _NameSheet extends StatefulWidget {
+  const _NameSheet({required this.initial});
+  final String initial;
+  @override
+  State<_NameSheet> createState() => _NameSheetState();
+}
+
+class _NameSheetState extends State<_NameSheet> {
+  late final _name = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SettingsHeading(
+        'Your name',
+        subtitle:
+            'Your team sees this name, and customers see your first name when you deliver.',
+      ),
+      TextField(
+        controller: _name,
+        autofocus: true,
+        maxLength: 80,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'Full name'),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 16),
+      SettingsAction(
+        'Save',
+        onPressed: _name.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, _name.text.trim()),
+      ),
+    ],
+  );
 }
 
 Future<void> leaveBusiness(BuildContext context, VendorRuntime runtime) async {
@@ -540,42 +564,59 @@ Future<void> leaveBusiness(BuildContext context, VendorRuntime runtime) async {
 }
 
 /// Asks Karryam to delete this person's account, then signs them out.
+/// Owns its text box, so it lives until the sheet has finished closing.
+class _DeletionSheet extends StatefulWidget {
+  const _DeletionSheet();
+  @override
+  State<_DeletionSheet> createState() => _DeletionSheetState();
+}
+
+class _DeletionSheetState extends State<_DeletionSheet> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SettingsHeading(
+        'Delete your account?',
+        subtitle:
+            'Your login and access to this business will be removed. Karryam’s team completes the deletion. Orders and payments stay in the business’s records, as the law requires.',
+      ),
+      TextField(
+        controller: _reason,
+        maxLength: 500,
+        maxLines: 2,
+        decoration: const InputDecoration(
+          labelText: 'Why are you leaving? (optional)',
+        ),
+      ),
+      const SizedBox(height: 16),
+      SettingsAction(
+        'Delete account',
+        danger: true,
+        onPressed: () => Navigator.pop(context, _reason.text),
+      ),
+    ],
+  );
+}
+
 Future<void> requestAccountDeletion(
   BuildContext context,
   VendorRuntime runtime,
 ) async {
-  final reason = TextEditingController();
-  final confirmed = await settingsSheet<bool>(
+  // Null when closed; the (possibly empty) reason when confirmed.
+  final text = (await settingsSheet<String>(
     context,
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SettingsHeading(
-          'Delete your account?',
-          subtitle:
-              'Your login and access to this business will be removed. Karryam’s team completes the deletion. Orders and payments stay in the business’s records, as the law requires.',
-        ),
-        TextField(
-          controller: reason,
-          maxLength: 500,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'Why are you leaving? (optional)',
-          ),
-        ),
-      ],
-    ),
-    footer: Builder(
-      builder: (context) => SettingsAction(
-        'Delete account',
-        danger: true,
-        onPressed: () => Navigator.pop(context, true),
-      ),
-    ),
-  );
-  final text = reason.text.trim();
-  reason.dispose();
-  if (confirmed != true || !context.mounted) return;
+    const _DeletionSheet(),
+  ))?.trim();
+  if (text == null || !context.mounted) return;
   try {
     await runtime.backend.accessApi.request(
       'POST',
