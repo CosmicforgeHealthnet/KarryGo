@@ -5,11 +5,13 @@ set -euo pipefail
 # with one schema per driver mode (taxi, dispatch, hauling). Each mode's
 # connection names its own schema in the URL, so the modes' SQL is unchanged
 # and tables the modes share by name (verification_*, custody_*, ...) never
-# collide.
+# collide. Schema "driver" holds the driver account (one sign-in across the
+# modes, and the links to each mode account).
 #
 # Idempotent: re-running applies only what is missing. Each migration file
 # runs once:
-#   taxi, hauling  once per file, tracked in <mode>.<mode>_schema_migrations
+#   taxi, hauling, driver
+#                  once per file, tracked in <schema>.<schema>_schema_migrations
 #                  (the same tracker the Go migration runner uses)
 #   dispatch       once per file, tracked in dispatch.local_schema_migrations
 #                  (golang-migrate files are not all re-run-safe)
@@ -74,7 +76,7 @@ ensure_role_and_db() {
 }
 
 ensure_schemas() {
-  log "ensuring schemas taxi, dispatch, hauling and the shared pgcrypto extension"
+  log "ensuring schemas taxi, dispatch, hauling, driver and the shared pgcrypto extension"
   # Extensions belong to the whole database, so pgcrypto is created once, in
   # public. Dispatch's own "CREATE EXTENSION IF NOT EXISTS pgcrypto" then does
   # nothing instead of creating a second copy inside its schema.
@@ -83,6 +85,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
 CREATE SCHEMA IF NOT EXISTS taxi AUTHORIZATION ${ROLE_NAME};
 CREATE SCHEMA IF NOT EXISTS dispatch AUTHORIZATION ${ROLE_NAME};
 CREATE SCHEMA IF NOT EXISTS hauling AUTHORIZATION ${ROLE_NAME};
+CREATE SCHEMA IF NOT EXISTS driver AUTHORIZATION ${ROLE_NAME};
 SQL
 }
 
@@ -186,7 +189,7 @@ check_public_is_empty() {
 
 summary() {
   log "tables per schema:"
-  "$PSQL_BIN" "$(base_dsn)" -tAc "SELECT '  ' || table_schema || ': ' || count(*) FROM information_schema.tables WHERE table_schema IN ('taxi','dispatch','hauling') AND table_type = 'BASE TABLE' GROUP BY table_schema ORDER BY table_schema" \
+  "$PSQL_BIN" "$(base_dsn)" -tAc "SELECT '  ' || table_schema || ': ' || count(*) FROM information_schema.tables WHERE table_schema IN ('taxi','dispatch','hauling','driver') AND table_type = 'BASE TABLE' GROUP BY table_schema ORDER BY table_schema" \
     | while IFS= read -r line; do log "$line"; done
 }
 
@@ -199,6 +202,7 @@ main() {
   apply_tracked_migrations taxi
   apply_dispatch_migrations
   apply_tracked_migrations hauling
+  apply_tracked_migrations driver
   seed_modes
   check_public_is_empty
   summary
@@ -207,6 +211,7 @@ main() {
   printf 'TAXI_DATABASE_URL=%s\n' "$(mode_dsn taxi)"
   printf 'DISPATCH_DELIVERY_DATABASE_URL=%s\n' "$(mode_dsn dispatch)"
   printf 'HAULING_DATABASE_URL=%s\n' "$(mode_dsn hauling)"
+  printf 'DRIVER_DATABASE_URL=%s\n' "$(mode_dsn driver)"
   log "then start it with:"
   printf 'cd %s && go run ./cmd\n' "$SERVICE_DIR"
 }

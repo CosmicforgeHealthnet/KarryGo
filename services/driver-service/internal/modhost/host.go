@@ -30,6 +30,14 @@ type Config struct {
 	// "taxi=:8102,dispatch=:8103,hauling=:8104"). Off unless set: callers
 	// that still use the old ports can move one at a time.
 	Legacy map[string]string
+	// Context, when set, adds shared objects to the context every mode is
+	// built with (the driver-account registry), so modes can find each other
+	// in-process.
+	Context func(context.Context) context.Context
+	// Translate, when set, runs before a request on the combined listener
+	// reaches its mode. Legacy listeners never translate: they serve their
+	// mode exactly as its own service did.
+	Translate Translator
 }
 
 // ConfigFromEnv reads the host settings.
@@ -72,6 +80,9 @@ func Run(cfg Config, builders map[string]Builder) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if cfg.Context != nil {
+		ctx = cfg.Context(ctx)
+	}
 
 	var modules []*Module
 	for _, name := range cfg.Modes {
@@ -91,7 +102,7 @@ func Run(cfg Config, builders map[string]Builder) {
 		log.Fatalf("driver-service: %v", err)
 	}
 
-	servers := []*http.Server{{Addr: cfg.Addr, Handler: NewRouter(modules), ReadHeaderTimeout: 10 * time.Second}}
+	servers := []*http.Server{{Addr: cfg.Addr, Handler: NewRouter(modules).WithTranslator(cfg.Translate), ReadHeaderTimeout: 10 * time.Second}}
 	for _, m := range modules {
 		if addr := cfg.Legacy[m.Name]; addr != "" {
 			servers = append(servers, &http.Server{Addr: addr, Handler: m.Handler, ReadHeaderTimeout: 10 * time.Second})

@@ -109,7 +109,24 @@ func (a *dispatchSessionRevokerAdapter) RevokeAllByProviderID(ctx context.Contex
 	return a.repo.RevokeAllByDispatchRiderID(ctx, providerID)
 }
 
-func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authService *authusecases.AuthUsecase, requestService *requestfeature.Service, tripService *tripfeature.Service, bookingService *bookingfeature.Service, mediaClient *mediaclient.Client) *gin.Engine {
+// Option adjusts what New builds.
+type Option func(*options)
+
+type options struct {
+	onlineGate availability.OnlineGate
+}
+
+// WithOnlineGate refuses going online while the same driver is busy in
+// another mode (the combined driver-service). Without it nothing changes.
+func WithOnlineGate(gate availability.OnlineGate) Option {
+	return func(o *options) { o.onlineGate = gate }
+}
+
+func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authService *authusecases.AuthUsecase, requestService *requestfeature.Service, tripService *tripfeature.Service, bookingService *bookingfeature.Service, mediaClient *mediaclient.Client, opts ...Option) *gin.Engine {
+	var built options
+	for _, opt := range opts {
+		opt(&built)
+	}
 	if cfg.AppEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -283,6 +300,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			availability.WithEventPublisher(availability.NewRedisEventPublisher(redisClient)),
 			availability.WithJourneyRecorder(shareService.Record),
 			availability.WithRestrictionGate(restrictionService),
+			availability.WithOnlineGate(built.onlineGate),
 		),
 		authService.TokenUsecase(),
 		redisClient,

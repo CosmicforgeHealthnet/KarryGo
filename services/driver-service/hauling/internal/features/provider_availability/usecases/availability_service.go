@@ -19,7 +19,16 @@ const (
 	OnTripHeartbeatSeconds = 4
 )
 
+// OnlineGate lets the combined driver-service refuse going online here while
+// the same driver is online, or working, in another mode. Nil (a mode run on
+// its own) never refuses.
+type OnlineGate interface {
+	// GoOnline checks and holds the driver's lock until release is called.
+	GoOnline(ctx context.Context, providerID string) (release func(), err error)
+}
+
 type AvailabilityService struct {
+	onlineGate      OnlineGate
 	journeyRecorder func(context.Context, string, float64, float64, float64, float64)
 	store           availabilityrepositories.AvailabilityStore
 	trucks          providerprofilerepositories.TruckRepository
@@ -32,6 +41,12 @@ type AvailabilityService struct {
 
 func (s *AvailabilityService) WithJourneyRecorder(record func(context.Context, string, float64, float64, float64, float64)) *AvailabilityService {
 	s.journeyRecorder = record
+	return s
+}
+
+// WithOnlineGate sets the cross-mode online check (nil: none).
+func (s *AvailabilityService) WithOnlineGate(gate OnlineGate) *AvailabilityService {
+	s.onlineGate = gate
 	return s
 }
 
@@ -110,6 +125,14 @@ func (s *AvailabilityService) SetAvailability(ctx context.Context, input SetAvai
 		if _, err := s.trucks.GetByID(ctx, input.TruckID, input.ProviderID); err != nil {
 			return AvailabilityResult{}, apperrors.NotFound("The specified truck was not found.", nil)
 		}
+	}
+
+	if s.onlineGate != nil {
+		release, err := s.onlineGate.GoOnline(ctx, input.ProviderID)
+		if err != nil {
+			return AvailabilityResult{}, err
+		}
+		defer release()
 	}
 
 	if s.authority != nil {

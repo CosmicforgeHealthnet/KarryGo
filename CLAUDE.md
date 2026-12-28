@@ -36,7 +36,7 @@ Primary architecture reference: `docs/architecture.md`. Older service-boundary r
 
 ### Backend Services
 
-> **Driver services merged (feat/driver-merge):** `driver-taxi-service`, `driver-dispatch-delivery-service` and `driver-hauling-service` now live in one Go module, `services/driver-service`, as `taxi/`, `dispatch/` and `hauling/`. Each folder is unchanged inside (own `internal/`, `migrations/`, `seeds/`, `.env`, `cmd/`), so the paths below now read `services/driver-service/<mode>/...`. `services/driver-service/cmd` runs all three in one process on port `8116`; each mode still runs alone on its old port with `cd services/driver-service/<mode> && go run ./cmd`. See `services/driver-service/README.md`.
+> **Driver services merged (feat/driver-merge):** `driver-taxi-service`, `driver-dispatch-delivery-service` and `driver-hauling-service` now live in one Go module, `services/driver-service`, as `taxi/`, `dispatch/` and `hauling/`. Each folder is unchanged inside (own `internal/`, `migrations/`, `seeds/`, `.env`, `cmd/`), so the paths below now read `services/driver-service/<mode>/...`. `services/driver-service/cmd` runs all three in one process on port `8116`; each mode still runs alone on its old port with `cd services/driver-service/<mode> && go run ./cmd`. The combined process also runs the **driver account** (`services/driver-service/driver/`, routes `/api/v1/driver/...`): one sign-in that links to the person's account in each mode, a driver token the host swaps for the mode's own token on any existing mode route (old mode tokens keep working), and one-mode-online-at-a-time (`409 online_in_other_mode`). See `services/driver-service/README.md`.
 
 - `services/api-gateway`: Public edge/routing service scaffold.
 - `services/customer-service`: Customer auth, refresh sessions, profile, saved locations, preferences, request history.
@@ -349,7 +349,7 @@ Default local databases:
 - `vendor_service` (default local port `5445`; not yet provisioned by Docker Compose — `infra/docker-compose.yml` referenced above does not currently exist in this repository, see the vendor-service architecture session note below)
 - `referral_service` (default local port `5450`, Redis `6391`; `scripts/bootstrap_services/referral-local-bootstrap.sh`. Ports 5446–5449 are taken by fleet-partner's documented test containers.)
 - `pricing_service` (default local port `5451`, no Redis; `scripts/bootstrap_services/pricing-local-bootstrap.sh`. Pricing needs no Redis: a cache may later accelerate reads of immutable policy rows, but commercial truth lives only in Postgres.)
-- `driver_service` (default local port `5452`; one schema per driver mode -- `taxi`, `dispatch`, `hauling` -- each mode's URL names its schema with `options=-c search_path=<mode>,public`. `scripts/bootstrap_services/driver-local-bootstrap.sh`; `scripts/driver-merge/move-into-schemas.sh` copies the three old databases in. See `services/driver-service/README.md`.)
+- `driver_service` (default local port `5452`; one schema per driver mode -- `taxi`, `dispatch`, `hauling` -- plus `driver` for the driver account; each URL names its schema with `options=-c search_path=<mode>,public`. `scripts/bootstrap_services/driver-local-bootstrap.sh`; `scripts/driver-merge/move-into-schemas.sh` copies the three old databases in. See `services/driver-service/README.md`.)
 
 Default local Postgres credentials used by service fallbacks are usually:
 

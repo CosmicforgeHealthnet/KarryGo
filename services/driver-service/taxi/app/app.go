@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cosmicforge/logistics/services/driver-service/internal/driverlink"
 	"cosmicforge/logistics/services/driver-service/internal/modhost"
 	"cosmicforge/logistics/services/driver-service/taxi/internal/features/admininterventions"
 	taxiadminread "cosmicforge/logistics/services/driver-service/taxi/internal/features/adminread"
@@ -321,6 +322,16 @@ func Build(parent context.Context) *modhost.Module {
 		availabilityStore, operationalStateRepo, providerRepo, vehicleRepo, marketRepo, onlineTTL).
 		WithAdminGate(adminInterventionGate).
 		WithPresence(operationalStateRepo)
+	// In the combined driver-service, a driver signed in once can use taxi,
+	// and cannot be online here while online or working in another mode.
+	if registry := driverlink.FromContext(ctx); registry != nil {
+		availabilityService.WithOnlineGate(driverlink.Gate{Registry: registry, Line: driverlink.Taxi})
+		registry.RegisterMode(driverlink.Taxi, taxiDriverMode{
+			accounts:     providerauthrepositories.NewDriverAccounts(db),
+			auth:         authService,
+			availability: availabilityService,
+		})
+	}
 
 	// Verify-only signer for passenger bearer tokens. customer-service mints
 	// them; this service only checks them, so the secret must match

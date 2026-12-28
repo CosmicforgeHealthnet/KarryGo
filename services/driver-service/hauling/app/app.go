@@ -5,6 +5,7 @@ import (
 	haulchat "cosmicforge/logistics/services/driver-service/hauling/internal/features/chat"
 	"cosmicforge/logistics/services/driver-service/hauling/internal/features/customershare"
 	haulingobservability "cosmicforge/logistics/services/driver-service/hauling/internal/observability"
+	"cosmicforge/logistics/services/driver-service/internal/driverlink"
 	"cosmicforge/logistics/services/driver-service/internal/modhost"
 	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/commcontract"
@@ -313,6 +314,17 @@ func Build(parent context.Context) *modhost.Module {
 	platformEvents := startFleetPlatformEvents(ctx, cfg, db)
 	profileRepo.WithPlatformEvents(platformEvents)
 	availService := availabilityusecases.NewAvailabilityServiceWithAuthority(availabilityStore, truckRepo, onlineTTL, availabilityrepositories.NewPostgresAuthorityStore(db).WithPlatformEvents(platformEvents)).WithRestrictionGate(restrictionService)
+	// In the combined driver-service, a driver signed in once can use
+	// hauling, and cannot be online here while online or working in another
+	// mode.
+	if registry := driverlink.FromContext(ctx); registry != nil {
+		availService.WithOnlineGate(driverlink.Gate{Registry: registry, Line: driverlink.Hauling})
+		registry.RegisterMode(driverlink.Hauling, haulingDriverMode{
+			accounts:     providerauthrepositories.NewDriverAccounts(db),
+			auth:         authService,
+			availability: availService,
+		})
+	}
 	availService.WithJourneyRecorder(shareService.Record)
 
 	// ─── Booking service ───────────────────────────────────────────────────────

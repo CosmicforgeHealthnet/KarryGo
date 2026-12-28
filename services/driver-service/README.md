@@ -1,15 +1,18 @@
 # driver-service
 
 The taxi, dispatch (bike delivery) and hauling driver backends, in one Go
-module and, when wanted, one process.
+module and, when wanted, one process, plus the driver account that lets one
+person sign in once and work in several modes.
 
 | Folder | Was | Own port when run alone |
 |---|---|---|
 | `taxi/` | `driver-taxi-service` | 8102 |
 | `dispatch/` | `driver-dispatch-delivery-service` | 8103 |
 | `hauling/` | `driver-hauling-service` | 8104 |
-| `cmd/` | new: all three together | 8116 |
+| `driver/` | new: the driver account (one sign-in, links to mode accounts) | combined only |
+| `cmd/` | new: all of them together | 8116 |
 | `internal/modhost/` | new: runs the modes together | |
+| `internal/driverlink/` | new: what the modes and the driver account share | |
 
 Each mode folder is complete: its own `internal/`, `migrations/`, `seeds/`,
 `docs/`, `.env` and `cmd/`. Go's internal rule keeps one mode from importing
@@ -30,7 +33,7 @@ The combined command loads `.env` here, then each mode's `<mode>/.env`.
 | Setting | Default | Meaning |
 |---|---|---|
 | `DRIVER_HTTP_ADDR` | `:8116` | the one port for every mode |
-| `DRIVER_MODES` | `taxi,dispatch,hauling` | which modes to run |
+| `DRIVER_MODES` | `taxi,dispatch,hauling,driver` | which modes to run |
 | `DRIVER_LEGACY_LISTENERS` | off | keep old ports open, e.g. `taxi=:8102,dispatch=:8103,hauling=:8104` |
 | `TAXI_MIGRATIONS_DIR`, `HAULING_MIGRATIONS_DIR` | `taxi/migrations`, `hauling/migrations` | where those modes read migrations |
 
@@ -47,7 +50,7 @@ unprefixed name.
 ## Database
 
 The modes can share one database, `driver_service`, with one schema each:
-`taxi`, `dispatch` and `hauling`. A mode's SQL uses plain table names, so the
+`taxi`, `dispatch` and `hauling`, plus `driver` for the driver account. A mode's SQL uses plain table names, so the
 schema named in its database URL decides whose tables it reads and writes:
 
 ```
@@ -76,9 +79,9 @@ schema in a single transaction, checks every table's row count, and is safe to
 re-run (an already-moved schema is checked, not copied again).
 
 Migrations are tracked per schema: `taxi.taxi_schema_migrations`,
-`hauling.hauling_schema_migrations` (the trackers the Go runners use, so
-`TAXI_MIGRATION=true` agrees with the bootstrap) and
-`dispatch.local_schema_migrations`.
+`hauling.hauling_schema_migrations`, `driver.driver_schema_migrations` (the
+trackers the Go runners use, so `TAXI_MIGRATION=true` agrees with the
+bootstrap) and `dispatch.local_schema_migrations`.
 
 ## Routing
 
@@ -86,6 +89,7 @@ All existing paths are unchanged:
 
 - `/api/v1/taxi/...` and `/internal/taxi/...` go to taxi.
 - `/api/v1/hauling/...` and `/internal/hauling/...` go to hauling.
+- `/api/v1/driver/...` and `/internal/driver/...` go to the driver account.
 - Everything else (`/api/v1/provider/...`, `/api/v1/customer/dispatch/...`,
   `/api/v1/internal/...`, `/internal/dispatch/...`, `/ws/provider/:id`) goes
   to dispatch.
@@ -98,6 +102,82 @@ its signature is skipped, and a retryable failure wins so Fleet redelivers.
 
 Each mode still signs to other services as its old service name, so no other
 service's trust settings change.
+
+## Driver accounts
+
+A driver account is one person: one phone number (or email), one sign-in, and
+links to their account in each mode they work in. The mode accounts are not
+changed; each mode keeps its own profile, vehicles, documents and onboarding.
+
+Routes, under `/api/v1/driver`:
+
+| Route | What it does |
+|---|---|
+| `POST /auth/start` | send a sign-in code to `phone` or `email` |
+| `POST /auth/verify` | check the code; creates the account on first sign-in |
+| `POST /auth/refresh` | rotate the session (the old access and refresh tokens stop working) |
+| `POST /auth/logout` | end the session |
+| `GET /me` | the driver, their modes, and the modes they can join |
+| `GET /enrollments` | their modes, with whether each is online now |
+| `POST /enrollments` | join a mode: `{"service_line": "taxi" \| "dispatch" \| "hauling"}` |
+| `POST /modes/:line/session` | a mode's own token, for other services that only know mode tokens (wallet, support, notifications) |
+
+The access token has role `driver` and service `driver`.
+
+**Using a mode with the driver token.** Send the driver token to any existing
+mode route, in the `Authorization` header or in `?token=` (websockets). The
+host swaps it for a token that mode issued itself before the mode sees the
+request, so no mode code checks driver tokens. The mode account comes from the
+driver's links, never from the request. A mode the driver has not joined
+answers `403 not_enrolled`. Old mode tokens keep working unchanged.
+
+Each swap is backed by a session row in that mode's own session table
+(user agent `driver-account`, with a refresh token nobody holds), because mode
+chat checks that the session exists. Refresh and sign-out revoke those rows.
+
+**One mode online at a time.** Going online in a mode is refused with
+`409 online_in_other_mode` while the driver is online, or has a job in
+progress, in another mode. The check holds a per-driver database lock until
+the mode has written its own online state, so two modes cannot both pass at
+once. A mode that brings an account back online by itself (a heartbeat after
+its status lapsed) checks the same rule. Accounts not linked to a driver, and
+a mode run on its own, are not checked.
+
+**Linking.** At sign-in, every mode account with the same phone number (or
+email, for an email sign-in) is linked. `DRIVER_LINK_BACKFILL=true` links
+every existing mode account once at start-up, by phone first and email when
+there is no phone; it is safe to leave on. An account linked to another
+driver, or a second account in one mode, is not linked; it is recorded in
+`driver.driver_link_conflicts` for an operator. Links are never edited. Each
+link adds an `identity.driver.linked.v1` event to `driver.driver_outbox`,
+relayed when `DRIVER_EVENTS_URL` and `DRIVER_EVENTS_SECRET` are set.
+
+**Joining a mode** creates that mode's account for the driver's phone number
+(or email) exactly as that mode's own sign-in would, then hands over to that
+mode's onboarding. Only the phone number and email are carried across; name
+and photo are not. Dispatch accounts need a phone number, so an email-only
+driver cannot join dispatch yet.
+
+Settings (`DRIVER_*`, see `.env.example`):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DRIVER_DATABASE_URL` | local `driver_service`, schema `driver` | where the driver account lives |
+| `DRIVER_MIGRATION` | off | apply `driver/migrations` at start-up |
+| `DRIVER_ACCESS_TOKEN_SECRET`, `DRIVER_REFRESH_TOKEN_SECRET`, `DRIVER_OTP_SECRET` | development values | required, and different from each other, in production |
+| `DRIVER_ACCESS_TOKEN_TTL_SECONDS`, `DRIVER_REFRESH_TOKEN_TTL_SECONDS` | 900, 30 days | token lifetimes |
+| `DRIVER_OTP_TTL_SECONDS`, `DRIVER_OTP_MAX_ATTEMPTS`, `DRIVER_OTP_RATE_WINDOW_SECONDS`, `DRIVER_OTP_MAX_REQUESTS` | 300, 5, 600, 5 | sign-in code limits |
+| `DRIVER_OTP_DEBUG` | off | return the code in the response; refused in production |
+| `DRIVER_TEST_LOGIN_PHONES`, `DRIVER_TEST_LOGIN_CODE` | unset | fixed codes for reserved test numbers |
+| `DRIVER_NOTIFICATION_URL`, `DRIVER_NOTIFICATION_SECRET` | unset | send email codes through notification-service |
+| `DRIVER_LINK_BACKFILL` | off | link existing mode accounts at start-up |
+| `DRIVER_EVENTS_URL`, `DRIVER_EVENTS_SECRET` | unset | relay link events (set both or neither) |
+
+Phone codes are not sent yet; the platform has no SMS channel. Use
+`DRIVER_OTP_DEBUG` or test numbers locally.
+
+Tests: `DRIVER_TEST_DATABASE_URL` (a database whose name contains `test`)
+runs the driver account's database tests, each in its own throwaway schema.
 
 ## Deploying
 

@@ -470,13 +470,21 @@ func (s *AuthService) AccessSigner() *sharedauth.TokenSigner {
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
-func (s *AuthService) createSessionTokens(ctx context.Context, provider providerauthmodels.Provider, deviceID *string, userAgent, ipAddress string) (TokenResult, error) {
-	var compatibility providercompat.Summary
+// fleetContext is what Fleet says about a driver at sign-in.
+type fleetContext struct {
+	compatibility providercompat.Summary
+	canonical     *providercompat.CorporateContext
+}
+
+// readFleetContext reads the membership summary and the canonical corporate
+// context. Either read failing fails the sign-in.
+func (s *AuthService) readFleetContext(ctx context.Context, providerID string) (fleetContext, error) {
+	var out fleetContext
 	if s.membership != nil {
 		var err error
-		compatibility, err = s.membership.ReadMembershipSummary(ctx, s.providerService, provider.ID)
+		out.compatibility, err = s.membership.ReadMembershipSummary(ctx, s.providerService, providerID)
 		if err != nil {
-			return TokenResult{}, apperrors.Unavailable("Organization membership could not be verified. Please try again.", err)
+			return out, apperrors.Unavailable("Organization membership could not be verified. Please try again.", err)
 		}
 	}
 
@@ -484,15 +492,41 @@ func (s *AuthService) createSessionTokens(ctx context.Context, provider provider
 	// summary. A read failure fails the login rather than silently issuing a
 	// session with no corporate answer -- a managed driver whose context could
 	// not be established must not be handed an independent-looking session.
-	var canonical *providercompat.CorporateContext
 	if s.corporate != nil {
-		context, err := s.corporate.ReadCorporateContext(ctx, ServiceCategory, provider.ID)
+		context, err := s.corporate.ReadCorporateContext(ctx, ServiceCategory, providerID)
 		if err != nil {
-			return TokenResult{}, apperrors.Unavailable("Fleet corporate context could not be verified. Please try again.", err)
+			return out, apperrors.Unavailable("Fleet corporate context could not be verified. Please try again.", err)
 		}
 		if context.IsManagedProvider {
-			canonical = &context
+			out.canonical = &context
 		}
+	}
+	return out, nil
+}
+
+// apply adds the Fleet answer to a sign-in result.
+func (f fleetContext) apply(s *AuthService, result *TokenResult) {
+	if s.membership != nil {
+		result.ProviderMode = f.compatibility.ProviderMode
+		result.Organization = f.compatibility.Organization
+		result.Membership = f.compatibility.Membership
+		result.AssignmentPolicy = f.compatibility.AssignmentPolicy
+		result.FieldVisibilityPolicy = f.compatibility.FieldVisibilityPolicy
+	}
+	if f.canonical != nil {
+		// The canonical context is authoritative where both are present, so a
+		// deployment running only the canonical read still reports the right
+		// provider mode.
+		result.ProviderMode = providercompat.ModeOrganizationManaged
+		result.CorporateContext = f.canonical
+		result.FinancialVisibilityPolicy = &f.canonical.FinancialVisibilityPolicy
+	}
+}
+
+func (s *AuthService) createSessionTokens(ctx context.Context, provider providerauthmodels.Provider, deviceID *string, userAgent, ipAddress string) (TokenResult, error) {
+	fleet, err := s.readFleetContext(ctx, provider.ID)
+	if err != nil {
+		return TokenResult{}, err
 	}
 
 	sessionID := uuid.NewString()
@@ -535,21 +569,7 @@ func (s *AuthService) createSessionTokens(ctx context.Context, provider provider
 		ExpiresIn:    int64(s.accessTokenTTL.Seconds()),
 		Provider:     provider.Public(),
 	}
-	if s.membership != nil {
-		result.ProviderMode = compatibility.ProviderMode
-		result.Organization = compatibility.Organization
-		result.Membership = compatibility.Membership
-		result.AssignmentPolicy = compatibility.AssignmentPolicy
-		result.FieldVisibilityPolicy = compatibility.FieldVisibilityPolicy
-	}
-	if canonical != nil {
-		// The canonical context is authoritative where both are present, so a
-		// deployment running only the canonical read still reports the right
-		// provider mode.
-		result.ProviderMode = providercompat.ModeOrganizationManaged
-		result.CorporateContext = canonical
-		result.FinancialVisibilityPolicy = &canonical.FinancialVisibilityPolicy
-	}
+	fleet.apply(s, &result)
 	return result, nil
 }
 

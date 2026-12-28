@@ -499,20 +499,30 @@ func (s *AuthService) createSessionTokens(ctx context.Context, provider provider
 		ExpiresIn:    int64(s.accessTokenTTL.Seconds()),
 		Provider:     provider.Public(),
 	}
-	if s.corporate != nil {
-		context, err := s.corporate.ReadCorporateContext(ctx, "TAXI", provider.ID)
-		if err != nil {
-			return TokenResult{}, apperrors.Unavailable("Fleet corporate context could not be verified. Please try again.", err)
-		}
-		if context.IsManagedProvider {
-			result.ProviderMode = providercompat.ModeOrganizationManaged
-			result.CorporateContext = &context
-			result.FinancialVisibilityPolicy = &context.FinancialVisibilityPolicy
-		} else {
-			result.ProviderMode = providercompat.ModeIndependent
-		}
+	if err := s.applyCorporateContext(ctx, provider.ID, &result); err != nil {
+		return TokenResult{}, err
 	}
 	return result, nil
+}
+
+// applyCorporateContext adds the driver's Fleet operating mode to a sign-in
+// result. A failed read fails the sign-in rather than guessing a mode.
+func (s *AuthService) applyCorporateContext(ctx context.Context, providerID string, result *TokenResult) error {
+	if s.corporate == nil {
+		return nil
+	}
+	context, err := s.corporate.ReadCorporateContext(ctx, "TAXI", providerID)
+	if err != nil {
+		return apperrors.Unavailable("Fleet corporate context could not be verified. Please try again.", err)
+	}
+	if context.IsManagedProvider {
+		result.ProviderMode = providercompat.ModeOrganizationManaged
+		result.CorporateContext = &context
+		result.FinancialVisibilityPolicy = &context.FinancialVisibilityPolicy
+	} else {
+		result.ProviderMode = providercompat.ModeIndependent
+	}
+	return nil
 }
 
 func parseRefreshSessionID(refreshToken string) (string, error) {

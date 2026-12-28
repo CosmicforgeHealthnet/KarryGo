@@ -6,6 +6,7 @@ import (
 	"cosmicforge/logistics/services/driver-service/dispatch/internal/features/adminresources"
 	"cosmicforge/logistics/services/driver-service/dispatch/internal/features/analyticsproducer"
 	ridechat "cosmicforge/logistics/services/driver-service/dispatch/internal/features/chat"
+	"cosmicforge/logistics/services/driver-service/internal/driverlink"
 	"cosmicforge/logistics/services/driver-service/internal/modhost"
 	"cosmicforge/logistics/shared/go/admincancel"
 	"log"
@@ -432,7 +433,19 @@ func Build(parent context.Context) *modhost.Module {
 		go (&ridechat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)
 	}
 
-	engine := router.New(cfg, db, redisClient, authService, requestService, tripService, bookingService, mediaClient)
+	// In the combined driver-service, a driver signed in once can use bike
+	// delivery, and cannot be online here while online or working in another
+	// mode.
+	var routerOptions []router.Option
+	if registry := driverlink.FromContext(ctx); registry != nil {
+		routerOptions = append(routerOptions, router.WithOnlineGate(driverlink.Gate{Registry: registry, Line: driverlink.Dispatch}))
+		registry.RegisterMode(driverlink.Dispatch, dispatchDriverMode{
+			accounts: authrepositories.NewDriverAccounts(db),
+			auth:     authService,
+			live:     availability.NewRedisLiveStore(redisClient),
+		})
+	}
+	engine := router.New(cfg, db, redisClient, authService, requestService, tripService, bookingService, mediaClient, routerOptions...)
 	go tripService.RunAcceptedCommerceRecovery(ctx, 15*time.Second)
 	ownerAdmin, err := adminresources.Runtime(ctx, db)
 	if err != nil {

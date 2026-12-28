@@ -111,7 +111,19 @@ type PresenceRecorder interface {
 	TouchPresence(ctx context.Context, providerID string, maxGap time.Duration) error
 }
 
+// OnlineGate lets the combined driver-service refuse going online here while
+// the same driver is online, or working, in another mode. Nil (a mode run on
+// its own) never refuses.
+type OnlineGate interface {
+	// GoOnline checks and holds the driver's lock until release is called.
+	GoOnline(ctx context.Context, providerID string) (release func(), err error)
+	// StillAllowed checks without the lock, before an expired online status
+	// is brought back by a heartbeat.
+	StillAllowed(ctx context.Context, providerID string) error
+}
+
 type AvailabilityService struct {
+	onlineGate       OnlineGate
 	admin            AdminInterventionGate
 	presence         PresenceRecorder
 	store            availabilityrepositories.AvailabilityStore
@@ -163,6 +175,12 @@ type AvailabilityState struct {
 // default) keeps the legacy gate unchanged.
 func (s *AvailabilityService) WithAdminGate(gate AdminInterventionGate) *AvailabilityService {
 	s.admin = gate
+	return s
+}
+
+// WithOnlineGate sets the cross-mode online check (nil: none).
+func (s *AvailabilityService) WithOnlineGate(gate OnlineGate) *AvailabilityService {
+	s.onlineGate = gate
 	return s
 }
 
@@ -287,6 +305,14 @@ func (s *AvailabilityService) SetAvailability(ctx context.Context, input SetAvai
 	zone, err := s.resolveZoneOrError(ctx, input.Lat, input.Lng)
 	if err != nil {
 		return AvailabilityState{}, err
+	}
+
+	if s.onlineGate != nil {
+		release, err := s.onlineGate.GoOnline(ctx, input.ProviderID)
+		if err != nil {
+			return AvailabilityState{}, err
+		}
+		defer release()
 	}
 
 	current, err := s.operationalState.Get(ctx, input.ProviderID)
@@ -435,6 +461,11 @@ func (s *AvailabilityService) recoverFromExpiredKey(ctx context.Context, input S
 	}
 	if current.Current == availabilitymodels.StateOffline {
 		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+	if s.onlineGate != nil {
+		if err := s.onlineGate.StillAllowed(ctx, input.ProviderID); err != nil {
+			return AvailabilityState{}, err
+		}
 	}
 
 	vehicle, err := s.resolveVehicle(ctx, input.ProviderID, input.VehicleID)

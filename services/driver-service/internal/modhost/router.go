@@ -12,16 +12,26 @@ import (
 	"strings"
 	"time"
 
+	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 // Ownership decides which mode serves a path. Taxi and hauling keep every
-// route under their own prefixes; dispatch, which predates the per-service
-// prefix convention, owns everything else.
+// route under their own prefixes, and so does the driver account (one sign-in
+// across modes); dispatch, which predates the per-service prefix convention,
+// owns everything else.
 var ownedPrefixes = map[string][]string{
 	"taxi":    {"/api/v1/taxi", "/internal/taxi"},
 	"hauling": {"/api/v1/hauling", "/internal/hauling"},
+	"driver":  {"/api/v1/driver", "/internal/driver"},
 }
+
+// Translator rewrites a request before the mode that owns it sees it. The
+// combined host uses it to swap a driver-account token for the owning mode's
+// own token (see internal/driverlink). It returns the request unchanged when
+// there is nothing to do; an error is written to the caller as the response
+// and the mode is never called.
+type Translator func(req *http.Request, mode string) (*http.Request, error)
 
 const defaultOwner = "dispatch"
 
@@ -79,8 +89,17 @@ func CheckOwnership(modules []*Module) error {
 
 // Router serves every mode from one listener.
 type Router struct {
-	modules map[string]*Module
-	order   []*Module
+	modules   map[string]*Module
+	order     []*Module
+	translate Translator
+}
+
+// WithTranslator sets the hook run before a request reaches its mode. It is
+// not run for host routes (/health, /ready) or fan-out routes, which carry
+// service signatures, not driver tokens.
+func (r *Router) WithTranslator(t Translator) *Router {
+	r.translate = t
+	return r
 }
 
 // NewRouter builds the combined router. Call CheckOwnership first.
@@ -113,7 +132,24 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		})
 		return
 	}
+	if r.translate != nil {
+		translated, err := r.translate(req, m.Name)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		req = translated
+	}
 	m.Handler.ServeHTTP(w, req)
+}
+
+// writeError writes err in the platform's error envelope.
+func writeError(w http.ResponseWriter, err error) {
+	appErr := apperrors.From(err)
+	writeJSON(w, appErr.Status, map[string]any{
+		"success": false,
+		"error":   map[string]any{"code": appErr.Code, "message": appErr.Message},
+	})
 }
 
 func (r *Router) names() []string {

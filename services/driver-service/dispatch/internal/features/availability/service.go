@@ -236,7 +236,19 @@ func (s *RedisLiveStore) GetNearby(ctx context.Context, request NearbyProvidersR
 	return nearby, nil
 }
 
+// OnlineGate lets the combined driver-service refuse going online here while
+// the same driver is online, or working, in another mode. Nil (a mode run on
+// its own) never refuses.
+type OnlineGate interface {
+	// GoOnline checks and holds the driver's lock until release is called.
+	GoOnline(ctx context.Context, providerID string) (release func(), err error)
+	// StillAllowed checks without the lock, before a lapsed online status is
+	// brought back by a location ping.
+	StillAllowed(ctx context.Context, providerID string) error
+}
+
 type Service struct {
+	onlineGate      OnlineGate
 	journeyRecorder func(context.Context, string, Location)
 	repository      Repository
 	live            LiveStore
@@ -252,6 +264,14 @@ type ServiceOption func(*Service)
 func WithJourneyRecorder(record func(context.Context, string, Location)) ServiceOption {
 	return func(s *Service) { s.journeyRecorder = record }
 }
+
+// WithOnlineGate sets the cross-mode online check (nil: none).
+func WithOnlineGate(gate OnlineGate) ServiceOption {
+	return func(s *Service) { s.onlineGate = gate }
+}
+
+// SetOnlineGate sets the cross-mode online check after construction.
+func (s *Service) SetOnlineGate(gate OnlineGate) { s.onlineGate = gate }
 
 func WithClock(now func() time.Time) ServiceOption {
 	return func(s *Service) {
@@ -303,6 +323,13 @@ func (s *Service) SetStatus(ctx context.Context, providerID string, request SetA
 	case StatusOnline:
 		if err := s.checkOnlineGate(ctx, providerID); err != nil {
 			return AvailabilityResponse{}, err
+		}
+		if s.onlineGate != nil {
+			release, err := s.onlineGate.GoOnline(ctx, providerID)
+			if err != nil {
+				return AvailabilityResponse{}, err
+			}
+			defer release()
 		}
 		return s.SetOnline(ctx, providerID)
 	case StatusOffline:
@@ -535,6 +562,11 @@ func (s *Service) UpdateLocation(ctx context.Context, providerID string, request
 			return LocationUpdateResponse{}, dbErr
 		}
 		if found && (durable.Status == StatusOnline || durable.Status == StatusBusy) {
+			if s.onlineGate != nil && durable.Status == StatusOnline {
+				if err := s.onlineGate.StillAllowed(ctx, providerID); err != nil {
+					return LocationUpdateResponse{}, err
+				}
+			}
 			liveStatus = durable.Status
 			liveExists = true
 		}
