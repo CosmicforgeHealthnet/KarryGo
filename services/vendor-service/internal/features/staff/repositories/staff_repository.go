@@ -33,13 +33,27 @@ func NewStaffRepository(db *pgxpool.Pool) *StaffRepository {
 
 const staffColumns = `id, vendor_id, user_id, status, suspended_at, suspended_reason, COALESCE(suspension_source, ''), created_at, updated_at, version,
 	(SELECT COALESCE(u.phone, '') FROM vendor_users u WHERE u.id = vendor_staff.user_id),
-	(SELECT COALESCE(u.email, '') FROM vendor_users u WHERE u.id = vendor_staff.user_id)`
+	(SELECT COALESCE(u.email, '') FROM vendor_users u WHERE u.id = vendor_staff.user_id),
+	display_name`
 
 func (r *StaffRepository) Create(ctx context.Context, s staffmodels.Staff) error {
 	_, err := r.db.Exec(ctx, `
-		INSERT INTO vendor_staff (id, vendor_id, user_id, status)
-		VALUES ($1,$2,$3,$4)`, s.ID, s.VendorID, s.UserID, s.Status)
+		INSERT INTO vendor_staff (id, vendor_id, user_id, status, display_name)
+		VALUES ($1,$2,$3,$4,$5)`, s.ID, s.VendorID, s.UserID, s.Status, s.DisplayName)
 	return err
+}
+
+// SetDisplayName changes a staff member's name, scoped to their business.
+func (r *StaffRepository) SetDisplayName(ctx context.Context, vendorID, id, name string) error {
+	tag, err := r.db.Exec(ctx, `UPDATE vendor_staff SET display_name = $1, updated_at = now(), version = version + 1
+		WHERE id = $2 AND vendor_id = $3`, name, id, vendorID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("staff %s: %w", id, ErrNotFound)
+	}
+	return nil
 }
 
 // GetByIDForVendor loads a staff row scoped to vendor_id. Returns ErrNotFound
@@ -146,7 +160,7 @@ func (r *StaffRepository) SetStatus(ctx context.Context, vendorID, id, status st
 
 func scanStaff(row pgx.Row) (staffmodels.Staff, error) {
 	var s staffmodels.Staff
-	err := row.Scan(&s.ID, &s.VendorID, &s.UserID, &s.Status, &s.SuspendedAt, &s.SuspendedReason, &s.SuspensionSource, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.Phone, &s.Email)
+	err := row.Scan(&s.ID, &s.VendorID, &s.UserID, &s.Status, &s.SuspendedAt, &s.SuspendedReason, &s.SuspensionSource, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.Phone, &s.Email, &s.DisplayName)
 	return s, err
 }
 

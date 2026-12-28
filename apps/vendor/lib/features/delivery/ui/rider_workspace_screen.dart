@@ -8,12 +8,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/theme/vendor_appearance.dart';
 import '../../dashboard/ui/vendor_tab_bar.dart' show RiderTabBar;
+import '../../dashboard/ui/home_v2.dart' show V2Chat;
 import '../../settings/ui/settings_screen.dart'
     show
         AccountGroup,
         AccountRow,
         AppVersionLine,
         VendorLinks,
+        editMyName,
         leaveBusiness,
         requestAccountDeletion;
 import 'package:flutter/material.dart';
@@ -693,32 +695,47 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           if (widget.runtime.riderChat case final hub?)
             ListenableBuilder(
               listenable: hub,
-              builder: (_, _) => hub.inbox == null
-                  ? const SizedBox.shrink()
-                  : ChatHeaderButton(hub: hub),
+              builder: (context, _) => _chatButton(st, hub),
             ),
-          const SizedBox(width: 4),
-          Semantics(
-            button: true,
-            label: 'Account',
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => setState(() => _tab = 2),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: st.tint,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.person_rounded, size: 22, color: st.teal),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
+
+  /// The vendor app's chat button: always there, with the unread count.
+  Widget _chatButton(SettingsStyle st, ChatHub hub) => Semantics(
+    button: true,
+    label: hub.unread > 0 ? 'Messages, ${hub.unread} unread' : 'Messages',
+    child: Material(
+      color: st.card,
+      shape: CircleBorder(side: BorderSide(color: st.line)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => hub.inbox == null
+            ? settingsFeedback(
+                context,
+                title: 'Chat is connecting',
+                message: 'Try again in a moment.',
+              )
+            : Navigator.push(
+                context,
+                chatRoute<void>(ChatListScreen(hub: hub)),
+              ),
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: Badge(
+              isLabelVisible: hub.unread > 0,
+              label: Text(hub.unread > 99 ? '99+' : '${hub.unread}'),
+              backgroundColor: const Color(0xFFE5484D),
+              textColor: Colors.white,
+              child: const V2Chat(size: 21),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// Offline: a big round Go. Online: what's happening and how to stop.
   Widget _goPanel(SettingsStyle st) {
@@ -955,25 +972,40 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     final appearance = AppearanceScope.maybeOf(context);
     return [
       const GrowTitle('Account'),
-      Container(
-        margin: const EdgeInsets.only(bottom: 24),
-        padding: const EdgeInsets.all(18),
-        decoration: st.box(),
-        child: Row(
-          children: [
-            GrowAvatar(_shopName, size: 52),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_shopName, style: st.t(17, w: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text('Rider', style: st.t(14, c: st.muted)),
-                ],
-              ),
+      Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () async {
+            if (await editMyName(context, widget.runtime) && mounted) {
+              setState(() {});
+            }
+          },
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.all(18),
+            decoration: st.box(),
+            child: Row(
+              children: [
+                GrowAvatar(widget.runtime.myName ?? 'Rider', size: 52),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.runtime.myName ?? 'Add your name',
+                        style: st.t(17, w: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text('Rider at $_shopName', style: st.t(14, c: st.muted)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.edit_outlined, size: 20, color: st.muted),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       AccountGroup(

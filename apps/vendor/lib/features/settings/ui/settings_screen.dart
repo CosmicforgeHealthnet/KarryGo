@@ -249,6 +249,14 @@ class SettingsHub extends StatelessWidget {
         _AccountGroup(
           title: 'App',
           rows: [
+            _AccountRow(
+              Icons.badge_outlined,
+              'Your name',
+              trailing: runtime.myName ?? 'Add',
+              onTap: () async {
+                if (await editMyName(context, runtime)) await onChanged();
+              },
+            ),
             if (appearance != null)
               _AccountRow(
                 Icons.contrast_rounded,
@@ -455,6 +463,57 @@ class SettingsHub extends StatelessWidget {
 
 /// Account styles: the Home and Earnings scale.
 /// Leaves this business (staff only, never the owner), then signs out.
+/// Lets the signed-in person set or correct their own name. True when saved.
+Future<bool> editMyName(BuildContext context, VendorRuntime runtime) async {
+  final name = TextEditingController(text: runtime.myName ?? '');
+  final save = await settingsSheet<bool>(
+    context,
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SettingsHeading(
+          'Your name',
+          subtitle:
+              'Your team sees this name, and customers see your first name when you deliver.',
+        ),
+        TextField(
+          controller: name,
+          autofocus: true,
+          maxLength: 80,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Full name'),
+        ),
+      ],
+    ),
+    footer: Builder(
+      builder: (context) =>
+          SettingsAction('Save', onPressed: () => Navigator.pop(context, true)),
+    ),
+  );
+  final text = name.text.trim();
+  name.dispose();
+  if (save != true || text.isEmpty || !context.mounted) return false;
+  try {
+    final r = await runtime.backend.accessApi.request(
+      'PUT',
+      '/api/v1/vendor/staff/me/profile',
+      body: VendorPayload({'display_name': text}),
+    );
+    final saved = '${jsonObject(r.data)['display_name'] ?? text}';
+    runtime.myName = saved;
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      await settingsFeedback(
+        context,
+        title: 'Couldn’t save your name',
+        message: SettingsController.message(e),
+      );
+    }
+    return false;
+  }
+}
+
 Future<void> leaveBusiness(BuildContext context, VendorRuntime runtime) async {
   final sure = await confirmSettings(
     context,

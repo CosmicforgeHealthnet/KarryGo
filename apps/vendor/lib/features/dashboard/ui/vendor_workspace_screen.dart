@@ -55,6 +55,8 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
             if (g is Map && '${g['permission_code'] ?? ''}'.isNotEmpty)
               '${g['permission_code']}',
         };
+        final name = data is Map ? '${data['display_name'] ?? ''}'.trim() : '';
+        widget.runtime.myName = name.isEmpty ? null : name;
       } catch (_) {
         widget.runtime.permissions = null;
       }

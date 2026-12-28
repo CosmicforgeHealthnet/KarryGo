@@ -102,7 +102,7 @@ class _SettingsEditorState extends State<SettingsEditor> {
         'longitude',
         'timezone',
       ],
-      _ => ['email', 'phone'],
+      _ => ['staff_name', 'email', 'phone'],
     };
     for (final key in keys) {
       final initial =
@@ -314,6 +314,7 @@ class _SettingsEditorState extends State<SettingsEditor> {
       },
       _ => {
         _email ? 'email' : 'phone': value(_email ? 'email' : 'phone'),
+        if (value('staff_name').isNotEmpty) 'display_name': value('staff_name'),
         'role_id': _role,
         'branch_id': _branch.isEmpty ? null : _branch,
       },
@@ -457,6 +458,14 @@ class _SettingsEditorState extends State<SettingsEditor> {
                 Offstage(child: _field('timezone', 'Timezone', required: true)),
               ],
               if (kind == SettingsKind.staff) ...[
+                if (widget.record == null)
+                  _field(
+                    'staff_name',
+                    'Their name',
+                    required: true,
+                    maxLength: 80,
+                  ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     for (final email in [true, false])

@@ -603,7 +603,8 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 	}
 	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (v.id) v.id, m.id, CASE WHEN m.status IN ('RETURN_REQUIRED','RETURNED') THEN COALESCE(rt.stage,m.status) ELSE m.status END, m.assigned_at, m.updated_at,
 		       COALESCE(NULLIF(br.display_name,''), b.display_name, ''),
-		       p.latitude, p.longitude, p.heading, p.recorded_at, d.latitude, d.longitude
+		       p.latitude, p.longitude, p.heading, p.recorded_at, d.latitude, d.longitude,
+		       COALESCE(rs.display_name, '')
 		  FROM commerce_vendor_orders v
 		  JOIN commerce_fulfilment_groups g ON g.parent_order_id = v.parent_order_id
 		  JOIN commerce_vendor_missions m ON m.group_id = g.id AND m.branch_id = v.branch_id
@@ -611,6 +612,7 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 		  LEFT JOIN vendor_branches b ON b.id = m.branch_id AND b.business_id = m.business_id
 		  LEFT JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = m.business_id
 		  LEFT JOIN commerce_vendor_rider_positions p ON p.vendor_mission_id = m.id
+		  LEFT JOIN vendor_staff rs ON rs.id = m.assigned_staff_id AND rs.vendor_id = m.business_id
 		  LEFT JOIN LATERAL (SELECT st.latitude, st.longitude FROM commerce_fulfilment_plan_stops st
 		                      WHERE st.plan_mission_id = m.plan_mission_id AND st.stop_type = 'DROPOFF'
 		                      ORDER BY st.sequence DESC LIMIT 1) d ON true
@@ -626,11 +628,18 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 		var assignedAt, recordedAt *time.Time
 		var updatedAt time.Time
 		var riderLat, riderLng, heading, dropLat, dropLng *float64
+		var riderName string
 		if err = rows.Scan(&vendorOrderID, &missionID, &status, &assignedAt, &updatedAt, &business,
-			&riderLat, &riderLng, &heading, &recordedAt, &dropLat, &dropLng); err != nil {
+			&riderLat, &riderLng, &heading, &recordedAt, &dropLat, &dropLng, &riderName); err != nil {
 			return nil, err
 		}
 		view := ownRiderDelivery(missionID, status, business, assignedAt, updatedAt)
+		// The rider's own first name, when the business gave one.
+		if first := strings.Fields(riderName); view.Rider != nil && len(first) > 0 {
+			if name, err := commcontract.CleanDisplayName(first[0]); err == nil {
+				view.Rider.FirstName = name
+			}
+		}
 		// The rider's position is shared only while they carry the order.
 		if view.Status == DeliveryPickedUp && riderLat != nil && riderLng != nil && recordedAt != nil &&
 			time.Since(*recordedAt) < riderLocationFresh {

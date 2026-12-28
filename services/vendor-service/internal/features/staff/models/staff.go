@@ -47,6 +47,9 @@ type Staff struct {
 	// Contact the staff member signs in with (read-only, from vendor_users).
 	Phone string
 	Email string
+	// DisplayName is the person's name as the business knows them; empty
+	// for staff added before names existed.
+	DisplayName string
 }
 
 func (s Staff) IsActive() bool {

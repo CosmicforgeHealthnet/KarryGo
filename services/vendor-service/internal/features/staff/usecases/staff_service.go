@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -161,6 +162,47 @@ type InviteStaffInput struct {
 	Email        string
 	RoleID       string
 	BranchID     *string
+	// DisplayName is the person's name, typed by whoever invites them.
+	DisplayName string
+}
+
+// CleanStaffName tidies a person's name: trimmed, single spaces, at most 80
+// characters, no control characters. An empty name is allowed (unknown).
+func CleanStaffName(raw string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if len([]rune(name)) > 80 {
+		return "", apperrors.BadRequest("Keep the name under 80 characters.", nil)
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", apperrors.BadRequest("Check the name.", nil)
+		}
+	}
+	return name, nil
+}
+
+// SetMyName lets a staff member correct their own name.
+func (s *StaffService) SetMyName(ctx context.Context, staffID, vendorID, raw string) (string, error) {
+	name, err := CleanStaffName(raw)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", apperrors.BadRequest("Enter your name.", nil)
+	}
+	if err := s.staff.SetDisplayName(ctx, vendorID, staffID, name); err != nil {
+		return "", apperrors.NotFound("Staff member not found.", err)
+	}
+	return name, nil
+}
+
+// MyName is the signed-in staff member's name; empty when not set yet.
+func (s *StaffService) MyName(ctx context.Context, staffID, vendorID string) string {
+	me, err := s.staff.GetByIDForVendor(ctx, vendorID, staffID)
+	if err != nil {
+		return ""
+	}
+	return me.DisplayName
 }
 
 // SetInviteNotifier turns on the "you've been added" message for new staff.
@@ -181,6 +223,10 @@ func (s *StaffService) InviteStaff(ctx context.Context, in InviteStaffInput) (st
 		return staffmodels.Staff{}, err
 	}
 
+	name, err := CleanStaffName(in.DisplayName)
+	if err != nil {
+		return staffmodels.Staff{}, err
+	}
 	user, err := s.resolveOrCreateUser(ctx, in.Phone, in.Email)
 	if err != nil {
 		return staffmodels.Staff{}, err
@@ -202,13 +248,17 @@ func (s *StaffService) InviteStaff(ctx context.Context, in InviteStaffInput) (st
 			}
 			staffRecord = existing
 			staffRecord.Status = staffmodels.StaffStatusInvited
+			if name != "" {
+				_ = s.staff.SetDisplayName(ctx, in.VendorID, existing.ID, name)
+				staffRecord.DisplayName = name
+			}
 		default:
 			return staffmodels.Staff{}, apperrors.Conflict("This person is already staff at this vendor business.", nil)
 		}
 	} else {
 		// An invitation: the person becomes staff only once they accept at
 		// sign-in, so nobody is added to a business without agreeing.
-		staffRecord = staffmodels.Staff{ID: "vs_" + uuid.NewString(), VendorID: in.VendorID, UserID: user.ID, Status: staffmodels.StaffStatusInvited}
+		staffRecord = staffmodels.Staff{ID: "vs_" + uuid.NewString(), VendorID: in.VendorID, UserID: user.ID, Status: staffmodels.StaffStatusInvited, DisplayName: name}
 		if err := s.staff.Create(ctx, staffRecord); err != nil {
 			return staffmodels.Staff{}, err
 		}

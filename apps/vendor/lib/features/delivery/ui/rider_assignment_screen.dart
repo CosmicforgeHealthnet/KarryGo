@@ -104,9 +104,9 @@ class _RiderAssignmentScreenState extends State<RiderAssignmentScreen> {
                 children: [
                   for (final rider in c.riders)
                     SettingsRow(
-                      '${rider['display_name'] ?? 'Team member'}',
+                      '${rider['display_name'] ?? rider['email'] ?? 'Team member'}',
                       leading: GrowAvatar(
-                        '${rider['display_name'] ?? 'Rider'}',
+                        '${rider['display_name'] ?? rider['email'] ?? 'Rider'}',
                       ),
                       subtitle: 'Rider',
                       trailingWidget: SettingsTick(selected == rider['id']),

@@ -87,15 +87,16 @@ func appendRiderChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendorevents.
 	}
 	var after riderChatState
 	var version int64
-	var businessID, branchID, customerID, branchName, brandName string
+	var businessID, branchID, customerID, branchName, brandName, riderName string
 	if err := tx.QueryRow(ctx, `
 		SELECT m.status, COALESCE(m.assigned_staff_id, ''), m.version, m.business_id, m.branch_id, g.customer_id,
-		       COALESCE(b.display_name, ''), COALESCE(br.display_name, '')
+		       COALESCE(b.display_name, ''), COALESCE(br.display_name, ''), COALESCE(rs.display_name, '')
 		  FROM commerce_vendor_missions m
 		  JOIN commerce_fulfilment_groups g ON g.id = m.group_id
 		  LEFT JOIN vendor_branches b ON b.id = m.branch_id AND b.business_id = m.business_id
 		  LEFT JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = m.business_id
-		 WHERE m.id = $1`, missionID).Scan(&after.Status, &after.StaffID, &version, &businessID, &branchID, &customerID, &branchName, &brandName); err != nil {
+		  LEFT JOIN vendor_staff rs ON rs.id = m.assigned_staff_id AND rs.vendor_id = m.business_id
+		 WHERE m.id = $1`, missionID).Scan(&after.Status, &after.StaffID, &version, &businessID, &branchID, &customerID, &branchName, &brandName, &riderName); err != nil {
 		return err
 	}
 	action := decideRiderChat(before, after)
@@ -108,7 +109,7 @@ func appendRiderChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendorevents.
 	}
 	rider := commcontract.Participant{
 		Slot: commcontract.SlotRider, ActorType: commcontract.ActorVendorRider, ActorID: after.StaffID,
-		DisplayName: riderChatName(brandName, branchName),
+		DisplayName: riderPersonName(riderName, brandName, branchName),
 	}
 	for _, kind := range kinds {
 		var err error
@@ -134,6 +135,26 @@ func appendRiderChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendorevents.
 		}
 	}
 	return nil
+}
+
+// riderPersonName is the rider by first name when the business gave one
+// ("Tunde from Mama Put"), otherwise the business's rider ("Mama Put rider").
+func riderPersonName(person, brand, branch string) string {
+	first := strings.Fields(person)
+	base := strings.TrimSpace(brand)
+	if base == "" {
+		base = strings.TrimSpace(branch)
+	}
+	if len(first) > 0 {
+		label := first[0]
+		if base != "" {
+			label += " from " + base
+		}
+		if name, err := commcontract.CleanDisplayName(label); err == nil {
+			return name
+		}
+	}
+	return riderChatName(brand, branch)
 }
 
 // riderChatName is how a vendor's own rider appears. Vendor staff records hold

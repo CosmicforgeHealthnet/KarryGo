@@ -97,6 +97,7 @@ func (h *Handler) InviteStaff(c *gin.Context) {
 	s, err := h.staff.InviteStaff(c.Request.Context(), staffusecases.InviteStaffInput{
 		ActorStaffID: actor.StaffID, VendorID: actor.VendorID,
 		Phone: req.Phone, Email: req.Email, RoleID: req.RoleID, BranchID: req.BranchID,
+		DisplayName: req.DisplayName,
 	})
 	if err != nil {
 		httpx.RespondError(c, err)
@@ -150,8 +151,27 @@ func toStaffView(s staffmodels.Staff) staffView {
 	return staffView{
 		ID: s.ID, VendorID: s.VendorID, Status: s.Status, SuspendedReason: s.SuspendedReason,
 		Version: s.Version, CreatedAt: s.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		Phone: s.Phone, Email: s.Email,
+		Phone: s.Phone, Email: s.Email, DisplayName: s.DisplayName,
 	}
+}
+
+// UpdateMyProfile: the signed-in staff member corrects their own name.
+func (h *Handler) UpdateMyProfile(c *gin.Context) {
+	actor, ok := actorContext(c)
+	if !ok {
+		return
+	}
+	var req myProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.RespondError(c, apperrors.BadRequest("Check your details.", err))
+		return
+	}
+	name, err := h.staff.SetMyName(c.Request.Context(), actor.StaffID, actor.VendorID, req.DisplayName)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	respondOK(c, gin.H{"display_name": name})
 }
 
 type deletionRequest struct {
@@ -210,5 +230,6 @@ func (h *Handler) CurrentAccess(c *gin.Context) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	respondOK(c, gin.H{"staff_id": actor.StaffID, "vendor_id": actor.VendorID, "grants": grants})
+	respondOK(c, gin.H{"staff_id": actor.StaffID, "vendor_id": actor.VendorID, "grants": grants,
+		"display_name": h.staff.MyName(c.Request.Context(), actor.StaffID, actor.VendorID)})
 }

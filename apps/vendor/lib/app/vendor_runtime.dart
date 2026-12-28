@@ -44,6 +44,9 @@ class VendorRuntime extends ChangeNotifier {
   /// until read (or if the read failed): then everything shows and the
   /// server still refuses what isn't allowed.
   Set<String>? permissions;
+
+  /// The signed-in staff member's own name; null until read or not set.
+  String? myName;
   bool can(String code) => permissions == null || permissions!.contains(code);
   bool canAny(Iterable<String> codes) => codes.any(can);
 
@@ -68,6 +71,7 @@ class VendorRuntime extends ChangeNotifier {
       await auth.switchBusiness(vendorId);
       if (_disposed) return;
       permissions = null;
+      myName = null;
       page = VendorPage.signedIn;
     });
   }
@@ -363,6 +367,7 @@ class VendorRuntime extends ChangeNotifier {
         page = VendorPage.signIn;
         _expiresAt = null;
         permissions = null;
+        myName = null;
         businesses = const [];
       }
     });

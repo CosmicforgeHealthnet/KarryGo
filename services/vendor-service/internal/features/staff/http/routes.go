@@ -15,6 +15,7 @@ func RegisterRoutes(group *gin.RouterGroup, handler *Handler) {
 	staff.GET("/me/access", handler.CurrentAccess)
 	staff.POST("/me/deletion-request", handler.RequestDeletion)
 	staff.POST("/me/leave", handler.Leave)
+	staff.PUT("/me/profile", handler.UpdateMyProfile)
 	staff.GET("", handler.ListStaff)
 	staff.GET("/:id", handler.GetStaff)
 	staff.POST("", handler.InviteStaff)

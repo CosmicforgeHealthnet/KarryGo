@@ -81,6 +81,48 @@
           }
         }
       }
+    },
+    "/api/v1/vendor/staff/me/profile": {
+      "put": {
+        "operationId": "vendor_staff_me_profile_put",
+        "summary": "The signed-in staff member corrects their own name",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "display_name"
+                ],
+                "properties": {
+                  "display_name": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved name"
+          },
+          "400": {
+            "description": "Empty or too long"
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   }
 }

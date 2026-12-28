@@ -1,10 +1,15 @@
 package staffhttp
 
 type inviteStaffRequest struct {
-	Phone    string  `json:"phone"`
-	Email    string  `json:"email"`
-	RoleID   string  `json:"role_id"`
-	BranchID *string `json:"branch_id,omitempty"`
+	Phone       string  `json:"phone"`
+	Email       string  `json:"email"`
+	RoleID      string  `json:"role_id"`
+	BranchID    *string `json:"branch_id,omitempty"`
+	DisplayName string  `json:"display_name"`
+}
+
+type myProfileRequest struct {
+	DisplayName string `json:"display_name"`
 }
 
 type staffView struct {
@@ -16,6 +21,7 @@ type staffView struct {
 	CreatedAt       string  `json:"created_at"`
 	Phone           string  `json:"phone,omitempty"`
 	Email           string  `json:"email,omitempty"`
+	DisplayName     string  `json:"display_name,omitempty"`
 	// Roles is filled on the staff list: each role held and where.
 	Roles []staffRoleView `json:"roles,omitempty"`
 }
