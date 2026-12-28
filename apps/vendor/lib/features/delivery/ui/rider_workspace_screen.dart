@@ -125,6 +125,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       WidgetsBinding.instance.addObserver(this);
       checkIn = Timer.periodic(const Duration(minutes: 10), (_) => c.checkIn());
       c.addListener(_watchJobs);
+      // The header waits for the shop's name rather than guessing it.
+      if (!widget.runtime.businessesLoaded) {
+        unawaited(widget.runtime.loadBusinesses());
+      }
       if (!_underTest) {
         _location.start();
         _poll = Timer.periodic(const Duration(seconds: 15), (_) {
@@ -410,6 +414,31 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     await feedback(ok);
   }
 
+  /// The rider picks what's wrong; it goes straight into the shop's chat
+  /// for this job, which opens so they see it sent and the shop's reply.
+  Future<void> _reportProblem(String missionId) async {
+    final text = await settingsSheet<String>(context, const _ProblemSheet());
+    if (text == null || !mounted) return;
+    final hub = widget.runtime.riderChat;
+    final thread = hub?.inbox?.byReference(missionId, kind: 'VENDOR_RIDER');
+    if (hub == null || hub.session == null || thread == null) {
+      await settingsFeedback(
+        context,
+        title: 'Couldn\u2019t reach the shop\u2019s chat',
+        message: _shopPhone == null
+            ? 'Check your connection and try again.'
+            : 'Call the shop on $_shopPhone instead.',
+      );
+      return;
+    }
+    await Navigator.push(
+      context,
+      chatRoute<void>(
+        ChatRoomScreen(hub: hub, thread: thread, initialMessage: text),
+      ),
+    );
+  }
+
   Future<void> availability() async {
     final pending = c.attempt.pending;
     if (pending != null) {
@@ -512,7 +541,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
 
   /// The shop's logo, read once for the header.
   Uint8List? _logo;
-  bool _logoAsked = false;
+  bool _logoAsked = false, _logoDone = false;
   Future<void> _loadLogo() async {
     if (_logoAsked) return;
     _logoAsked = true;
@@ -539,6 +568,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       // No logo: the header shows the shop's initials.
     } finally {
       brands.dispose();
+      if (mounted) setState(() => _logoDone = true);
     }
   }
 
@@ -600,7 +630,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   children: [
                     _homeHeader(st),
                     const RiderLocationNotice(pill: true),
-                    if (c.branchError != null && c.attempt.pending == null)
+                    if (c.loadedOnce &&
+                        c.branchError != null &&
+                        c.attempt.pending == null)
                       RiderAlertPill(
                         c.shopOpen
                             ? 'No branch yet. Ask your manager'
@@ -629,7 +661,11 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
             left: 16,
             right: 16,
             bottom: 16,
-            child: current == null ? _goPanel(st) : _jobPanel(st, current),
+            child: !c.loadedOnce
+                ? _panelSkeleton(st)
+                : current == null
+                ? _goPanel(st)
+                : _jobPanel(st, current),
           ),
         ],
       ),
@@ -652,6 +688,28 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
   Widget _homeHeader(SettingsStyle st) {
     unawaited(_loadLogo());
     final branch = _branchName;
+    final loading = !widget.runtime.businessesLoaded || !_logoDone;
+    if (loading) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: _floating(st, 20),
+        child: const SkeletonPulse(
+          child: Row(
+            children: [
+              SkeletonBlock(width: 40, height: 40, radius: 12),
+              SizedBox(width: 12),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SkeletonBlock(width: 140, height: 14),
+                ),
+              ),
+              SkeletonBlock(height: 40, circle: true),
+            ],
+          ),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: _floating(st, 20),
@@ -734,6 +792,37 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           ),
         ),
       ),
+    ),
+  );
+
+  /// The bottom panel's shape while the rider's state loads.
+  Widget _panelSkeleton(SettingsStyle st) => SkeletonPulse(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SkeletonBlock(height: 84, circle: true),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: _floating(st, 22),
+          child: const Row(
+            children: [
+              SkeletonBlock(height: 44, circle: true),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonBlock(width: 120, height: 14),
+                    SizedBox(height: 8),
+                    SkeletonBlock(width: 190, height: 10),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 
@@ -998,7 +1087,15 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                         style: st.t(17, w: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
-                      Text('Rider at $_shopName', style: st.t(14, c: st.muted)),
+                      if (widget.runtime.businessesLoaded)
+                        Text(
+                          'Rider at $_shopName',
+                          style: st.t(14, c: st.muted),
+                        )
+                      else
+                        const SkeletonPulse(
+                          child: SkeletonBlock(width: 140, height: 12),
+                        ),
                     ],
                   ),
                 ),
@@ -1242,6 +1339,19 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
             ),
           ],
         ),
+      if (!done)
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              'Report a problem',
+              subtitle: 'Tell the shop straight away',
+              icon: Icons.report_problem_outlined,
+              onTap: () => _reportProblem(
+                mission['vendor_mission_id']?.toString() ?? widget.id!,
+              ),
+            ),
+          ],
+        ),
       if (widget.runtime.riderChat case final hub?)
         Padding(
           padding: const EdgeInsets.only(bottom: 24),
@@ -1277,7 +1387,11 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
         child: GrowPage(
           onRefresh: c.load,
           actions: [
-            if (widget.id == null && widget.runtime.riderChat != null)
+            // The rider app keeps chat on Home only; this is for staff who
+            // open their delivery jobs from the shop app's More screen.
+            if (widget.id == null &&
+                !_shell &&
+                widget.runtime.riderChat != null)
               ListenableBuilder(
                 listenable: widget.runtime.riderChat!,
                 builder: (_, _) => widget.runtime.riderChat!.inbox == null
@@ -1309,7 +1423,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
                   ],
                 ),
           children: [
-            if (c.loading && c.record == null && c.missions.isEmpty)
+            if (!c.loadedOnce ||
+                c.loading && c.record == null && c.missions.isEmpty)
               const PremiumSkeleton(detail: true)
             else ...[
               if (c.error != null)
@@ -1334,4 +1449,82 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
       );
     },
   );
+}
+
+/// What went wrong on a delivery, with an optional note. Returns the message
+/// for the shop, or null when closed.
+class _ProblemSheet extends StatefulWidget {
+  const _ProblemSheet();
+  @override
+  State<_ProblemSheet> createState() => _ProblemSheetState();
+}
+
+class _ProblemSheetState extends State<_ProblemSheet> {
+  static const _reasons = [
+    'I can\u2019t find the address',
+    'The customer isn\u2019t answering',
+    'Problem with my bike',
+    'The order is damaged or spilled',
+    'Something else',
+  ];
+  String? _reason;
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final other = _reason == 'Something else';
+    final note = _note.text.trim();
+    final ready = _reason != null && (!other || note.isNotEmpty);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsHeading(
+          'What\u2019s wrong?',
+          subtitle: 'We\u2019ll send it to the shop in your chat right away.',
+        ),
+        SettingsGroup(
+          children: [
+            for (final r in _reasons)
+              SettingsRow(
+                r,
+                oneLine: true,
+                trailingWidget: SettingsTick(_reason == r),
+                onTap: () => setState(() => _reason = r),
+              ),
+          ],
+        ),
+        TextField(
+          controller: _note,
+          maxLength: 300,
+          maxLines: 2,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: other
+                ? 'Tell the shop what happened'
+                : 'Add a note (optional)',
+          ),
+        ),
+        const SizedBox(height: 16),
+        SettingsAction(
+          'Send to the shop',
+          onPressed: !ready
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  other
+                      ? 'Problem: $note'
+                      : note.isEmpty
+                      ? 'Problem: $_reason.'
+                      : 'Problem: $_reason. $note',
+                ),
+        ),
+      ],
+    );
+  }
 }

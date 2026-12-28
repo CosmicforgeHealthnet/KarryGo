@@ -146,6 +146,9 @@ class RiderWorkspaceController extends ChangeNotifier {
 
   bool _refreshing = false;
 
+  /// True once the first load has finished, whatever its answer.
+  bool loadedOnce = false;
+
   /// [quiet] is the background check for new jobs: nothing on screen
   /// changes until the answer is in, and a failed check is ignored.
   Future<void> load({bool quiet = false}) async {
@@ -246,6 +249,7 @@ class RiderWorkspaceController extends ChangeNotifier {
     } finally {
       loading = false;
       _refreshing = false;
+      loadedOnce = true;
       emit();
     }
   }

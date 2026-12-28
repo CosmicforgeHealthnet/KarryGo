@@ -54,12 +54,16 @@ class VendorRuntime extends ChangeNotifier {
   /// shows "Switch business".
   List<JsonObject> businesses = const [];
 
+  /// True once [businesses] has been read for this sign-in.
+  bool businessesLoaded = false;
+
   Future<void> loadBusinesses() async {
     try {
       businesses = await auth.businesses();
     } catch (_) {
       businesses = const [];
     }
+    businessesLoaded = true;
     _emit();
   }
 
@@ -72,6 +76,7 @@ class VendorRuntime extends ChangeNotifier {
       if (_disposed) return;
       permissions = null;
       myName = null;
+      businessesLoaded = false;
       page = VendorPage.signedIn;
     });
   }
@@ -369,6 +374,7 @@ class VendorRuntime extends ChangeNotifier {
         permissions = null;
         myName = null;
         businesses = const [];
+        businessesLoaded = false;
       }
     });
   }

@@ -16,9 +16,17 @@ import 'chat_media.dart';
 /// One customer chat, WhatsApp-style: grouped bubbles, day separators,
 /// swipe to reply, photos, voice notes, ticks and typing.
 class ChatRoomScreen extends StatefulWidget {
-  const ChatRoomScreen({super.key, required this.hub, required this.thread});
+  const ChatRoomScreen({
+    super.key,
+    required this.hub,
+    required this.thread,
+    this.initialMessage,
+  });
   final ChatHub hub;
   final ChatThread thread;
+
+  /// Sent once as soon as the chat opens (a rider's problem report).
+  final String? initialMessage;
 
   @override
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
@@ -39,7 +47,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     WidgetsBinding.instance.addObserver(this);
     widget.hub.inbox?.viewing = widget.thread.conversationId;
     c.addListener(_changed);
-    c.open();
+    c.open().then((_) {
+      final first = widget.initialMessage;
+      if (first != null && mounted) c.sendText(first);
+    });
     widget.hub.calls?.addListener(_callChanged);
     _scroll.addListener(() {
       // The list is reversed: the top of history is at maxScrollExtent.

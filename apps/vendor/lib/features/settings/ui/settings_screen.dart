@@ -288,16 +288,20 @@ class SettingsHub extends StatelessWidget {
               ),
           ],
         ),
-        _AccountGroup(
-          rows: [
-            if (runtime.permissions != null &&
-                !runtime.can('vendor.owner.transfer'))
+        if (runtime.permissions != null &&
+            !runtime.can('vendor.owner.transfer'))
+          _AccountGroup(
+            rows: [
               _AccountRow(
-                Icons.logout_rounded,
+                Icons.exit_to_app_rounded,
                 'Leave this business',
-                danger: true,
+                subtitle: 'Stop working at $name',
                 onTap: () => _leave(context),
               ),
+            ],
+          ),
+        _AccountGroup(
+          rows: [
             _AccountRow(
               Icons.logout_rounded,
               'Sign out',
@@ -305,16 +309,14 @@ class SettingsHub extends StatelessWidget {
               chevron: false,
               onTap: onSignOut,
             ),
-            _AccountRow(
-              Icons.person_remove_outlined,
-              'Delete account',
-              danger: true,
-              chevron: false,
-              onTap: () => _deleteAccount(context),
-            ),
           ],
         ),
-        const SizedBox(height: 4),
+        SettingsAction(
+          'Delete account',
+          danger: true,
+          onPressed: () => _deleteAccount(context),
+        ),
+        const SizedBox(height: 20),
         const _Version(),
       ],
     );

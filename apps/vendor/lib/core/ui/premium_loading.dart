@@ -169,3 +169,71 @@ class ContentRefresh extends StatelessWidget {
     ),
   );
 }
+
+/// A grey placeholder shape for a skeleton: a line, a square or a circle.
+class SkeletonBlock extends StatelessWidget {
+  const SkeletonBlock({
+    super.key,
+    this.width,
+    this.height = 12,
+    this.radius = 8,
+    this.circle = false,
+  });
+  final double? width;
+  final double height, radius;
+  final bool circle;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: circle ? height : width,
+    height: height,
+    decoration: BoxDecoration(
+      color: const Color(0xFFE6ECEE).forSurface(context),
+      shape: circle ? BoxShape.circle : BoxShape.rectangle,
+      borderRadius: circle ? null : BorderRadius.circular(radius),
+    ),
+  );
+}
+
+/// Gently pulses its skeleton shapes while content loads.
+class SkeletonPulse extends StatefulWidget {
+  const SkeletonPulse({super.key, required this.child});
+  final Widget child;
+  @override
+  State<SkeletonPulse> createState() => _SkeletonPulseState();
+}
+
+class _SkeletonPulseState extends State<SkeletonPulse>
+    with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _motion.stop();
+    } else {
+      _motion.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    child: ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _motion,
+        builder: (context, child) =>
+            Opacity(opacity: .6 + _motion.value * .4, child: child),
+        child: widget.child,
+      ),
+    ),
+  );
+}
