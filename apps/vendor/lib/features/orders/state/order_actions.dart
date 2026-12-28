@@ -45,6 +45,13 @@ const orderActions = [
     'HANDED_OVER',
     'DELIVERING',
   }, executorOnly: true),
+  // The shop's own rider delivered without the app: the customer is asked
+  // to confirm before the shop is paid.
+  OrderAction('shop-delivered', 'Mark as delivered', {
+    'PICKED_UP',
+    'HANDED_OVER',
+    'DELIVERING',
+  }, executorOnly: true),
   OrderAction('complete', 'Complete order', {'DELIVERED'}),
   OrderAction('reject', 'Reject order', {
     'CREATED',
@@ -77,6 +84,16 @@ List<OrderAction> availableOrderActions(JsonObject order) {
             action.statuses.contains(order['status']) &&
             !(order['delivery_responsibility'] == 'VENDOR_OWN_DELIVERY' &&
                 action.route == 'delivered') &&
+            (action.route != 'shop-delivered' ||
+                order['delivery_responsibility'] == 'VENDOR_OWN_DELIVERY') &&
+            // Waiting for (or disputed by) the customer: it completes by
+            // itself once confirmed.
+            !(action.route == 'complete' &&
+                order['shop_delivery'] is Map &&
+                const {
+                  'WAITING',
+                  'DISPUTED',
+                }.contains((order['shop_delivery'] as Map)['outcome'])) &&
             (!action.executorOnly ||
                 [
                   'VENDOR_OWN_DELIVERY',

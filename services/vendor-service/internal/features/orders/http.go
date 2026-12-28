@@ -158,6 +158,12 @@ func orderHTTPError(err error) error {
 	case errors.Is(err, ErrDeliveryVerificationRequired):
 		return apperrors.New(409, "delivery_verification_required",
 			"Open delivery details. The assigned delivery person must verify receipt using the customer's delivery code.", err)
+	case errors.Is(err, ErrDeliveryAwaitingCustomer):
+		return apperrors.New(409, "delivery_awaiting_customer",
+			"Waiting for the customer to confirm they got the order. It completes by itself within 24 hours if they don't answer.", err)
+	case errors.Is(err, ErrNoDeliveryToConfirm):
+		return apperrors.New(409, "nothing_to_confirm",
+			"This delivery isn't waiting for an answer.", err)
 	case errors.Is(err, ErrScheduledNotYet):
 		return apperrors.New(409, "scheduled_not_yet",
 			"This is a scheduled order. You can accept it from one hour before the delivery time.", err)
@@ -497,6 +503,11 @@ func (h *Handler) listVendorOrders(c *gin.Context) {
 	if orders == nil {
 		orders = []VendorOrder{}
 	}
+	views := make([]*VendorOrder, len(orders))
+	for i := range orders {
+		views[i] = &orders[i]
+	}
+	h.service.attachShopDelivery(c.Request.Context(), views...)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"vendor_orders": orders}})
 }
 
@@ -511,6 +522,48 @@ func (h *Handler) getVendorOrder(c *gin.Context) {
 		return
 	}
 	c.Header("ETag", strconv.FormatInt(order.Version, 10))
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
+}
+
+// shopDelivered: the shop's own rider (without the app) delivered the order.
+func (h *Handler) shopDelivered(c *gin.Context) {
+	actor, ok := vendorActor(c)
+	if !ok {
+		return
+	}
+	version, err := expectedVersion(c)
+	if err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	order, parent, err := h.service.ShopMarkDelivered(c.Request.Context(), actor, c.Param("vendorOrderId"), version)
+	if err != nil {
+		httpx.RespondError(c, orderHTTPError(err))
+		return
+	}
+	respondTransition(c, order, parent)
+}
+
+// answerShopDelivery: the customer answers "Did you get your order?" for a
+// delivery the shop marked done.
+func (h *Handler) answerShopDelivery(c *gin.Context) {
+	customerID, ok := customerSubject(c)
+	if !ok {
+		return
+	}
+	var request struct {
+		Received bool   `json:"received"`
+		Note     string `json:"note"`
+	}
+	if err := strictJSON(c, &request); err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	order, err := h.service.AnswerShopDelivery(c.Request.Context(), customerID, c.Param("vendorOrderId"), request.Received, request.Note)
+	if err != nil {
+		httpx.RespondError(c, orderHTTPError(err))
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
 }
 
@@ -701,6 +754,7 @@ func RegisterCustomerRoutes(
 		group.POST("/commercial-changes/:changeId/reject", handler.rejectCommercialChange)
 	}
 	group.POST("/vendor-orders/:vendorOrderId/cancel", handler.cancelVendorOrderAsCustomer)
+	group.POST("/vendor-orders/:vendorOrderId/delivery-answer", handler.answerShopDelivery)
 	group.GET("/substitutions/:proposalId", handler.getSubstitution)
 	group.POST("/substitutions/:proposalId/approve", handler.respondSubstitution(true))
 	group.POST("/substitutions/:proposalId/reject", handler.respondSubstitution(false))
@@ -736,6 +790,7 @@ func RegisterVendorRoutes(root *gin.RouterGroup, service *Service, enabled bool,
 	group.GET("/:vendorOrderId", handler.getVendorOrder)
 	group.POST("/:vendorOrderId/support-cases", handler.createVendorSupportCase)
 	group.GET("/:vendorOrderId/support-cases", handler.listVendorSupportCases)
+	group.POST("/:vendorOrderId/shop-delivered", handler.shopDelivered)
 	group.POST("/:vendorOrderId/accept", handler.advance(TransitionAccept))
 	group.POST("/:vendorOrderId/ready", handler.advance(TransitionReady))
 	group.POST("/:vendorOrderId/handover", handler.advance(TransitionHandover))

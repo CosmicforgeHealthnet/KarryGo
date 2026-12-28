@@ -550,6 +550,23 @@ class CommerceApi {
     );
   }
 
+  /// Answers "Did you get your order?" for a delivery the shop marked done.
+  Future<void> answerShopDelivery({
+    required String accessToken,
+    required VendorOrder vendorOrder,
+    required String idempotencyKey,
+    required bool received,
+    String note = '',
+  }) async {
+    await _send(
+      'POST',
+      '/vendor-orders/${vendorOrder.id}/delivery-answer',
+      accessToken: accessToken,
+      idempotencyKey: idempotencyKey,
+      body: {'received': received, 'note': note},
+    );
+  }
+
   // ─── Replacements ───────────────────────────────────────────────────────────
 
   Future<List<SubstitutionCase>> listSubstitutionCases({

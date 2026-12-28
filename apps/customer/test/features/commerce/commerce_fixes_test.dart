@@ -169,6 +169,18 @@ void main() {
     }
   });
 
+  test('a shop-marked delivery asks the customer only while waiting', () {
+    VendorOrder vo(Map<String, dynamic>? shop) => VendorOrder.fromJson({
+      'vendor_order_id': 'v',
+      'status': 'DELIVERED',
+      'shop_delivery': ?shop,
+    });
+    expect(vo(null).awaitsDeliveryAnswer, isFalse);
+    expect(vo({'outcome': 'WAITING'}).awaitsDeliveryAnswer, isTrue);
+    expect(vo({'outcome': 'CONFIRMED'}).awaitsDeliveryAnswer, isFalse);
+    expect(vo({'outcome': 'DISPUTED'}).shopDeliveryOutcome, 'DISPUTED');
+  });
+
   test('search hits out of stock or unavailable are not available', () {
     SearchHit hit(String status) =>
         SearchHit.fromJson({'name': 'x', 'availability_status': status});

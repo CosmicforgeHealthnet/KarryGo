@@ -229,6 +229,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             'handover',
             'delivered',
             'complete',
+            'shop-delivered',
           ].contains(action.route)) {
         final values = await showModalBottomSheet<JsonObject>(
           context: context,
@@ -266,6 +267,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         'delivering' => 'Delivery started',
         'delivered' => 'Delivery recorded',
         'complete' => 'Order completed',
+        'shop-delivered' => 'Marked as delivered',
         'cancel' => 'Order cancelled',
         'reject' => 'Order declined',
         _ => 'Order updated',
@@ -274,7 +276,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         success,
         label,
         ending: action.destructive,
-        milestone: ['cancel', 'reject'].contains(action.route),
+        milestone: [
+          'cancel',
+          'reject',
+          'shop-delivered',
+        ].contains(action.route),
+        message: action.route == 'shop-delivered'
+            ? 'We\u2019ve asked the customer to confirm. You\u2019re paid once they do, or after 24 hours if they don\u2019t answer.'
+            : null,
       );
     } finally {
       _presenting = false;
@@ -1040,6 +1049,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
       child: Text(label),
     );
+    // A delivery the shop marked done itself: the customer's answer.
+    if (order['shop_delivery'] is Map) {
+      final shop = jsonObject(order['shop_delivery']);
+      final by = DateTime.tryParse('${shop['confirm_by'] ?? ''}')?.toLocal();
+      switch ('${shop['outcome']}') {
+        case 'WAITING':
+          return box(
+            Icons.hourglass_top_rounded,
+            'Waiting for the customer to confirm',
+            by == null
+                ? 'You\u2019re paid once they confirm.'
+                : 'You\u2019re paid once they confirm, or by ${scheduleTimeLabel(by)} if they don\u2019t answer.',
+          );
+        case 'DISPUTED':
+          return box(
+            Icons.report_gmailerrorred_rounded,
+            'The customer says they didn\u2019t get it',
+            '${shop['problem_note'] ?? ''}'.trim().isEmpty
+                ? 'Karryam will look into it. The payment is on hold until then.'
+                : '\u201c${shop['problem_note']}\u201d \u00b7 Karryam will look into it. The payment is on hold until then.',
+          );
+      }
+    }
     if (orderScheduledFor(order) case final at?
         when orderWaitingForSlot(order)) {
       final from = scheduleTimeLabel(orderAcceptFrom(order)!);

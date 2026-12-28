@@ -522,6 +522,13 @@ func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*Parent
 	if s == nil || s.store == nil {
 		return
 	}
+	var all []*VendorOrder
+	for _, parent := range parents {
+		for index := range parent.VendorOrders {
+			all = append(all, &parent.VendorOrders[index])
+		}
+	}
+	s.attachShopDelivery(ctx, all...)
 	var ids, ownIDs []string
 	for _, parent := range parents {
 		for _, vendorOrder := range parent.VendorOrders {

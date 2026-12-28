@@ -1017,6 +1017,18 @@ func main() {
 	fulfilmentOpsService.SetVendorHandoverAuthority(newVendorOwnedRuntimeHandover(
 		db, cfg.DispatchURL, cfg.DispatchSecret, config.Section32VendorOwnedHandoverEnabled(),
 	))
+	// A delivery a shop marked done itself (its rider had no app) confirms by
+	// itself after 24 hours without a customer answer, and the shop is paid.
+	if orderService != nil {
+		shopDeliveryJob := jobs.Job{Name: "commerce-shop-delivery-auto-confirm", Interval: 5 * time.Minute, Pass: func(runCtx context.Context) error {
+			_, err := orderService.AutoConfirmShopDeliveries(runCtx, 100)
+			return err
+		}}
+		workers = append(workers, func(runCtx context.Context) error {
+			shopDeliveryJob.Run(runCtx, func(name string, err error) { logging.Error("worker", "%s: %v", name, err) })
+			return nil
+		})
+	}
 	// Shops with Karryam as backup: a ready order none of their riders has
 	// accepted goes to a Karryam rider. Safe to run on every worker replica;
 	// each handover is keyed to its mission and resumes rather than repeats.

@@ -441,6 +441,7 @@ func (s *Service) GetForVendor(
 	if !scope.Covers(order.BranchID) {
 		return VendorOrder{}, ErrOrderNotFound
 	}
+	s.attachShopDelivery(ctx, &order)
 	order.DeliveryETA, err = s.store.GetCurrentDeliveryETAForVendorOrder(ctx, actor.VendorID, order.ID)
 	if err != nil {
 		return VendorOrder{}, err
@@ -502,6 +503,18 @@ func (s *Service) advance(
 	if (transition == TransitionAccept || transition == TransitionPreparing) &&
 		!ScheduledOrderStartable(current, s.now()) {
 		return VendorOrder{}, ParentOrder{}, ErrScheduledNotYet
+	}
+
+	// A delivery the shop marked done itself is completed (and paid) only once
+	// the customer confirms it, or by itself after the confirm window.
+	if transition == TransitionComplete && current.DeliveryResponsibility == DeliveryVendorOwn {
+		blocked, blockErr := s.shopDeliveryBlocksCompletion(ctx, current.ID)
+		if blockErr != nil {
+			return VendorOrder{}, ParentOrder{}, blockErr
+		}
+		if blocked {
+			return VendorOrder{}, ParentOrder{}, ErrDeliveryAwaitingCustomer
+		}
 	}
 
 	// Only the canonical rider workflow may project a vendor-owned delivery

@@ -553,6 +553,10 @@ type VendorOrder struct {
 	// only on customer order reads; see customer_views.go.
 	Delivery *CustomerDelivery `json:"delivery,omitempty"`
 
+	// ShopDelivery: the shop marked its own delivery done (no rider app);
+	// the customer's answer decides when the shop is paid.
+	ShopDelivery *ShopDelivery `json:"shop_delivery,omitempty"`
+
 	// CustomerFirstName and DeliveryArea let the kitchen see who an order is
 	// for and roughly where it goes, without the full address or phone.
 	// Vendor reads only; see vendor_context.go.

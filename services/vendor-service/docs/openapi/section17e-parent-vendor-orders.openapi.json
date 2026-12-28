@@ -1178,6 +1178,87 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/commerce/vendor-orders/{vendorOrderId}/delivery-answer": {
+      "post": {
+        "operationId": "answerShopDelivery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VendorOrderId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "received": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "received"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The vendor order with its shop_delivery answer."
+          },
+          "409": {
+            "description": "Nothing is waiting for an answer."
+          }
+        },
+        "summary": "The customer answers 'Did you get your order?' for a delivery the shop marked done itself. Yes completes the order and the shop is paid; a problem keeps the money held for Karryam support."
+      }
+    },
+    "/vendor/commerce/orders/{vendorOrderId}/shop-delivered": {
+      "post": {
+        "operationId": "shopMarkDelivered",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VendorOrderId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "description": "Retry key. Same tenant/key/fingerprint replays the original result; a different fingerprint returns 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TransitionResponse"
+          },
+          "403": {
+            "description": "Only for the shop's own deliveries."
+          },
+          "409": {
+            "description": "The order isn't on its way."
+          }
+        },
+        "summary": "The shop's own rider (without the app) delivered the order. It shows as delivered and waits for the customer to confirm before the shop is paid; with no answer it confirms itself after 24 hours."
+      }
+    },
     "/commerce/orders": {
       "get": {
         "operationId": "listCustomerParentOrders",

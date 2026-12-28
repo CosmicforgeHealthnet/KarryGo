@@ -133,7 +133,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
           saved['reason_code']?.toString() ??
           (mock ? 'Receiver could not be reached' : ''),
     );
-    String method = saved['method']?.toString() ?? 'OTP';
+    // Only the 6-digit code: nobody types QR text by hand.
+    const method = 'OTP';
     JsonObject? input = {};
     if (secure || action == 'receiver-unavailable') {
       input = await settingsSheet<JsonObject>(
@@ -159,26 +160,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
               ],
               const SizedBox(height: 20),
               if (secure) ...[
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'OTP', label: Text('Code')),
-                    ButtonSegment(value: 'QR', label: Text('QR code')),
-                  ],
-                  selected: {method},
-                  showSelectedIcon: false,
-                  onSelectionChanged: pending != null
-                      ? null
-                      : (v) => set(() => method = v.single),
-                ),
-                const SizedBox(height: 16),
                 TextField(
                   controller: credential,
                   obscureText: true,
                   autocorrect: false,
                   enableSuggestions: false,
-                  keyboardType: method == 'OTP'
-                      ? TextInputType.number
-                      : TextInputType.text,
+                  keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: method == 'OTP'
                         ? (action == 'return' ? 'Return code' : 'Delivery code')

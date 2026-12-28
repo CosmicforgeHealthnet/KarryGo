@@ -261,7 +261,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         order.hasReturnedDelivery;
     if (problem) {
       return _Banner(
-        icon: order.anyNoRider ? Icons.info_outline : Icons.local_shipping_outlined,
+        icon: order.anyNoRider
+            ? Icons.info_outline
+            : Icons.local_shipping_outlined,
         tone: PillTone.warning,
         title: order.deliveryProgressTitle,
         body: order.deliveryProgressMessage,
@@ -283,7 +285,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         hasEta && eta.latest != null && eta.latest!.isBefore(DateTime.now());
     final String? detail;
     if (hasEta && !windowPassed) {
-      detail = 'Arriving ${_window(eta)}${eta.delayed ? ' · a little late' : ''}';
+      detail =
+          'Arriving ${_window(eta)}${eta.delayed ? ' · a little late' : ''}';
     } else if (windowPassed) {
       detail = 'Taking longer than expected. Your rider is still on the way.';
     } else {
@@ -307,151 +310,243 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         .firstOrNull;
     final ratedDelivery = delivered?.delivery;
     return [
-        if (delivered != null)
-          OrderRatingCard(
-            key: ValueKey('rate-${order.id}'),
-            order: order,
-            api: widget.scope.controller.api,
-            accessToken: widget.scope.controller.accessToken,
-            missionRef:
-                ratedDelivery != null &&
-                    ratedDelivery.isPlatform &&
-                    ratedDelivery.missionRef.isNotEmpty
-                ? ratedDelivery.missionRef
-                : null,
+      if (delivered != null)
+        OrderRatingCard(
+          key: ValueKey('rate-${order.id}'),
+          order: order,
+          api: widget.scope.controller.api,
+          accessToken: widget.scope.controller.accessToken,
+          missionRef:
+              ratedDelivery != null &&
+                  ratedDelivery.isPlatform &&
+                  ratedDelivery.missionRef.isNotEmpty
+              ? ratedDelivery.missionRef
+              : null,
+        ),
+      if (order.vendorOrders.where((v) => v.waitingForSlot).firstOrNull
+          case final scheduled?)
+        _Banner(
+          icon: Icons.event_available_rounded,
+          tone: PillTone.neutral,
+          title: 'Scheduled for ${scheduleLabel(scheduled.scheduledFor!)}',
+          body:
+              'You have paid. The shop starts preparing it in time for your slot.',
+        )
+      else
+        _status(order, eta),
+      if (order.activeRider case final rider?)
+        _riderCard(
+          rider,
+          order.activeDelivery?.chatReference,
+          order.activeDelivery?.isPlatform == true
+              ? order.activeDelivery?.missionRef
+              : null,
+        ),
+      if (order.activeDelivery case final delivery?
+          when !sheet &&
+              delivery.isPlatform &&
+              delivery.missionRef.isNotEmpty &&
+              !order.isTerminal)
+        FoodLiveMap(
+          key: ValueKey('map-${delivery.missionRef}'),
+          missionRef: delivery.missionRef,
+          accessToken: widget.scope.controller.accessToken,
+          storeName: order.vendorOrders.isEmpty
+              ? null
+              : _storeName(order.vendorOrders.first),
+          shop: order.domain == CommerceDomain.shop.wire,
+        ),
+      ..._deliveryCodeCards(order),
+      for (final vendorOrder in order.vendorOrders)
+        if (vendorOrder.awaitsDeliveryAnswer) _deliveryAnswerCard(vendorOrder),
+      if (_order.error != null) InlineError(_order.error!),
+      if (_order.change case final change?)
+        if (change.awaitingApproval)
+          CommercialChangeCard(
+            change: change,
+            busy: _order.changing,
+            onDecide: (approve) => _decideChange(approve: approve),
           ),
-        if (order.vendorOrders.where((v) => v.waitingForSlot).firstOrNull
-            case final scheduled?)
-          _Banner(
-            icon: Icons.event_available_rounded,
-            tone: PillTone.neutral,
-            title: 'Scheduled for ${scheduleLabel(scheduled.scheduledFor!)}',
-            body:
-                'You have paid. The shop starts preparing it in time for your slot.',
-          )
-        else
-          _status(order, eta),
-        if (order.activeRider case final rider?)
-          _riderCard(
-            rider,
-            order.activeDelivery?.chatReference,
-            order.activeDelivery?.isPlatform == true
-                ? order.activeDelivery?.missionRef
-                : null,
-          ),
-        if (order.activeDelivery case final delivery?
-            when !sheet &&
-                delivery.isPlatform &&
-                delivery.missionRef.isNotEmpty &&
-                !order.isTerminal)
-          FoodLiveMap(
-            key: ValueKey('map-${delivery.missionRef}'),
-            missionRef: delivery.missionRef,
-            accessToken: widget.scope.controller.accessToken,
-            storeName: order.vendorOrders.isEmpty
-                ? null
-                : _storeName(order.vendorOrders.first),
-            shop: order.domain == CommerceDomain.shop.wire,
-          ),
-        ..._deliveryCodeCards(order),
-        if (_order.error != null) InlineError(_order.error!),
-        if (_order.change case final change?)
-          if (change.awaitingApproval)
-            CommercialChangeCard(
-              change: change,
-              busy: _order.changing,
-              onDecide: (approve) => _decideChange(approve: approve),
-            ),
-        for (final substitutionCase in cases) _caseCard(substitutionCase),
-        for (final vendorOrder in order.vendorOrders)
-          _vendorOrderCard(vendorOrder),
-        const CommerceSectionTitle('Delivery details'),
-        CommerceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(order.address),
-              if (order.receiverName.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Receiver: ${order.receiverName} (${order.receiverPhone})',
-                  style: TextStyle(
-                    color: customerColor(
-                      context,
-                      CustomerFigmaColors.muted,
-                      role: CustomerColorRole.foreground,
-                    ),
-                  ),
-                ),
-              ],
-              if (order.deliveryChangeable && _order.change == null) ...[
-                const SizedBox(height: 12),
-                FigmaSecondaryButton(
-                  label: 'Change delivery',
-                  onPressed: () => showDeliveryChangeSheet(
+      for (final substitutionCase in cases) _caseCard(substitutionCase),
+      for (final vendorOrder in order.vendorOrders)
+        _vendorOrderCard(vendorOrder),
+      const CommerceSectionTitle('Delivery details'),
+      CommerceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(order.address),
+            if (order.receiverName.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Receiver: ${order.receiverName} (${order.receiverPhone})',
+                style: TextStyle(
+                  color: customerColor(
                     context,
-                    order: _order,
-                    savedLocations: widget.scope.controller.loadSavedLocations,
+                    CustomerFigmaColors.muted,
+                    role: CustomerColorRole.foreground,
                   ),
                 ),
-              ],
+              ),
             ],
-          ),
+            if (order.deliveryChangeable && _order.change == null) ...[
+              const SizedBox(height: 12),
+              FigmaSecondaryButton(
+                label: 'Change delivery',
+                onPressed: () => showDeliveryChangeSheet(
+                  context,
+                  order: _order,
+                  savedLocations: widget.scope.controller.loadSavedLocations,
+                ),
+              ),
+            ],
+          ],
         ),
-        const CommerceSectionTitle('Payment'),
-        CommerceCard(
-          child: Column(
-            children: [
-              _row('Items', order.productSubtotalMinor),
-              _row('Delivery', order.deliverySubtotalMinor),
-              if (order.feeSubtotalMinor > 0)
-                _row('Service fee', order.feeSubtotalMinor),
-              if (order.discountTotalMinor > 0)
-                _row('Discount', -order.discountTotalMinor),
-              const Divider(),
-              _row('Order total', order.approvedTotalMinor, bold: true),
-              for (final vendorOrder in order.vendorOrders)
-                if (vendorOrder.refundAllocatedMinor > 0 &&
-                    (vendorOrder.status == 'CANCELLED' ||
-                        vendorOrder.status == 'REJECTED' ||
-                        vendorOrder.status.contains('REFUND')))
-                  _row(
-                    'Refund (${_storeName(vendorOrder)})',
-                    vendorOrder.refundAllocatedMinor,
+      ),
+      const CommerceSectionTitle('Payment'),
+      CommerceCard(
+        child: Column(
+          children: [
+            _row('Items', order.productSubtotalMinor),
+            _row('Delivery', order.deliverySubtotalMinor),
+            if (order.feeSubtotalMinor > 0)
+              _row('Service fee', order.feeSubtotalMinor),
+            if (order.discountTotalMinor > 0)
+              _row('Discount', -order.discountTotalMinor),
+            const Divider(),
+            _row('Order total', order.approvedTotalMinor, bold: true),
+            for (final vendorOrder in order.vendorOrders)
+              if (vendorOrder.refundAllocatedMinor > 0 &&
+                  (vendorOrder.status == 'CANCELLED' ||
+                      vendorOrder.status == 'REJECTED' ||
+                      vendorOrder.status.contains('REFUND')))
+                _row(
+                  'Refund (${_storeName(vendorOrder)})',
+                  vendorOrder.refundAllocatedMinor,
+                ),
+          ],
+        ),
+      ),
+      if (!sheet || _order.problems.isNotEmpty)
+        CommerceSectionTitle(sheet ? 'Your reports' : 'Need help?'),
+      if (_order.problems.isNotEmpty)
+        for (final problem in _order.problems)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: CommerceCard(
+              child: Row(
+                children: [
+                  Expanded(child: Text(problem.categoryLabel)),
+                  StatusPill(
+                    problem.status.isEmpty ? 'Open' : problem.status,
+                    tone: problem.status == 'resolved'
+                        ? PillTone.good
+                        : PillTone.neutral,
                   ),
-            ],
+                ],
+              ),
+            ),
           ),
+      if (!sheet)
+        FigmaSecondaryButton(label: 'Report a problem', onPressed: _openHelp),
+      if (order.isTerminal) ...[
+        const SizedBox(height: 12),
+        FigmaPrimaryButton(
+          label: 'Order again',
+          onPressed: () => _orderAgain(order),
         ),
-        if (!sheet || _order.problems.isNotEmpty)
-          CommerceSectionTitle(sheet ? 'Your reports' : 'Need help?'),
-        if (_order.problems.isNotEmpty)
-          for (final problem in _order.problems)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: CommerceCard(
-                child: Row(
-                  children: [
-                    Expanded(child: Text(problem.categoryLabel)),
-                    StatusPill(
-                      problem.status.isEmpty ? 'Open' : problem.status,
-                      tone: problem.status == 'resolved'
-                          ? PillTone.good
-                          : PillTone.neutral,
-                    ),
-                  ],
+      ],
+    ];
+  }
+
+  Future<void> _answerDelivery(
+    VendorOrder vendorOrder, {
+    required bool received,
+  }) async {
+    if (_order.acting) return;
+    var note = '';
+    if (!received) {
+      final typed = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => const _DeliveryProblemSheet(),
+      );
+      if (typed == null || !mounted) return;
+      note = typed;
+    }
+    final saved = await _order.answerShopDelivery(
+      vendorOrder,
+      received: received,
+      note: note,
+    );
+    if (!mounted) return;
+    await showJourneyResponse(
+      context,
+      title: !saved
+          ? 'Could not send your answer'
+          : received
+          ? 'Thanks for confirming'
+          : 'We\u2019re on it',
+      message: !saved
+          ? _order.error ?? 'Please try again.'
+          : received
+          ? 'Enjoy your order from ${_storeName(vendorOrder)}.'
+          : 'Karryam support will look into it and get back to you. The shop isn\u2019t paid for this order until it\u2019s sorted.',
+      error: !saved,
+    );
+  }
+
+  Widget _deliveryAnswerCard(VendorOrder vendorOrder) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: CommerceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Did you get your order from ${_storeName(vendorOrder)}?',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'The shop says it\u2019s been delivered. Let us know so we can close the order.',
+              style: TextStyle(
+                fontSize: 13,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
                 ),
               ),
             ),
-        if (!sheet)
-          FigmaSecondaryButton(label: 'Report a problem', onPressed: _openHelp),
-        if (order.isTerminal) ...[
-          const SizedBox(height: 12),
-          FigmaPrimaryButton(
-            label: 'Order again',
-            onPressed: () => _orderAgain(order),
-          ),
-        ],
-    ];
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: FigmaSecondaryButton(
+                    label: 'Report a problem',
+                    // Ignored while another answer is being sent.
+                    onPressed: () =>
+                        _answerDelivery(vendorOrder, received: false),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FigmaPrimaryButton(
+                    label: 'Yes, I got it',
+                    isLoading: _order.acting,
+                    onPressed: _order.acting
+                        ? null
+                        : () => _answerDelivery(vendorOrder, received: true),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<Widget> _deliveryCodeCards(ParentOrder order) {
@@ -590,7 +685,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ),
         chat: chatReference == null
             ? null
-            : OrderChatActions(reference: chatReference, kind: 'CUSTOMER_RIDER'),
+            : OrderChatActions(
+                reference: chatReference,
+                kind: 'CUSTOMER_RIDER',
+              ),
       ),
     );
   }
@@ -978,6 +1076,62 @@ class _RiderPhotoState extends State<_RiderPhoto> {
       fit: BoxFit.cover,
       headers: {'Authorization': 'Bearer ${widget.accessToken() ?? ''}'},
       errorBuilder: (_, _, _) => fallback,
+    );
+  }
+}
+
+/// Asks what went wrong when the customer says they didn't get the order.
+class _DeliveryProblemSheet extends StatefulWidget {
+  const _DeliveryProblemSheet();
+
+  @override
+  State<_DeliveryProblemSheet> createState() => _DeliveryProblemSheetState();
+}
+
+class _DeliveryProblemSheetState extends State<_DeliveryProblemSheet> {
+  final _note = TextEditingController();
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'What went wrong?',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Tell us in a few words, like \u201cnothing arrived\u201d or \u201can item was missing\u201d.',
+          ),
+          const SizedBox(height: 14),
+          FigmaTextField(controller: _note, label: 'What happened'),
+          const SizedBox(height: 16),
+          ListenableBuilder(
+            listenable: _note,
+            builder: (context, _) => FigmaPrimaryButton(
+              label: 'Send to Karryam',
+              onPressed: _note.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(context).pop(_note.text.trim()),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

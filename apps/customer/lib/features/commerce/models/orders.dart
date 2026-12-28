@@ -182,6 +182,7 @@ class VendorOrder {
     required this.lines,
     this.delivery,
     this.scheduledFor,
+    this.shopDeliveryOutcome = '',
   });
 
   factory VendorOrder.fromJson(Map<String, dynamic> json) => VendorOrder(
@@ -200,6 +201,7 @@ class VendorOrder {
     ).map(VendorOrderLine.fromJson).toList(growable: false),
     delivery: OrderDelivery.maybeFromJson(readMap(json, 'delivery')),
     scheduledFor: readTime(json, 'scheduled_for'),
+    shopDeliveryOutcome: readString(readMap(json, 'shop_delivery'), 'outcome'),
   );
 
   final String id;
@@ -218,6 +220,13 @@ class VendorOrder {
 
   /// When the customer asked for delivery; null means as soon as possible.
   final DateTime? scheduledFor;
+
+  /// The shop marked its own delivery done: WAITING (for the customer's
+  /// answer), CONFIRMED, AUTO_CONFIRMED or DISPUTED. Empty otherwise.
+  final String shopDeliveryOutcome;
+
+  /// The shop says it delivered; the customer is asked to confirm.
+  bool get awaitsDeliveryAnswer => shopDeliveryOutcome == 'WAITING';
 
   /// Scheduled for later and the shop has not started it yet.
   bool get waitingForSlot =>

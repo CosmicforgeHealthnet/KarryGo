@@ -1438,6 +1438,7 @@ Customer surface:
 | GET | /api/v1/commerce/orders/{orderId} | Read one purchase with every vendor allocation |
 | GET | /api/v1/commerce/orders/{orderId}/eta | Customer-scoped read-back of production timing and current versioned, confidence-labelled ETA ranges per mission |
 | POST | /api/v1/commerce/vendor-orders/{vendorOrderId}/cancel | Withdraw from one vendor allocation without touching its siblings |
+| POST | /api/v1/commerce/vendor-orders/{vendorOrderId}/delivery-answer | Answer "Did you get your order?" for a delivery the shop marked done |
 
 Vendor staff surface (`vendor.orders.read` / `vendor.orders.manage`, both
 already seeded in Section 5; Section 17E adds no permission):
@@ -1446,6 +1447,7 @@ already seeded in Section 5; Section 17E adds no permission):
 |---|---|---|---|
 | GET | /api/v1/vendor/commerce/orders | The acting vendor's queue within its branch scope | vendor.orders.read |
 | GET | /api/v1/vendor/commerce/orders/{vendorOrderId} | Read one of the vendor's own allocations | vendor.orders.read |
+| POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/shop-delivered | The shop's own rider (no app) delivered; waits for the customer | vendor.orders.manage |
 | POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/accept | Begin preparation | vendor.orders.manage |
 | POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/ready | Mark ready for collection | vendor.orders.manage |
 | POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/handover | Record that the goods left the branch | vendor.orders.manage |

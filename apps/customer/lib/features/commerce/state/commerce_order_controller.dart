@@ -153,6 +153,20 @@ class CommerceOrderController extends ChangeNotifier {
     ),
   );
 
+  Future<bool> answerShopDelivery(
+    VendorOrder vendorOrder, {
+    required bool received,
+    String note = '',
+  }) => _act(
+    (token) => _api.answerShopDelivery(
+      accessToken: token,
+      vendorOrder: vendorOrder,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+      received: received,
+      note: note,
+    ),
+  );
+
   Future<bool> decideCase(
     SubstitutionCase substitutionCase, {
     required bool accept,

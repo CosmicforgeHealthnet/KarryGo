@@ -24,7 +24,7 @@ IconData orderActionIcon(String action) => switch (action) {
   'ready' || 'ready-for-pickup' => Icons.takeout_dining_outlined,
   'pickup' || 'handover' => Icons.handshake_outlined,
   'delivering' => Icons.local_shipping_outlined,
-  'delivered' || 'complete' => Icons.task_alt_rounded,
+  'delivered' || 'complete' || 'shop-delivered' => Icons.task_alt_rounded,
   'reject' => Icons.do_not_disturb_alt_rounded,
   'cancel' => Icons.cancel_outlined,
   _ => Icons.arrow_forward_rounded,
@@ -40,6 +40,8 @@ String orderActionHint(String action) => switch (action) {
   'delivering' => 'Confirm your delivery has started.',
   'delivered' => 'Confirm the goods have reached their destination.',
   'complete' => 'Finish this delivered order.',
+  'shop-delivered' =>
+    'Only when your rider delivered it without the app. We\u2019ll ask the customer to confirm, and you\u2019re paid once they do, or after 24 hours if they don\u2019t answer.',
   'cancel' => 'End this vendor order and record your reason.',
   'reject' => 'Decline this vendor order and record your reason.',
   _ => 'Update this order.',
