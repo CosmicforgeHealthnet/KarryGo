@@ -615,11 +615,61 @@ func (n staffInviteNotifier) NotifyStaffInvited(ctx context.Context, vendorID, r
 		EventType:      "vendor.staff.invited",
 		Recipient:      notifications.Recipient{Type: "vendor_user", ID: email, Email: email},
 		Channels:       []string{notifications.ChannelEmail},
-		Title:          "You've been added to " + business + " on Karryam",
-		Body: "You've been added to " + business + " on Karryam as " + role + ". " +
-			"Download the Karryam Vendor app and sign in with this email address. " +
+		Title:          business + " invited you to join them on Karryam",
+		Body: business + " invited you to join them on Karryam as " + role + ". " +
+			"Download the Karryam Vendor app and sign in with this email address to accept or decline. " +
 			"We'll send you a code to sign in.",
 		Priority: notifications.PriorityNormal,
 	})
+	return err
+}
+
+// invitationAdapter reads and answers a person's pending staff invitations
+// for sign-in.
+type invitationAdapter struct{ db *pgxpool.Pool }
+
+func (a invitationAdapter) PendingInvites(ctx context.Context, userID string) ([]vendorauthusecases.PendingInvite, error) {
+	if a.db == nil {
+		return nil, nil
+	}
+	rows, err := a.db.Query(ctx, `
+		SELECT s.id, s.vendor_id, COALESCE(NULLIF(b.trading_name,''), b.legal_name), COALESCE(r.name, '')
+		  FROM vendor_staff s
+		  JOIN vendor_businesses b ON b.id = s.vendor_id
+		  LEFT JOIN LATERAL (
+		       SELECT ro.name FROM vendor_staff_role_assignments sa
+		         JOIN vendor_roles ro ON ro.id = sa.role_id
+		        WHERE sa.staff_id = s.id AND sa.revoked_at IS NULL
+		        ORDER BY sa.created_at LIMIT 1) r ON true
+		 WHERE s.user_id = $1 AND s.status = 'invited'
+		 ORDER BY s.created_at`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []vendorauthusecases.PendingInvite
+	for rows.Next() {
+		var p vendorauthusecases.PendingInvite
+		if err = rows.Scan(&p.StaffID, &p.VendorID, &p.VendorName, &p.RoleName); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// DecideInvite accepts or declines one of the person's own invitations. An
+// invite that is no longer pending (withdrawn, already answered) is left as
+// it is.
+func (a invitationAdapter) DecideInvite(ctx context.Context, userID, staffID string, accept bool) error {
+	if a.db == nil {
+		return nil
+	}
+	status := "declined"
+	if accept {
+		status = "active"
+	}
+	_, err := a.db.Exec(ctx, `UPDATE vendor_staff SET status=$3, updated_at=now(), version=version+1
+		WHERE id=$2 AND user_id=$1 AND status='invited'`, userID, staffID, status)
 	return err
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
+import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/config/nigerian_phone.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../../core/widgets/vendor_widgets.dart';
@@ -517,6 +518,213 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                   ? runtime.resend
                   : _submit
             : null,
+      ),
+    );
+  }
+}
+
+/// Businesses that invited this person: Accept or Decline each, then go on.
+/// Nobody becomes staff of a business without agreeing here.
+class VendorInvitesScreen extends StatefulWidget {
+  const VendorInvitesScreen({super.key, required this.runtime});
+  final VendorRuntime runtime;
+  @override
+  State<VendorInvitesScreen> createState() => _VendorInvitesScreenState();
+}
+
+class _VendorInvitesScreenState extends State<VendorInvitesScreen> {
+  final _answers = <String, bool>{};
+  VendorRuntime get runtime => widget.runtime;
+
+  @override
+  Widget build(BuildContext context) {
+    final invites = runtime.auth.pendingInvites;
+    final done = invites.every((i) => _answers.containsKey('${i['staff_id']}'));
+    final gray = KarryamColors.gray.forInk(context);
+    return VendorScreenFrame(
+      onBack: runtime.busy ? null : runtime.editContact,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              invites.length == 1
+                  ? 'You have an invitation'
+                  : 'You have invitations',
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.5,
+                height: 1.15,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Accept to join and work with them on Karryam. You can leave a business at any time.',
+              style: TextStyle(fontSize: 15, height: 1.45, color: gray),
+            ),
+            const SizedBox(height: 24),
+            for (final invite in invites)
+              _InviteCard(
+                invite: invite,
+                answer: _answers['${invite['staff_id']}'],
+                onAnswer: runtime.busy
+                    ? null
+                    : (accept) => setState(
+                        () => _answers['${invite['staff_id']}'] = accept,
+                      ),
+              ),
+            if (runtime.error != null) ...[
+              const SizedBox(height: 8),
+              InlineNotice(message: runtime.error!, error: true),
+            ],
+          ],
+        ),
+      ),
+      footer: PrimaryAction(
+        label: runtime.busy ? 'One moment\u2026' : 'Continue',
+        busy: runtime.busy,
+        onPressed: !done || !runtime.canRequest
+            ? null
+            : () => runtime.answerInvites(
+                accept: [
+                  for (final e in _answers.entries)
+                    if (e.value) e.key,
+                ],
+                decline: [
+                  for (final e in _answers.entries)
+                    if (!e.value) e.key,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _InviteCard extends StatelessWidget {
+  const _InviteCard({
+    required this.invite,
+    required this.answer,
+    required this.onAnswer,
+  });
+  final JsonObject invite;
+  final bool? answer;
+  final ValueChanged<bool>? onAnswer;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = '${invite['vendor_name'] ?? 'A business'}'.trim();
+    final role = '${invite['role_name'] ?? ''}'.trim();
+    final teal = KarryamColors.tealInk.forInk(context);
+    final gray = KarryamColors.gray.forInk(context);
+    final initials = name
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .take(2)
+        .map((w) => w[0].toUpperCase())
+        .join();
+    Widget choice(String label, bool value) {
+      final on = answer == value;
+      return Expanded(
+        child: SizedBox(
+          height: 44,
+          child: on
+              ? FilledButton(
+                  onPressed: onAnswer == null ? null : () => onAnswer!(value),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: value
+                        ? const Color(0xFF00A3A3)
+                        : KarryamColors.navy.forInk(context),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(value ? '\u2713 Accepted' : 'Declined'),
+                )
+              : OutlinedButton(
+                  onPressed: onAnswer == null ? null : () => onAnswer!(value),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: value ? teal : gray,
+                    side: BorderSide(
+                      color: KarryamColors.border.forOutline(context),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(label),
+                ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white.forSurface(context),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: KarryamColors.border.forOutline(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: KarryamColors.mint.forSurface(context),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  initials.isEmpty ? '?' : initials,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: teal,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      role.isEmpty
+                          ? 'Invited you to join their team'
+                          : 'Invited you as $role',
+                      style: TextStyle(fontSize: 14, color: gray),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              choice('Decline', false),
+              const SizedBox(width: 10),
+              choice('Accept', true),
+            ],
+          ),
+        ],
       ),
     );
   }

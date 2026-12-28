@@ -48,6 +48,11 @@ class VendorChallenge {
 class VendorVerification {
   VendorVerification.fromJson(JsonObject json)
     : requiresVendorChoice = json['requires_vendor_choice'] == true,
+      requiresInviteDecision = json['requires_invite_decision'] == true,
+      pendingInvites = [
+        for (final v in json['pending_invites'] as List? ?? const [])
+          if (v is Map) jsonObject(v),
+      ],
       availableVendorIds = List<String>.from(
         json['available_vendor_ids'] as List? ?? const [],
       ),
@@ -56,10 +61,16 @@ class VendorVerification {
           if (v is Map && '${v['name'] ?? ''}'.isNotEmpty)
             '${v['id']}': '${v['name']}',
       },
-      session = json['requires_vendor_choice'] == true
+      session =
+          json['requires_vendor_choice'] == true ||
+              json['requires_invite_decision'] == true
           ? null
           : VendorSession.fromJson(json);
   final bool requiresVendorChoice;
+
+  /// Businesses that invited this person and are waiting for an answer.
+  final bool requiresInviteDecision;
+  final List<JsonObject> pendingInvites;
   final List<String> availableVendorIds;
 
   /// Business names by ID, when the server sends them.

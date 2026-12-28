@@ -182,6 +182,23 @@ func (h *Handler) RequestDeletion(c *gin.Context) {
 	c.JSON(202, gin.H{"success": true, "data": gin.H{"status": "REQUESTED"}})
 }
 
+// Leave removes the signed-in staff member from this business and ends
+// their sessions here.
+func (h *Handler) Leave(c *gin.Context) {
+	actor, ok := actorContext(c)
+	if !ok {
+		return
+	}
+	if err := h.staff.Leave(c.Request.Context(), actor.StaffID, actor.VendorID); err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	if h.revokeSessions != nil {
+		_ = h.revokeSessions(c.Request.Context(), actor.StaffID, "staff_left")
+	}
+	c.JSON(200, gin.H{"success": true, "data": gin.H{"status": "left"}})
+}
+
 func (h *Handler) CurrentAccess(c *gin.Context) {
 	actor, ok := actorContext(c)
 	if !ok {

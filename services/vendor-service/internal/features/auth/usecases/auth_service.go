@@ -56,6 +56,22 @@ type VendorNameResolver interface {
 	VendorNames(ctx context.Context, vendorIDs []string) (map[string]string, error)
 }
 
+// PendingInvite is a business that has invited the signing-in person and is
+// waiting for an answer.
+type PendingInvite struct {
+	StaffID    string `json:"staff_id"`
+	VendorID   string `json:"vendor_id"`
+	VendorName string `json:"vendor_name"`
+	RoleName   string `json:"role_name"`
+}
+
+// InvitationStore reads and answers a person's pending staff invitations.
+// Optional: without it nobody is asked and invitations stay pending.
+type InvitationStore interface {
+	PendingInvites(ctx context.Context, userID string) ([]PendingInvite, error)
+	DecideInvite(ctx context.Context, userID, staffID string, accept bool) error
+}
+
 // VendorChoice is one business a signed-in person can pick.
 type VendorChoice struct {
 	ID   string `json:"id"`
@@ -85,6 +101,7 @@ type AuthService struct {
 	stepUps      *vendorauthrepositories.StepUpRepository
 	staff        StaffResolver
 	names        VendorNameResolver
+	invites      InvitationStore
 	registration OwnerRegistration
 	notifier     NotificationSender
 
@@ -109,6 +126,7 @@ type Options struct {
 	StepUps      *vendorauthrepositories.StepUpRepository
 	Staff        StaffResolver
 	Names        VendorNameResolver
+	Invites      InvitationStore
 	Registration OwnerRegistration
 	Notifier     NotificationSender
 
@@ -128,7 +146,7 @@ type Options struct {
 func NewAuthService(opts Options) *AuthService {
 	return &AuthService{
 		users: opts.Users, challenges: opts.Challenges, sessions: opts.Sessions, stepUps: opts.StepUps,
-		staff: opts.Staff, names: opts.Names, notifier: opts.Notifier, registration: opts.Registration,
+		staff: opts.Staff, names: opts.Names, invites: opts.Invites, notifier: opts.Notifier, registration: opts.Registration,
 		accessSigner:  sharedauth.NewTokenSigner(opts.AccessTokenSecret),
 		otpSecret:     opts.OTPSecret,
 		refreshSecret: opts.RefreshTokenSecret,
@@ -256,6 +274,10 @@ type VerifyInput struct {
 	DeviceID  *string
 	UserAgent string
 	IPAddress string
+	// Answers to pending invitations, resubmitted with the same still-active
+	// code after the person chose.
+	AcceptInvites  []string
+	DeclineInvites []string
 }
 
 type TokenResult struct {
@@ -275,6 +297,10 @@ type VerifyResult struct {
 	RequiresVendorChoice bool
 	AvailableVendorIDs   []string
 	AvailableVendors     []VendorChoice
+	// RequiresInviteDecision: businesses have invited this person; the code
+	// is not consumed, so they answer and resubmit it.
+	RequiresInviteDecision bool
+	PendingInvites         []PendingInvite
 }
 
 func (s *AuthService) Verify(ctx context.Context, in VerifyInput) (VerifyResult, error) {
@@ -326,6 +352,31 @@ func (s *AuthService) verify(ctx context.Context, in VerifyInput, registration *
 	if registration != nil {
 		if err := s.registration.RegisterOwner(ctx, user.ID, *registration); err != nil {
 			return VerifyResult{}, err
+		}
+	}
+
+	// Invitations come first, so nobody is added to a business without
+	// agreeing. Not while creating a business: the new owner sees them the
+	// next time they sign in.
+	if s.invites != nil && registration == nil {
+		for _, id := range in.AcceptInvites {
+			if err := s.invites.DecideInvite(ctx, user.ID, id, true); err != nil {
+				return VerifyResult{}, err
+			}
+		}
+		for _, id := range in.DeclineInvites {
+			if err := s.invites.DecideInvite(ctx, user.ID, id, false); err != nil {
+				return VerifyResult{}, err
+			}
+		}
+		if in.VendorID == "" {
+			pending, err := s.invites.PendingInvites(ctx, user.ID)
+			if err != nil {
+				return VerifyResult{}, err
+			}
+			if len(pending) > 0 {
+				return VerifyResult{RequiresInviteDecision: true, PendingInvites: pending}, nil
+			}
 		}
 	}
 

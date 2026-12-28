@@ -177,7 +177,7 @@ func main() {
 
 	authService := vendorauthusecases.NewAuthService(vendorauthusecases.Options{
 		Users: userRepo, Challenges: challengeRepo, Sessions: sessionRepo, StepUps: stepUpRepo,
-		Staff: staffResolverAdapter{staff: staffRepo}, Names: vendorNameAdapter{db: db}, Notifier: otpNotifier,
+		Staff: staffResolverAdapter{staff: staffRepo}, Names: vendorNameAdapter{db: db}, Invites: invitationAdapter{db: db}, Notifier: otpNotifier,
 		Registration: registration.NewService(db, cfg.Flags.VendorOnboardingWritesEnabled && !cfg.Flags.CommerceGlobalKillSwitch),
 
 		AccessTokenSecret: cfg.Auth.AccessTokenSecret, RefreshTokenSecret: cfg.Auth.RefreshTokenSecret, OTPSecret: cfg.Auth.OTPSecret,

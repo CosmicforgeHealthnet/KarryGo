@@ -85,6 +85,7 @@ class _VendorMobileAppState extends State<VendorMobileApp> {
                 runtime: _runtime,
                 onSettings: settings,
               ),
+              VendorPage.invites => VendorInvitesScreen(runtime: _runtime),
               VendorPage.vendorChoice => VendorChoiceScreen(
                 runtime: _runtime,
                 onSettings: settings,

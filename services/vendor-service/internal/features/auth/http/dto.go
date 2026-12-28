@@ -26,6 +26,9 @@ type verifyRequest struct {
 	ChallengeID string `json:"challenge_id"`
 	VendorID    string `json:"vendor_id"`
 	DeviceID    string `json:"device_id"`
+	// Answers to pending invitations (staff ids), sent with the same code.
+	AcceptInvites  []string `json:"accept_invites"`
+	DeclineInvites []string `json:"decline_invites"`
 }
 
 type verifyResponse struct {
@@ -38,6 +41,9 @@ type verifyResponse struct {
 	AvailableVendorIDs   []string `json:"available_vendor_ids,omitempty"`
 	// The same businesses with their names, for the choose-a-business step.
 	AvailableVendors []vendorauthusecases.VendorChoice `json:"available_vendors,omitempty"`
+	// Businesses that invited this person, waiting for Accept or Decline.
+	RequiresInviteDecision bool                               `json:"requires_invite_decision,omitempty"`
+	PendingInvites         []vendorauthusecases.PendingInvite `json:"pending_invites,omitempty"`
 }
 
 type refreshRequest struct {

@@ -4,7 +4,13 @@ import '../../../core/network/vendor_api_client.dart';
 import '../../../core/network/vendor_feature_api.dart';
 import '../models/vendor_session.dart';
 
-enum VendorAuthPhase { signedOut, challenge, vendorChoice, authenticated }
+enum VendorAuthPhase {
+  signedOut,
+  challenge,
+  inviteDecision,
+  vendorChoice,
+  authenticated,
+}
 
 class VendorAuthController extends ChangeNotifier {
   VendorAuthController({required this.api, required this.client});
@@ -14,6 +20,9 @@ class VendorAuthController extends ChangeNotifier {
   VendorChallenge? challenge;
   VendorSession? session;
   List<String> availableVendorIds = const [];
+
+  /// Invitations waiting for Accept or Decline, from the last verify.
+  List<JsonObject> pendingInvites = const [];
   Map<String, String> vendorNames = const {};
   bool busy = false;
   Object? error;
@@ -112,6 +121,18 @@ class VendorAuthController extends ChangeNotifier {
         _pendingOtp = otp;
         return _verify(otp: otp);
       });
+
+  /// Answers the invitations with the same still-active code, then carries
+  /// on signing in.
+  Future<VendorVerification> answerInvites({
+    required List<String> accept,
+    required List<String> decline,
+  }) => _run(() async {
+    if (phase != VendorAuthPhase.inviteDecision || _pendingOtp == null) {
+      throw StateError('No invitations to answer');
+    }
+    return _verify(otp: _pendingOtp!, accept: accept, decline: decline);
+  });
   Future<VendorVerification> chooseVendor(String vendorId) => _run(() async {
     if (phase != VendorAuthPhase.vendorChoice ||
         _pendingOtp == null ||
@@ -123,6 +144,8 @@ class VendorAuthController extends ChangeNotifier {
   Future<VendorVerification> _verify({
     required String otp,
     String? vendorId,
+    List<String> accept = const [],
+    List<String> decline = const [],
   }) async {
     final generation = _generation;
     final result = await api.request(
@@ -137,13 +160,19 @@ class VendorAuthController extends ChangeNotifier {
         'challenge_id': challenge!.challengeId,
         'vendor_id': ?vendorId,
         if (_deviceId != null) 'device_id': _deviceId,
+        if (accept.isNotEmpty) 'accept_invites': accept,
+        if (decline.isNotEmpty) 'decline_invites': decline,
       }),
     );
     final value = VendorVerification.fromJson(result.object);
     if (generation != _generation) {
       throw StateError('Authentication attempt cancelled');
     }
-    if (value.requiresVendorChoice) {
+    if (value.requiresInviteDecision) {
+      pendingInvites = value.pendingInvites;
+      phase = VendorAuthPhase.inviteDecision;
+    } else if (value.requiresVendorChoice) {
+      pendingInvites = const [];
       availableVendorIds = value.availableVendorIds;
       vendorNames = value.vendorNames;
       phase = VendorAuthPhase.vendorChoice;

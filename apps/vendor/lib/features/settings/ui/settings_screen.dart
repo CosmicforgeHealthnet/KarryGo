@@ -102,6 +102,32 @@ class SettingsHub extends StatelessWidget {
     await onChanged();
   }
 
+  /// Leaves this business (staff only, never the owner), then signs out.
+  Future<void> _leave(BuildContext context) async {
+    final sure = await confirmSettings(
+      context,
+      'Leave this business?',
+      'You’ll lose access to it straight away. They can invite you again later.',
+      danger: true,
+    );
+    if (!sure || !context.mounted) return;
+    try {
+      await runtime.backend.accessApi.request(
+        'POST',
+        '/api/v1/vendor/staff/me/leave',
+      );
+      await runtime.signOut();
+    } catch (e) {
+      if (context.mounted) {
+        await settingsFeedback(
+          context,
+          title: 'Couldn’t leave',
+          message: SettingsController.message(e),
+        );
+      }
+    }
+  }
+
   /// Asks Karryam to delete this person's account, then signs them out.
   Future<void> _deleteAccount(BuildContext context) async {
     final reason = TextEditingController();
@@ -325,6 +351,14 @@ class SettingsHub extends StatelessWidget {
         ),
         _AccountGroup(
           rows: [
+            if (runtime.permissions != null &&
+                !runtime.can('vendor.owner.transfer'))
+              _AccountRow(
+                Icons.logout_rounded,
+                'Leave this business',
+                danger: true,
+                onTap: () => _leave(context),
+              ),
             _AccountRow(
               Icons.logout_rounded,
               'Sign out',

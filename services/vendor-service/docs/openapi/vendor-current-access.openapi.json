@@ -4,7 +4,15 @@
     "title": "Current staff access",
     "version": "1.0.0"
   },
-  "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}}},
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
   "paths": {
     "/api/v1/vendor/staff/me/access": {
       "get": {
@@ -51,6 +59,25 @@
         "responses": {
           "202": {
             "description": "Request recorded (a repeat while one is open changes nothing)"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/staff/me/leave": {
+      "post": {
+        "operationId": "leaveVendorBusiness",
+        "summary": "The signed-in staff member leaves this business; their sessions here end. The owner cannot leave.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Left the business"
+          },
+          "409": {
+            "description": "The owner cannot leave, or the person is not an active member"
           }
         }
       }

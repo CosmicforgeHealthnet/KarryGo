@@ -11,6 +11,12 @@ import "time"
 const (
 	StaffStatusActive    = "active"
 	StaffStatusSuspended = "suspended"
+	// Invited: added by a business, waiting for the person to accept at
+	// sign-in. Declined: turned down, or withdrawn by the business. Left:
+	// the person removed themselves.
+	StaffStatusInvited  = "invited"
+	StaffStatusDeclined = "declined"
+	StaffStatusLeft     = "left"
 
 	SuspensionByVendor   = "VENDOR"
 	SuspensionByPlatform = "PLATFORM"

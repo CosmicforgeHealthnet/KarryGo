@@ -59,13 +59,15 @@
       "post": {
         "operationId": "vendorAuthVerify",
         "summary": "Verify the OTP and obtain access/refresh tokens.",
-        "description": "Rate-limited (bucket auth_verify). If the login identity has staff access at more than one vendor and vendor_id is omitted, returns requires_vendor_choice=true with available_vendor_ids and available_vendors (each id with its business name) and does NOT consume the OTP — resubmit with vendor_id using the same still-active code.",
+        "description": "Rate-limited (bucket auth_verify). If the login identity has staff access at more than one vendor and vendor_id is omitted, returns requires_vendor_choice=true with available_vendor_ids and available_vendors (each id with its business name) and does NOT consume the OTP. If businesses have invited the person, returns requires_invite_decision=true with pending_invites (staff_id, vendor_id, vendor_name, role_name) and does NOT consume the OTP either: resubmit with accept_invites / decline_invites (staff ids) using the same code. Otherwise it does NOT consume the OTP — resubmit with vendor_id using the same still-active code.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "type": "object", "required": ["otp", "challenge_id"], "properties": {
             "phone": { "type": "string" }, "email": { "type": "string" }, "otp": { "type": "string" }, "challenge_id": { "type": "string" },
             "vendor_id": { "type": "string", "description": "Required only when the identity has staff access at more than one vendor." },
-            "device_id": { "type": "string" }
+            "device_id": { "type": "string" },
+            "accept_invites": { "type": "array", "items": { "type": "string" }, "description": "Staff ids of invitations the person accepts." },
+            "decline_invites": { "type": "array", "items": { "type": "string" }, "description": "Staff ids of invitations the person declines." }
           } } } }
         },
         "responses": { "200": { "description": "Tokens issued, or a vendor-choice response." }, "401": { "description": "Invalid, expired, consumed, or locked code." }, "429": { "$ref": "#/components/responses/RateLimited" } }

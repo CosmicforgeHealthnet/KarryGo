@@ -185,13 +185,33 @@ func (s *StaffService) InviteStaff(ctx context.Context, in InviteStaffInput) (st
 	if err != nil {
 		return staffmodels.Staff{}, err
 	}
-	if _, err := s.staff.GetByVendorAndUser(ctx, in.VendorID, user.ID); err == nil {
-		return staffmodels.Staff{}, apperrors.Conflict("This person is already staff at this vendor business.", nil)
-	}
-
-	staffRecord := staffmodels.Staff{ID: "vs_" + uuid.NewString(), VendorID: in.VendorID, UserID: user.ID, Status: staffmodels.StaffStatusActive}
-	if err := s.staff.Create(ctx, staffRecord); err != nil {
-		return staffmodels.Staff{}, err
+	var staffRecord staffmodels.Staff
+	if existing, err := s.staff.GetByVendorAndUser(ctx, in.VendorID, user.ID); err == nil {
+		switch existing.Status {
+		case staffmodels.StaffStatusInvited:
+			return staffmodels.Staff{}, apperrors.Conflict("This person has already been invited and hasn't answered yet.", nil)
+		case staffmodels.StaffStatusDeclined, staffmodels.StaffStatusLeft:
+			// Ask again: the old role is replaced by the one chosen now.
+			if err := s.staff.SetStatus(ctx, in.VendorID, existing.ID, staffmodels.StaffStatusInvited, nil, existing.Version); err != nil {
+				return staffmodels.Staff{}, apperrors.Conflict("This staff record changed. Try again.", err)
+			}
+			if old, err := s.assignments.ListActiveForStaff(ctx, existing.ID); err == nil {
+				for _, a := range old {
+					_ = s.assignments.Revoke(ctx, a.ID, in.ActorStaffID)
+				}
+			}
+			staffRecord = existing
+			staffRecord.Status = staffmodels.StaffStatusInvited
+		default:
+			return staffmodels.Staff{}, apperrors.Conflict("This person is already staff at this vendor business.", nil)
+		}
+	} else {
+		// An invitation: the person becomes staff only once they accept at
+		// sign-in, so nobody is added to a business without agreeing.
+		staffRecord = staffmodels.Staff{ID: "vs_" + uuid.NewString(), VendorID: in.VendorID, UserID: user.ID, Status: staffmodels.StaffStatusInvited}
+		if err := s.staff.Create(ctx, staffRecord); err != nil {
+			return staffmodels.Staff{}, err
+		}
 	}
 	assignment := staffmodels.Assignment{
 		ID: "vsa_" + uuid.NewString(), StaffID: staffRecord.ID, RoleID: in.RoleID,
@@ -230,6 +250,21 @@ func (s *StaffService) Suspend(ctx context.Context, in SuspendStaffInput, revoke
 	target, err := s.staff.GetByIDForVendor(ctx, in.VendorID, in.TargetStaffID)
 	if err != nil {
 		return apperrors.NotFound("Staff member not found.", err)
+	}
+	if target.Status == staffmodels.StaffStatusInvited {
+		// Not yet accepted: withdrawing the invite, not suspending a member.
+		if err := s.staff.SetStatus(ctx, in.VendorID, in.TargetStaffID, staffmodels.StaffStatusDeclined, nil, in.ExpectedVersion); err != nil {
+			if errors.Is(err, staffrepositories.ErrVersionConflict) {
+				return apperrors.Conflict("This staff record changed since you last loaded it.", err)
+			}
+			return err
+		}
+		s.recordAudit(ctx, AuditEntry{
+			ActorType: "vendor_staff", ActorID: in.ActorStaffID, Action: "staff.invite_withdrawn",
+			AggregateType: "vendor_staff", AggregateID: in.TargetStaffID, VendorID: in.VendorID,
+			Before: target, After: staffmodels.StaffStatusDeclined,
+		})
+		return nil
 	}
 	if !target.CanTransitionTo(staffmodels.StaffStatusSuspended) {
 		return apperrors.Conflict("This staff member is already suspended.", nil)
@@ -437,6 +472,37 @@ func derefOr(v *string, fallback string) string {
 // RequestAccountDeletion records the signed-in staff member's own request to
 // delete their account. Only the actor's own record is ever touched: the
 // staff id comes from the authenticated session, never from the request.
+// Leave removes the signed-in staff member from this business. The owner
+// can't leave their own business.
+func (s *StaffService) Leave(ctx context.Context, actorStaffID, vendorID string) error {
+	me, err := s.staff.GetByIDForVendor(ctx, vendorID, actorStaffID)
+	if err != nil {
+		return apperrors.NotFound("Staff member not found.", err)
+	}
+	if assignments, err := s.assignments.ListActiveForStaff(ctx, actorStaffID); err == nil {
+		for _, a := range assignments {
+			if a.RoleID == "role_owner" {
+				return apperrors.Conflict("The owner can't leave their own business.", nil)
+			}
+		}
+	} else {
+		return err
+	}
+	if me.Status != staffmodels.StaffStatusActive {
+		return apperrors.Conflict("You're not an active member of this business.", nil)
+	}
+	if err := s.staff.SetStatus(ctx, vendorID, actorStaffID, staffmodels.StaffStatusLeft, nil, me.Version); err != nil {
+		return apperrors.Conflict("Your staff record changed. Try again.", err)
+	}
+	s.recordAudit(ctx, AuditEntry{
+		ActorType: "vendor_staff", ActorID: actorStaffID, Action: "staff.left",
+		AggregateType: "vendor_staff", AggregateID: actorStaffID, VendorID: vendorID,
+		Before: me, After: staffmodels.StaffStatusLeft,
+	})
+	s.publishStaffEvent(ctx, "vendor.staff.left", vendorID, actorStaffID, map[string]string{})
+	return nil
+}
+
 func (s *StaffService) RequestAccountDeletion(ctx context.Context, actorStaffID, vendorID, reason string) error {
 	reason = strings.TrimSpace(reason)
 	if len([]rune(reason)) > 500 {

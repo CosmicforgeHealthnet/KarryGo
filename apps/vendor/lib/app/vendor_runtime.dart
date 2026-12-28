@@ -17,6 +17,7 @@ enum VendorPage {
   onboarding,
   signIn,
   code,
+  invites,
   vendorChoice,
   signedIn,
   accessUnavailable,
@@ -282,6 +283,19 @@ class VendorRuntime extends ChangeNotifier {
     _emit();
   }
 
+  /// Accepts and declines invitations, then carries on signing in.
+  Future<void> answerInvites({
+    required List<String> accept,
+    required List<String> decline,
+  }) async {
+    if (!canRequest || codeExpired) return;
+    await _perform(() async {
+      await auth.answerInvites(accept: accept, decline: decline);
+      if (_disposed) return;
+      _afterVerification();
+    });
+  }
+
   Future<void> chooseVendor() async {
     final id = selectedVendorId;
     if (!canRequest || id == null || codeExpired) return;
@@ -293,7 +307,9 @@ class VendorRuntime extends ChangeNotifier {
   }
 
   void _afterVerification() {
-    if (auth.phase == VendorAuthPhase.vendorChoice) {
+    if (auth.phase == VendorAuthPhase.inviteDecision) {
+      page = VendorPage.invites;
+    } else if (auth.phase == VendorAuthPhase.vendorChoice) {
       selectedVendorId = auth.availableVendorIds.firstOrNull;
       page = VendorPage.vendorChoice;
     } else {
@@ -425,7 +441,8 @@ class VendorRuntime extends ChangeNotifier {
   void _startTicker() {
     _ticker?.cancel();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (page == VendorPage.vendorChoice && codeExpired) {
+      if ((page == VendorPage.vendorChoice || page == VendorPage.invites) &&
+          codeExpired) {
         page = VendorPage.code;
       }
       _emit();

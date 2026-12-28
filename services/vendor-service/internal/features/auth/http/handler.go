@@ -107,10 +107,15 @@ func (h *Handler) Verify(c *gin.Context) {
 	}
 	result, err := h.auth.Verify(c.Request.Context(), vendorauthusecases.VerifyInput{
 		Phone: req.Phone, Email: req.Email, OTP: req.OTP, ChallengeID: req.ChallengeID, VendorID: req.VendorID,
+		AcceptInvites: req.AcceptInvites, DeclineInvites: req.DeclineInvites,
 		DeviceID: deviceID, UserAgent: c.Request.UserAgent(), IPAddress: c.ClientIP(),
 	})
 	if err != nil {
 		httpx.RespondError(c, err)
+		return
+	}
+	if result.RequiresInviteDecision {
+		respondOK(c, verifyResponse{RequiresInviteDecision: true, PendingInvites: result.PendingInvites})
 		return
 	}
 	if result.RequiresVendorChoice {
@@ -146,10 +151,15 @@ func (h *Handler) Register(c *gin.Context) {
 	}
 	result, err := h.auth.Register(c.Request.Context(), vendorauthusecases.VerifyInput{
 		Phone: req.Phone, Email: req.Email, OTP: req.OTP, ChallengeID: req.ChallengeID, VendorID: req.VendorID,
+		AcceptInvites: req.AcceptInvites, DeclineInvites: req.DeclineInvites,
 		DeviceID: deviceID, UserAgent: c.Request.UserAgent(), IPAddress: c.ClientIP(),
 	}, vendorauthusecases.RegistrationInput{LegalName: req.LegalName, Currency: req.Currency, Timezone: req.Timezone})
 	if err != nil {
 		httpx.RespondError(c, err)
+		return
+	}
+	if result.RequiresInviteDecision {
+		respondOK(c, verifyResponse{RequiresInviteDecision: true, PendingInvites: result.PendingInvites})
 		return
 	}
 	if result.RequiresVendorChoice {
