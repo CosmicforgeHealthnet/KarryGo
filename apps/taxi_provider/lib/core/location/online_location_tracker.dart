@@ -26,8 +26,9 @@ class OnlineLocationTracker {
   Position? get recentPosition {
     final p = _last;
     if (p == null) return null;
-    if (DateTime.now().difference(p.timestamp) > const Duration(seconds: 60))
+    if (DateTime.now().difference(p.timestamp) > const Duration(seconds: 60)) {
       return null;
+    }
     return p;
   }
 
@@ -38,8 +39,9 @@ class OnlineLocationTracker {
     try {
       final permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever)
+          permission == LocationPermission.deniedForever) {
         return;
+      }
       if (_sub != null) return;
       _sub = Geolocator.getPositionStream(locationSettings: _settings()).listen(
         (p) {

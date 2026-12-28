@@ -211,6 +211,31 @@ func (h *ProfileHandler) UpdateVehicle(c *gin.Context) {
 	respond(c, nethttp.StatusOK, vehicle)
 }
 
+// SetVehiclePhotos saves the driver's front, back and side photos of a car.
+func (h *ProfileHandler) SetVehiclePhotos(c *gin.Context) {
+	id, ok := providerID(c)
+	if !ok {
+		return
+	}
+	var req vehiclePhotosRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body is invalid.", err))
+		return
+	}
+	vehicle, err := h.profiles.SetVehiclePhotos(c.Request.Context(), providerprofileusecases.VehiclePhotosInput{
+		ProviderID: id,
+		VehicleID:  c.Param("id"),
+		FrontURL:   req.FrontURL,
+		BackURL:    req.BackURL,
+		SideURL:    req.SideURL,
+	})
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	respond(c, nethttp.StatusOK, vehicle)
+}
+
 // ListVehicleClasses is public: the passenger app needs the bookable classes
 // and their seat limits to render the fare tiles.
 func (h *ProfileHandler) ListVehicleClasses(c *gin.Context) {

@@ -6,38 +6,195 @@ import '../state/chat_room_controller.dart';
 /// Chat's visual language, derived from the Karryam theme so light and dark
 /// modes both work: the branch's own bubbles in brand teal, the customer's on
 /// the raised surface.
+///
+/// An app that places a [ChatSkinScope] gets its skin's colours instead.
 class ChatPalette {
   ChatPalette.of(BuildContext context)
     : scheme = Theme.of(context).colorScheme,
-      dark = Theme.of(context).brightness == Brightness.dark;
+      dark = Theme.of(context).brightness == Brightness.dark,
+      skin = ChatSkinScope.maybeOf(context);
 
   final ColorScheme scheme;
   final bool dark;
 
+  /// The app's own look, when it supplied one.
+  final ChatSkin? skin;
+
   /// A quiet, warm canvas: the bubbles carry the colour.
-  Color get canvas => dark ? const Color(0xFF111315) : const Color(0xFFF4F5F3);
-  Color get bar => dark ? const Color(0xFF1A1C1F) : Colors.white;
+  Color get canvas =>
+      skin?.canvas ??
+      (dark ? const Color(0xFF111315) : const Color(0xFFF4F5F3));
+  Color get bar =>
+      skin?.surface ?? (dark ? const Color(0xFF1A1C1F) : Colors.white);
 
   /// Your messages: solid brand colour with white text.
   Color get mineBubble =>
-      dark ? const Color(0xFF0E6B5F) : const Color(0xFF0A7D70);
-  Color get mineInk => Colors.white;
-  Color get mineMuted => Colors.white.withValues(alpha: .72);
-  Color get theirBubble => dark ? const Color(0xFF24272B) : Colors.white;
-  Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF111418);
-  Color get muted => dark ? const Color(0xFFA9ADB4) : const Color(0xFF6B7470);
-  Color get accent => dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70);
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF);
+      skin?.accent ??
+      (dark ? const Color(0xFF0E6B5F) : const Color(0xFF0A7D70));
+  Color get mineInk => skin?.onAccent ?? Colors.white;
+  Color get mineMuted =>
+      (skin?.onAccent ?? Colors.white).withValues(alpha: .72);
+  Color get theirBubble =>
+      skin?.raised ?? (dark ? const Color(0xFF24272B) : Colors.white);
+  Color get ink =>
+      skin?.ink ?? (dark ? const Color(0xFFF2F2F3) : const Color(0xFF111418));
+  Color get muted =>
+      skin?.muted ?? (dark ? const Color(0xFFA9ADB4) : const Color(0xFF6B7470));
+  Color get accent =>
+      skin?.accent ??
+      (dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70));
+  Color get tint =>
+      skin?.accent.withValues(alpha: .14) ??
+      (dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF));
+
+  /// Drawn on your own bubble, so with a skin it uses the skin's on-accent.
   Color get readTick =>
-      dark ? const Color(0xFF9FF0E3) : const Color(0xFFB8FFF2);
+      skin?.onAccent ??
+      (dark ? const Color(0xFF9FF0E3) : const Color(0xFFB8FFF2));
   Color get hairline =>
-      dark ? const Color(0xFF2E3136) : const Color(0xFFE6E9E7);
+      skin?.border ??
+      (dark ? const Color(0xFF2E3136) : const Color(0xFFE6E9E7));
 
   /// Comfortable reading width on phones; never a wall of text on tablets.
   double bubbleWidth(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
     return (w * .78).clamp(0, 520).toDouble();
   }
+}
+
+/// The glyphs a [ChatSkin] draws in its own icon set.
+enum ChatGlyph {
+  back,
+  chevronBack,
+  call,
+  hangUp,
+  plus,
+  camera,
+  send,
+  mic,
+  micOff,
+  speaker,
+  check,
+}
+
+/// An app's own look for chat and calls: its colours, type, icons and
+/// avatars, with the screens laid out to its design.
+///
+/// Optional: apps that place no [ChatSkinScope] keep the standard chat look,
+/// unchanged. Sizes given to the skin are design pixels; [unit] turns them
+/// into logical pixels.
+@immutable
+class ChatSkin {
+  const ChatSkin({
+    required this.canvas,
+    required this.surface,
+    required this.raised,
+    required this.border,
+    required this.ink,
+    required this.muted,
+    required this.accent,
+    required this.onAccent,
+    required this.danger,
+    required this.icon,
+    required this.avatar,
+    this.unit = 1,
+    this.fontFamily,
+    this.callRole,
+  });
+
+  /// The page behind everything.
+  final Color canvas;
+
+  /// Cards and the message field.
+  final Color surface;
+
+  /// The other person's bubbles and round buttons.
+  final Color raised;
+  final Color border;
+  final Color ink;
+  final Color muted;
+
+  /// Your own bubbles, the send button and highlights.
+  final Color accent;
+  final Color onAccent;
+
+  /// Ending a call.
+  final Color danger;
+
+  /// Draws [glyph] at [size] logical pixels.
+  final Widget Function(ChatGlyph glyph, double size, Color color) icon;
+
+  /// A person's picture or initials, [size] logical pixels across, with the
+  /// accent [ring] the call screen uses.
+  final Widget Function(
+    BuildContext context,
+    String name,
+    double size,
+    bool ring,
+  )
+  avatar;
+
+  /// Logical pixels per design pixel.
+  final double unit;
+  final String? fontFamily;
+
+  /// Who the call is with, e.g. "Passenger", shown before the call status.
+  final String? callRole;
+
+  double px(double designPixels) => designPixels * unit;
+
+  TextStyle text(
+    double designSize, {
+    FontWeight weight = FontWeight.w400,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) => TextStyle(
+    fontFamily: fontFamily,
+    fontSize: px(designSize),
+    fontWeight: weight,
+    color: color ?? ink,
+    height: height,
+    letterSpacing: letterSpacing == null ? null : px(letterSpacing),
+  );
+
+  /// A round button on the raised surface, as in the chat header.
+  Widget circle({
+    required ChatGlyph glyph,
+    required double size,
+    required VoidCallback? onTap,
+    String? tooltip,
+    double glyphSize = 24,
+  }) {
+    Widget button = Material(
+      color: raised,
+      shape: CircleBorder(side: BorderSide(color: border)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: px(size),
+          child: Center(child: icon(glyph, px(glyphSize), ink)),
+        ),
+      ),
+    );
+    if (tooltip != null) button = Tooltip(message: tooltip, child: button);
+    return button;
+  }
+}
+
+/// Gives every chat screen below it the app's [ChatSkin]. Place it above
+/// the navigator (e.g. in `MaterialApp.builder`).
+class ChatSkinScope extends InheritedWidget {
+  const ChatSkinScope({super.key, required this.skin, required super.child});
+
+  final ChatSkin skin;
+
+  static ChatSkin? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatSkinScope>()?.skin;
+
+  @override
+  bool updateShouldNotify(ChatSkinScope old) => old.skin != skin;
 }
 
 /// Where chat photos given as gateway paths ("/api/v1/...") load from: the
@@ -72,6 +229,10 @@ class ChatAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
+    final skin = p.skin;
+    if (skin != null && resolveChatPhoto(photoUrl) == null) {
+      return skin.avatar(context, name, size, false);
+    }
     final parts = chatDisplayName(name).name
         .trim()
         .split(RegExp(r'\s+'))

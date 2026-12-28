@@ -5,11 +5,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/format/money_format.dart';
 import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
 import '../../../core/widgets/karryam_ui.dart';
 import '../../wallet/data/wallet_api.dart';
 import '../../wallet/ui/withdraw_screen.dart';
 import '../data/referral_api.dart';
 import '../data/referral_dashboard.dart';
+import 'referral_rank_badge.dart';
 
 /// The minimum referral cash-out, matching payment-wallet's default.
 const _minCashOutKobo = 500000;
@@ -28,6 +31,7 @@ class ReferralScreen extends StatefulWidget {
 
 class _ReferralScreenState extends State<ReferralScreen> {
   ReferralDashboard? _dashboard;
+  late Future<ReferralStanding> _rank;
   WalletBalance? _balance;
   String? _error;
 
@@ -38,7 +42,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _rank = widget.api.myRank();
+    });
     try {
       final results = await Future.wait([
         widget.api.dashboard(),
@@ -107,6 +114,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
     final d = _dashboard;
     final Widget body;
     if (d == null) {
@@ -114,304 +123,471 @@ class _ReferralScreenState extends State<ReferralScreen> {
           ? KarryamPlaceholder.error(message: _error!, onRetry: _load)
           : const KarryamPlaceholder.loading();
     } else {
-      body = RefreshIndicator(onRefresh: _load, child: _content(d));
+      body = RefreshIndicator(
+        color: tokens.accent,
+        onRefresh: _load,
+        child: _content(d),
+      );
     }
-    return KarryamPage(
-      title: 'Refer & earn',
-      subtitle: 'Invite drivers and customers',
-      body: body,
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      body: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(28.kp, safe.top + 20.kp, 28.kp, 0),
+                child: const KarryamHeader(
+                  'Refer & earn',
+                  subtitle: 'Invite drivers and customers',
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 150.kp,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, .8],
+                    colors: [tokens.canvas.withValues(alpha: 0), tokens.canvas],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _content(ReferralDashboard d) {
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
     final referralKobo = _balance?.referralKobo ?? 0;
     final canCashOut = referralKobo >= _minCashOutKobo;
     final percent = d.commissionBps / 100;
     final pct = percent == percent.roundToDouble()
         ? percent.toStringAsFixed(0)
         : percent.toStringAsFixed(1);
+    final count = d.qualifiedCustomerReferrals;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: EdgeInsets.fromLTRB(
+        28.kp,
+        18.kp,
+        28.kp,
+        MediaQuery.paddingOf(context).bottom + 40.kp,
+      ),
       children: [
-        if (d.frozen || d.blocked)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: KarryamPanel(
-              child: Text(
-                d.blocked
-                    ? 'Your referral account is closed. Contact support if you think this is a mistake.'
-                    : 'Your referrals are under review. Rewards are held until the review is done.',
-                style: TextStyle(color: colors.warning, height: 1.4),
-              ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FutureBuilder<ReferralStanding>(
+            future: _rank,
+            builder: (_, snapshot) => ReferralRankBadge(
+              rank: snapshot.data ?? ReferralRankStatus.loading,
             ),
           ),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: KarryamColors.navy,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Your referral code',
-                style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 13),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      d.code,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 2,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Copy code',
-                    onPressed: () => _copy(d.code, 'Code'),
-                    icon: const Icon(Icons.copy_rounded, color: Colors.white),
-                  ),
-                ],
-              ),
-              if (d.powerUser)
-                const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                    '★ Power User',
-                    style: TextStyle(
-                      color: Color(0xFFF2A900),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _share(d),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: KarryamColors.teal,
-                        foregroundColor: KarryamColors.navy,
-                        minimumSize: const Size.fromHeight(46),
-                      ),
-                      icon: const Icon(Icons.share_rounded, size: 18),
-                      label: const Text(
-                        'Invite',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _copy(d.shareLink, 'Link'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Color(0x66FFFFFF)),
-                        minimumSize: const Size.fromHeight(46),
-                      ),
-                      icon: const Icon(Icons.link_rounded, size: 18),
-                      label: const Text('Copy link'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
-        const SizedBox(height: 16),
-        KarryamPanel(
+        if (d.frozen || d.blocked) ...[
+          SizedBox(height: 16.kp),
+          KarryamCard(
+            padding: EdgeInsets.all(22.kp),
+            child: Text(
+              d.blocked
+                  ? 'Your referral account is closed. Contact support if you think this is a mistake.'
+                  : 'Your referrals are under review. Rewards are held until the review is done.',
+              style: KarryamType.size(17, color: tokens.warning, height: 1.45),
+            ),
+          ),
+        ],
+        SizedBox(height: 16.kp),
+        _CodeCard(
+          dashboard: d,
+          onCopyCode: () => _copy(d.code, 'Code'),
+          onInvite: () => _share(d),
+          onCopyLink: () => _copy(d.shareLink, 'Link'),
+        ),
+        SizedBox(height: 20.kp),
+        KarryamCard(
+          padding: EdgeInsets.all(24.kp),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: _figure(
-                      'Ready to cash out',
-                      referralKobo,
-                      strong: true,
-                    ),
-                  ),
-                  Expanded(child: _figure('Earned so far', d.earnings.netKobo)),
+                  _figure('Ready to cash out', referralKobo, strong: true),
+                  SizedBox(width: 16.kp),
+                  _figure('Earned so far', d.earnings.netKobo),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 18.kp),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: _figure(
-                      'Waiting to qualify',
-                      d.earnings.pendingKobo + d.earnings.heldKobo,
-                    ),
+                  _figure(
+                    'Waiting to qualify',
+                    d.earnings.pendingKobo + d.earnings.heldKobo,
                   ),
-                  Expanded(
-                    child: _figure(
-                      'Taken back after refunds',
-                      d.earnings.takenBackKobo,
-                    ),
-                  ),
+                  SizedBox(width: 16.kp),
+                  _figure('Taken back after refunds', d.earnings.takenBackKobo),
                 ],
               ),
               if (d.promotional.netKobo > 0) ...[
-                const SizedBox(height: 12),
+                SizedBox(height: 16.kp),
                 Text(
-                  'Plus ${formatNaira(d.promotional.netKobo)} of bonus credit for rides (not withdrawable).',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: colors.textMuted,
-                    height: 1.4,
+                  'Plus ${_naira(d.promotional.netKobo)} of bonus credit for rides (not withdrawable).',
+                  style: KarryamType.size(
+                    16,
+                    color: tokens.textSecondary,
+                    height: 1.45,
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              KarryamButton(
-                label: 'Cash out',
+              SizedBox(height: 18.kp),
+              KarryamAction(
+                'Cash out',
+                height: 66,
                 onPressed: canCashOut ? () => _cashOut(referralKobo) : null,
               ),
               if (!canCashOut) ...[
-                const SizedBox(height: 8),
+                SizedBox(height: 10.kp),
                 Text(
-                  'You can cash out from ${formatNaira(_minCashOutKobo)}.',
-                  style: TextStyle(fontSize: 12, color: colors.textMuted),
+                  'You can cash out from ${_naira(_minCashOutKobo)}.',
+                  style: KarryamType.size(15, color: tokens.textSecondary),
                 ),
               ],
             ],
           ),
         ),
-        const KarryamSectionTitle('How it works'),
-        KarryamPanel(
+        _sectionTitle('How it works'),
+        SizedBox(height: 14.kp),
+        KarryamCard(
+          padding: EdgeInsets.all(22.kp),
           child: Column(
             children: [
               _step(
-                Icons.local_taxi_outlined,
-                'Refer a driver: once they finish ${d.activationJobs} paid trips, you earn $pct% of Karryam\'s fee on their trips for ${d.windowDays} days.',
+                KarryamIcons.car,
+                'Refer a driver: once they finish ${d.activationJobs} paid trips, you earn $pct% of Karryam’s fee on their trips for ${d.windowDays} days.',
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 18.kp),
               _step(
-                Icons.person_add_alt_1_outlined,
-                'Refer a customer: you earn ${formatNaira(d.customerBonusKobo)} after their first paid booking.',
+                KarryamIcons.useradd,
+                'Refer a customer: you earn ${_naira(d.customerBonusKobo)} after their first paid booking.',
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 18.kp),
               _step(
-                Icons.bolt_outlined,
+                KarryamIcons.bolt,
                 'Stay active to keep earning: rewards are paid while you are driving on Karryam yourself.',
               ),
             ],
           ),
         ),
         if (d.milestones.isNotEmpty) ...[
-          const KarryamSectionTitle('Milestones'),
-          KarryamPanel(child: _milestones(d)),
+          _sectionTitle('Milestones'),
+          SizedBox(height: 14.kp),
+          KarryamCard(
+            padding: EdgeInsets.all(22.kp),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$count qualified customer referral${count == 1 ? '' : 's'}',
+                  style: KarryamType.size(
+                    19,
+                    weight: FontWeight.w700,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+                for (final m in d.milestones) ...[
+                  SizedBox(height: 20.kp),
+                  Row(
+                    children: [
+                      KarryamIcon(
+                        m.achieved ? KarryamIcons.check : KarryamIcons.flag,
+                        size: 24.kp,
+                        color: m.achieved
+                            ? tokens.accent
+                            : tokens.textSecondary,
+                      ),
+                      SizedBox(width: 12.kp),
+                      Expanded(
+                        child: Text(
+                          '${m.referrals} referrals: ${_naira(m.amountKobo)}${m.badge ? ' + Power User badge' : ''}',
+                          style: KarryamType.size(
+                            18,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 12.kp),
+                      Text(
+                        m.achieved
+                            ? 'Reached'
+                            : '${count.clamp(0, m.referrals)}/${m.referrals}',
+                        style: KarryamType.size(
+                          16,
+                          weight: FontWeight.w700,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  _Progress(
+                    m.referrals == 0
+                        ? 0
+                        : (count / m.referrals).clamp(0.0, 1.0),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
-        KarryamSectionTitle('Your referrals (${d.referrals.length})'),
+        _sectionTitle('Your referrals (${d.referrals.length})'),
+        SizedBox(height: 14.kp),
         if (d.referrals.isEmpty)
-          KarryamPanel(
+          KarryamCard(
+            padding: EdgeInsets.all(22.kp),
             child: Text(
               'No one has joined with your code yet. Share it with drivers and customers you know.',
-              style: TextStyle(color: colors.textMuted, height: 1.4),
+              style: KarryamType.size(
+                17,
+                color: tokens.textSecondary,
+                height: 1.45,
+              ),
             ),
           )
         else
-          for (final r in d.referrals)
+          for (final (i, r) in d.referrals.indexed)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 12.kp),
               child: _ReferralTile(entry: r),
             ),
       ],
     );
   }
 
+  Widget _sectionTitle(String text) => Padding(
+    padding: EdgeInsets.only(top: 28.kp),
+    child: Text(
+      text,
+      style: KarryamType.size(
+        22,
+        weight: FontWeight.w600,
+        color: KarryamDesignTokens.of(context).textPrimary,
+      ),
+    ),
+  );
+
   Widget _figure(String label, int kobo, {bool strong = false}) {
-    final colors = KarryamColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TextStyle(fontSize: 12, color: colors.textMuted)),
-        const SizedBox(height: 4),
-        Text(
-          formatNaira(kobo),
-          style: TextStyle(
-            fontSize: strong ? 20 : 16,
-            fontWeight: FontWeight.w800,
-            color: colors.text,
+    final tokens = KarryamDesignTokens.of(context);
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: KarryamType.size(16, color: tokens.textSecondary)),
+          SizedBox(height: 6.kp),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _naira(kobo),
+              style: KarryamType.size(
+                strong ? 30 : 23,
+                weight: FontWeight.w800,
+                color: tokens.textPrimary,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _step(IconData icon, String text) => Row(
+  Widget _step(KarryamIconData icon, String text) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Icon(icon, size: 20, color: KarryamColors.teal),
-      const SizedBox(width: 12),
+      KarryamIcon(
+        icon,
+        size: 26.kp,
+        color: KarryamDesignTokens.of(context).accent,
+      ),
+      SizedBox(width: 16.kp),
       Expanded(
-        child: Text(text, style: const TextStyle(height: 1.4, fontSize: 13.5)),
+        child: Text(
+          text,
+          style: KarryamType.size(
+            18,
+            height: 1.45,
+            color: KarryamDesignTokens.of(context).textPrimary,
+          ),
+        ),
       ),
     ],
   );
+}
 
-  Widget _milestones(ReferralDashboard d) {
-    final colors = KarryamColors.of(context);
-    final count = d.qualifiedCustomerReferrals;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$count qualified customer referral${count == 1 ? '' : 's'}',
-          style: const TextStyle(fontWeight: FontWeight.w700),
+/// Naira without the trailing ".00".
+String _naira(int kobo) => formatNaira(kobo).replaceFirst(RegExp(r'\.00$'), '');
+
+/// The code, a copy button and the two ways to share it.
+class _CodeCard extends StatelessWidget {
+  const _CodeCard({
+    required this.dashboard,
+    required this.onCopyCode,
+    required this.onInvite,
+    required this.onCopyLink,
+  });
+
+  final ReferralDashboard dashboard;
+  final VoidCallback onCopyCode;
+  final VoidCallback onInvite;
+  final VoidCallback onCopyLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 24.kp, vertical: 26.kp),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30.kp),
+        border: Border.all(color: tokens.border),
+        // CSS: radial-gradient(120% 90% at 50% 0%, raised, surface 70%).
+        gradient: RadialGradient(
+          center: Alignment.topCenter,
+          radius: 1.2,
+          stops: const [0, .7],
+          colors: [tokens.surfaceRaised, tokens.surface],
         ),
-        for (final m in d.milestones) ...[
-          const SizedBox(height: 12),
+      ),
+      child: Column(
+        children: [
+          KarryamIcon(
+            KarryamIcons.gift,
+            size: 44.kp,
+            strokeWidth: 1.8,
+            color: tokens.accent,
+          ),
+          SizedBox(height: 10.kp),
+          Text(
+            'Your referral code',
+            style: KarryamType.size(
+              17,
+              color: tokens.textPrimary.withValues(alpha: .8),
+            ),
+          ),
+          SizedBox(height: 6.kp),
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                m.achieved ? Icons.check_circle_rounded : Icons.flag_outlined,
-                color: m.achieved ? KarryamColors.teal : colors.textMuted,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '${m.referrals} referrals: ${formatNaira(m.amountKobo)}${m.badge ? ' + Power User badge' : ''}',
-                  style: const TextStyle(fontSize: 13.5),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    dashboard.code,
+                    style: KarryamType.size(
+                      40,
+                      weight: FontWeight.w800,
+                      letterSpacing: 3,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
                 ),
               ),
-              Text(
-                m.achieved
-                    ? 'Reached'
-                    : '${count.clamp(0, m.referrals)}/${m.referrals}',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textMuted,
+              SizedBox(width: 12.kp),
+              Semantics(
+                button: true,
+                label: 'Copy code',
+                child: GestureDetector(
+                  onTap: onCopyCode,
+                  child: KarryamIcon(
+                    KarryamIcons.copy,
+                    size: 26.kp,
+                    color: tokens.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: m.referrals == 0
-                  ? 0
-                  : (count / m.referrals).clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: colors.border,
-              color: KarryamColors.teal,
+          if (dashboard.powerUser) ...[
+            SizedBox(height: 6.kp),
+            Text(
+              '★ Power User',
+              style: KarryamType.size(
+                17,
+                weight: FontWeight.w700,
+                color: tokens.accent,
+              ),
             ),
+          ],
+          SizedBox(height: 20.kp),
+          Row(
+            children: [
+              Expanded(
+                child: KarryamAction(
+                  'Invite',
+                  icon: KarryamIcons.share,
+                  height: 62,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  onPressed: onInvite,
+                ),
+              ),
+              SizedBox(width: 12.kp),
+              Expanded(
+                child: KarryamAction(
+                  'Copy link',
+                  kind: KarryamButtonKind.ghost,
+                  icon: KarryamIcons.link,
+                  height: 62,
+                  fontSize: 19,
+                  borderColor: tokens.textPrimary.withValues(alpha: .4),
+                  onPressed: onCopyLink,
+                ),
+              ),
+            ],
           ),
         ],
-      ],
+      ),
+    );
+  }
+}
+
+/// A 9px teal progress track.
+class _Progress extends StatelessWidget {
+  const _Progress(this.value);
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Container(
+      height: 9.kp,
+      margin: EdgeInsets.only(top: 10.kp),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: tokens.border,
+        borderRadius: BorderRadius.circular(5.kp),
+      ),
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: value,
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.accent,
+            borderRadius: BorderRadius.circular(5.kp),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -420,14 +596,14 @@ class _ReferralTile extends StatelessWidget {
   const _ReferralTile({required this.entry});
   final ReferralEntry entry;
 
-  (String, KarryamTone) get _stage => switch (entry.stage) {
-    'signed_up' => ('Signed up', KarryamTone.neutral),
-    'in_progress' => ('In progress', KarryamTone.neutral),
-    'earning' => ('Earning', KarryamTone.good),
-    'qualified' => ('Qualified', KarryamTone.good),
-    'ended' => ('Ended', KarryamTone.neutral),
-    'under_review' => ('Under review', KarryamTone.warning),
-    _ => ('Not eligible', KarryamTone.bad),
+  (String, KarryamChipKind) get _stage => switch (entry.stage) {
+    'signed_up' => ('Signed up', KarryamChipKind.neutral),
+    'in_progress' => ('In progress', KarryamChipKind.neutral),
+    'earning' => ('Earning', KarryamChipKind.mint),
+    'qualified' => ('Qualified', KarryamChipKind.mint),
+    'ended' => ('Ended', KarryamChipKind.neutral),
+    'under_review' => ('Under review', KarryamChipKind.amber),
+    _ => ('Not eligible', KarryamChipKind.red),
   };
 
   String get _detail {
@@ -450,66 +626,67 @@ class _ReferralTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
-    final (label, tone) = _stage;
+    final tokens = KarryamDesignTokens.of(context);
+    final (label, kind) = _stage;
     final showProgress =
         entry.isDriver &&
         entry.jobsRequired > 0 &&
         (entry.stage == 'signed_up' || entry.stage == 'in_progress');
-    return KarryamPanel(
+    return KarryamCard(
+      padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 18.kp),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                entry.isDriver
-                    ? Icons.local_taxi_outlined
-                    : Icons.person_outline_rounded,
-                color: colors.textMuted,
-                size: 20,
+              KarryamIcon(
+                entry.isDriver ? KarryamIcons.car : KarryamIcons.user,
+                size: 26.kp,
+                color: tokens.textSecondary,
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 14.kp),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       entry.isDriver ? 'Driver' : 'Customer',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: KarryamType.size(
+                        19,
+                        weight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                      ),
                     ),
+                    SizedBox(height: 2.kp),
                     Text(
                       'Joined ${_date(entry.joinedAt)}',
-                      style: TextStyle(fontSize: 12, color: colors.textMuted),
+                      style: KarryamType.size(15, color: tokens.textSecondary),
                     ),
                   ],
                 ),
               ),
-              KarryamChip(label, tone: tone),
+              KarryamTag(label, kind: kind),
             ],
           ),
           if (_detail.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(_detail, style: const TextStyle(fontSize: 13)),
-          ],
-          if (showProgress) ...[
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: (entry.jobsCounted / entry.jobsRequired).clamp(0.0, 1.0),
-                minHeight: 6,
-                backgroundColor: colors.border,
-                color: KarryamColors.teal,
-              ),
+            SizedBox(height: 12.kp),
+            Text(
+              _detail,
+              style: KarryamType.size(17, color: tokens.textPrimary),
             ),
           ],
+          if (showProgress)
+            _Progress((entry.jobsCounted / entry.jobsRequired).clamp(0.0, 1.0)),
           if (entry.earnedKobo > 0 || entry.pendingKobo > 0) ...[
-            const SizedBox(height: 10),
+            SizedBox(height: 12.kp),
             Text(
-              'Earned ${formatNaira(entry.earnedKobo)}'
-              '${entry.pendingKobo > 0 ? '  ·  ${formatNaira(entry.pendingKobo)} waiting' : ''}',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              'Earned ${_naira(entry.earnedKobo)}'
+              '${entry.pendingKobo > 0 ? '  ·  ${_naira(entry.pendingKobo)} waiting' : ''}',
+              style: KarryamType.size(
+                17,
+                weight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
             ),
           ],
         ],

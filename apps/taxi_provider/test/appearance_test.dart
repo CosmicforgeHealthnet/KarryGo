@@ -4,11 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taxi_provider/core/theme/appearance_controller.dart';
 
 void main() {
-  test('defaults to system and restores the last selection', () async {
+  test('defaults to dark and restores the last selection', () async {
     SharedPreferences.setMockInitialValues({});
     final controller = AppearanceController();
     await controller.load();
-    expect(controller.mode, ThemeMode.system);
+    expect(controller.mode, ThemeMode.dark);
     await Future.wait([
       controller.select(ThemeMode.dark),
       controller.select(ThemeMode.light),

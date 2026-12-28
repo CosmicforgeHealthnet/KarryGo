@@ -30,7 +30,7 @@ void main() {
     await tester.pumpWidget(TaxiProviderApp(authController: auth));
     await tester.pumpAndSettle();
 
-    expect(find.text('DRIVE WITH KARRYAM'), findsOneWidget);
+    expect(find.text('Drive with Karryam'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
   });
 
@@ -45,13 +45,14 @@ void main() {
     // Visible, so a driver expecting phone sign-in sees why it is missing,
     // but not tappable: a phone code would need an SMS sender the platform
     // does not have, so the OTP screen it leads to could never be passed.
-    final toggle = tester.widget<TextButton>(
+    expect(find.text('Phone sign-in coming soon'), findsOneWidget);
+    expect(
       find.ancestor(
         of: find.text('Phone sign-in coming soon'),
-        matching: find.byType(TextButton),
+        matching: find.byType(InkWell),
       ),
+      findsNothing,
     );
-    expect(toggle.onPressed, isNull);
     expect(find.text('Use phone number instead'), findsNothing);
     expect(
       find.text('Sign in with the email address on your driver account.'),

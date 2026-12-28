@@ -235,6 +235,8 @@ type VehicleRepository interface {
 	GetByIDAnywhere(ctx context.Context, id string) (providerprofilemodels.Vehicle, error)
 	GetByPlate(ctx context.Context, plate string) (providerprofilemodels.Vehicle, error)
 	Update(ctx context.Context, vehicle providerprofilemodels.Vehicle) (providerprofilemodels.Vehicle, error)
+	// SetPhotos writes only the three photos of a vehicle the provider owns.
+	SetPhotos(ctx context.Context, id, providerID string, front, back, side *string) (providerprofilemodels.Vehicle, error)
 	CountActiveByProvider(ctx context.Context, providerID string) (int, error)
 	// FirstActiveByProvider backs the availability gate and the matcher, which
 	// need the vehicle a driver is currently working with.
@@ -250,7 +252,8 @@ func NewPostgresVehicleRepository(db *pgxpool.Pool) *PostgresVehicleRepository {
 }
 
 const vehicleColumns = `id::text, provider_id::text, vehicle_class, plate_number, seats,
-		          year, make, model, color, status, created_at, updated_at`
+		          year, make, model, color, photo_front_url, photo_back_url, photo_side_url,
+		          status, created_at, updated_at`
 
 func (r *PostgresVehicleRepository) Create(ctx context.Context, v providerprofilemodels.Vehicle) (providerprofilemodels.Vehicle, error) {
 	row := r.db.QueryRow(ctx, `
@@ -343,6 +346,21 @@ func (r *PostgresVehicleRepository) Update(ctx context.Context, v providerprofil
 	return updated, err
 }
 
+func (r *PostgresVehicleRepository) SetPhotos(ctx context.Context, id, providerID string, front, back, side *string) (providerprofilemodels.Vehicle, error) {
+	row := r.db.QueryRow(ctx, `
+		UPDATE vehicles
+		SET photo_front_url = $3, photo_back_url = $4, photo_side_url = $5, updated_at = now()
+		WHERE id = $1 AND provider_id = $2
+		RETURNING `+vehicleColumns+`
+	`, id, providerID, front, back, side)
+
+	updated, err := scanVehicle(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return providerprofilemodels.Vehicle{}, apperrors.NotFound("Vehicle could not be found.", err)
+	}
+	return updated, err
+}
+
 func (r *PostgresVehicleRepository) CountActiveByProvider(ctx context.Context, providerID string) (int, error) {
 	var count int
 	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM vehicles WHERE provider_id = $1 AND status = 'active'`, providerID).Scan(&count)
@@ -393,6 +411,7 @@ func scanVehicle(row scannable) (providerprofilemodels.Vehicle, error) {
 	err := row.Scan(
 		&v.ID, &v.ProviderID, &v.VehicleClass, &v.PlateNumber, &v.Seats,
 		&v.Year, &v.Make, &v.Model, &v.Color,
+		&v.PhotoFrontURL, &v.PhotoBackURL, &v.PhotoSideURL,
 		&v.Status, &v.CreatedAt, &v.UpdatedAt,
 	)
 	return v, err

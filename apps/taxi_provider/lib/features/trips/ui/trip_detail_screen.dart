@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/format/money_format.dart';
 import '../../../core/theme/karryam_theme.dart';
-import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/widgets/driver_map.dart';
+import '../../../core/widgets/karryam_kit.dart';
+import '../../../core/widgets/karryam_ui.dart' show humanize;
 import '../../home/models/provider_booking.dart';
 import '../data/trips_api.dart';
+import 'trips_screen.dart' show tripFare;
 
 /// One finished ride: route, fare and the passenger's review.
 class TripDetailScreen extends StatefulWidget {
@@ -38,63 +40,61 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
     final completed = trip.status == BookingStatus.completed;
-    return KarryamPage(
-      title: 'Trip ${trip.shortId}',
-      subtitle: formatDateTime(trip.createdAt),
+    final pickup = trip.pickup?.address ?? '';
+    final dropoff = trip.dropoff?.address ?? '';
+    return Scaffold(
+      backgroundColor: tokens.canvas,
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.fromLTRB(
+          28.kp,
+          safe.top + 20.kp,
+          28.kp,
+          safe.bottom + 40.kp,
+        ),
         children: [
-          KarryamPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                KarryamChip(
-                  completed ? 'Completed' : 'Cancelled',
-                  tone: completed ? KarryamTone.good : KarryamTone.bad,
-                ),
-                const SizedBox(height: 16),
-                for (final stop in trip.stops) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        stop.isPickup
-                            ? Icons.trip_origin
-                            : Icons.place_outlined,
-                        size: 18,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              stop.isPickup ? 'Pick-up' : 'Drop-off',
-                              style: TextStyle(
-                                color: colors.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              stop.address.isEmpty
-                                  ? 'Address not recorded'
-                                  : stop.address,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ],
+          KarryamHeader(
+            'Trip ${trip.shortId}',
+            arrow: true,
+            trailing: KarryamTag(
+              completed
+                  ? 'Completed'
+                  : trip.status == BookingStatus.unmatched
+                  ? 'Not matched'
+                  : 'Cancelled',
+              kind: completed ? KarryamChipKind.mint : KarryamChipKind.red,
             ),
           ),
-          const KarryamSectionTitle('Trip details'),
-          KarryamPanel(
+          SizedBox(height: 20.kp),
+          Container(
+            height: 250.kp,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24.kp),
+              border: Border.all(color: tokens.border),
+            ),
+            child: DriverMap(
+              booking: trip,
+              beacon: false,
+              showStopLabel: false,
+            ),
+          ),
+          SizedBox(height: 12.kp),
+          KarryamCard(
+            padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 18.kp),
+            child: KarryamRoute(
+              from: pickup.isEmpty ? 'Address not recorded' : pickup,
+              to: dropoff.isEmpty ? 'Address not recorded' : dropoff,
+              labels: ('Pickup', 'Drop-off'),
+            ),
+          ),
+          SizedBox(height: 22.kp),
+          Text('Trip details', style: KarryamType.h3(tokens.textPrimary)),
+          SizedBox(height: 12.kp),
+          KarryamCard(
+            padding: EdgeInsets.symmetric(horizontal: 22.kp, vertical: 10.kp),
             child: Column(
               children: [
                 _row(
@@ -107,41 +107,73 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                   _row('Distance', '${trip.distanceKm!.toStringAsFixed(1)} km'),
                 if (trip.durationMinutes != null)
                   _row('Duration', '${trip.durationMinutes} min'),
-                if (completed)
-                  _row('Fare', formatNaira(trip.displayFareKobo), bold: true),
+                if (completed) _fare(tripFare(trip.displayFareKobo)),
               ],
             ),
           ),
-          if (completed) ...[
-            const KarryamSectionTitle('Passenger review'),
-            KarryamPanel(
-              child: _loadingReview
-                  ? const Center(child: CircularProgressIndicator())
-                  : _review == null
-                  ? Text(
-                      'The passenger has not reviewed this trip.',
-                      style: TextStyle(color: colors.textMuted),
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            for (var i = 1; i <= 5; i++)
-                              Icon(
-                                i <= (_review!.rating ?? 0)
-                                    ? Icons.star_rounded
-                                    : Icons.star_outline_rounded,
-                                color: const Color(0xFFF2B01E),
-                              ),
-                          ],
-                        ),
-                        if (_review!.text.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(_review!.text),
-                        ],
-                      ],
+          if (completed) ...[SizedBox(height: 12.kp), _reviewCard(tokens)],
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewCard(KarryamDesignTokens tokens) {
+    final title = Text(
+      'Passenger review',
+      style: KarryamType.size(
+        19,
+        weight: FontWeight.w600,
+        color: tokens.textPrimary,
+      ),
+    );
+    final review = _review;
+    final rating = review?.rating;
+    return KarryamCard(
+      padding: EdgeInsets.symmetric(horizontal: 22.kp, vertical: 18.kp),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: title),
+              if (_loadingReview)
+                SizedBox.square(
+                  dimension: 20.kp,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: tokens.accent,
+                  ),
+                )
+              else if (rating != null)
+                Semantics(
+                  label: '$rating out of 5 stars',
+                  child: ExcludeSemantics(
+                    child: Text(
+                      '★' * rating.clamp(0, 5),
+                      style: KarryamType.size(
+                        22,
+                        color: tokens.warning,
+                      ).copyWith(letterSpacing: 3.kp),
                     ),
+                  ),
+                ),
+            ],
+          ),
+          if (!_loadingReview && review == null) ...[
+            SizedBox(height: 6.kp),
+            Text(
+              'The passenger has not reviewed this trip.',
+              style: KarryamType.size(17, color: tokens.textSecondary),
+            ),
+          ],
+          if (review != null && review.text.isNotEmpty) ...[
+            SizedBox(height: 10.kp),
+            Text(
+              review.text,
+              style: KarryamType.size(
+                17,
+                color: tokens.textSecondary,
+              ).copyWith(height: 1.4),
             ),
           ],
         ],
@@ -149,23 +181,61 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     );
   }
 
-  Widget _row(String label, String value, {bool bold = false}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(color: KarryamColors.of(context).textMuted),
+  Widget _row(String label, String value) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 9.kp),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: KarryamType.size(18, color: tokens.textSecondary)),
+          SizedBox(width: 12.kp),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: KarryamType.size(
+                18,
+                weight: FontWeight.w500,
+                color: tokens.textPrimary,
+              ),
+            ),
           ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+        ],
+      ),
+    );
+  }
+
+  Widget _fare(String value) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Container(
+      margin: EdgeInsets.only(top: 6.kp),
+      padding: EdgeInsets.only(top: 14.kp, bottom: 9.kp),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: tokens.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Fare',
+              style: KarryamType.size(
+                21,
+                weight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          Text(
+            value,
+            style: KarryamType.size(
+              21,
+              weight: FontWeight.w700,
+              color: tokens.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

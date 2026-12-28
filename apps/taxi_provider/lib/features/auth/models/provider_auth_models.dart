@@ -215,6 +215,11 @@ class ProviderVehicle {
     this.make = '',
     this.model = '',
     this.color = '',
+    this.year,
+    this.createdAt,
+    this.photoFrontUrl = '',
+    this.photoBackUrl = '',
+    this.photoSideUrl = '',
   });
 
   final String id;
@@ -225,6 +230,32 @@ class ProviderVehicle {
   final String make;
   final String model;
   final String color;
+
+  /// Model year, when the driver gave one.
+  final int? year;
+
+  /// When the car was added to the account.
+  final DateTime? createdAt;
+
+  /// The driver's own photos of the car; empty until they add them.
+  final String photoFrontUrl;
+  final String photoBackUrl;
+  final String photoSideUrl;
+
+  /// All three angles are on file.
+  bool get hasPhotos => [
+    photoFrontUrl,
+    photoBackUrl,
+    photoSideUrl,
+  ].every((u) => u.trim().isNotEmpty);
+
+  /// The photo to show for the car: the side view reads best in a card.
+  /// Empty when there is none, and the app draws a taxi instead.
+  String get displayPhotoUrl => [
+    photoSideUrl,
+    photoFrontUrl,
+    photoBackUrl,
+  ].firstWhere((u) => u.trim().isNotEmpty, orElse: () => '');
 
   bool get isActive => status == 'active';
 
@@ -243,6 +274,11 @@ class ProviderVehicle {
       make: (json['make'] as String?) ?? '',
       model: (json['model'] as String?) ?? '',
       color: (json['color'] as String?) ?? '',
+      year: (json['year'] as num?)?.toInt(),
+      createdAt: DateTime.tryParse((json['created_at'] as String?) ?? ''),
+      photoFrontUrl: (json['photo_front_url'] as String?) ?? '',
+      photoBackUrl: (json['photo_back_url'] as String?) ?? '',
+      photoSideUrl: (json['photo_side_url'] as String?) ?? '',
     );
   }
 }

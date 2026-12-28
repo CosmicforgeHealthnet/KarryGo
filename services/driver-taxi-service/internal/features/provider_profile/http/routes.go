@@ -31,4 +31,5 @@ func RegisterProfileRoutes(
 	provider.GET("/vehicles", handler.ListVehicles)
 	provider.GET("/vehicles/:id", handler.GetVehicle)
 	provider.PUT("/vehicles/:id", handler.UpdateVehicle)
+	provider.PUT("/vehicles/:id/photos", handler.SetVehiclePhotos)
 }

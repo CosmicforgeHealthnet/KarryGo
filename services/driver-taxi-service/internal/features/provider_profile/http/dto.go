@@ -45,6 +45,13 @@ type createVehicleRequest struct {
 	Color        *string `json:"color"`
 }
 
+type vehiclePhotosRequest struct {
+	// A blank angle keeps the photo already on file.
+	FrontURL string `json:"front_url"`
+	BackURL  string `json:"back_url"`
+	SideURL  string `json:"side_url"`
+}
+
 type updateVehicleRequest struct {
 	VehicleClass string  `json:"vehicle_class"`
 	PlateNumber  string  `json:"plate_number"`

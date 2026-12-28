@@ -3,6 +3,7 @@ package providerprofileusecases
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
@@ -285,6 +286,75 @@ func (s *ProfileService) GetPublicVehicle(ctx context.Context, id string) (provi
 		return providerprofilemodels.PublicVehicle{}, err
 	}
 	return v.Public(), nil
+}
+
+// MaxVehiclePhotoURLLength bounds a stored vehicle photo URL.
+const MaxVehiclePhotoURLLength = 2048
+
+// VehiclePhotosInput carries new photo links for a car. A blank angle keeps
+// the photo already on file.
+type VehiclePhotosInput struct {
+	ProviderID string
+	VehicleID  string
+	FrontURL   string
+	BackURL    string
+	SideURL    string
+}
+
+// SetVehiclePhotos saves the driver's photos of a car they own, from the
+// front, back and side. Angles left blank keep what is on file, but a car
+// may never be left with only some of them: the first save needs all three.
+// It never touches the car's checked details (class, plate, seats).
+func (s *ProfileService) SetVehiclePhotos(ctx context.Context, input VehiclePhotosInput) (providerprofilemodels.PublicVehicle, error) {
+	current, err := s.vehicles.GetByID(ctx, input.VehicleID, input.ProviderID)
+	if err != nil {
+		return providerprofilemodels.PublicVehicle{}, err
+	}
+
+	var fields []apperrors.FieldViolation
+	provided := false
+	merge := func(field, label, raw string, existing *string) *string {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			if existing == nil || strings.TrimSpace(*existing) == "" {
+				fields = append(fields, apperrors.FieldViolation{Field: field, Message: "Add a photo of the " + label + " of the car."})
+			}
+			return existing
+		}
+		provided = true
+		if !validPhotoURL(raw) {
+			fields = append(fields, apperrors.FieldViolation{Field: field, Message: "Photo must be an uploaded image link."})
+			return existing
+		}
+		return &raw
+	}
+	front := merge("front_url", "front", input.FrontURL, current.PhotoFrontURL)
+	back := merge("back_url", "back", input.BackURL, current.PhotoBackURL)
+	side := merge("side_url", "side", input.SideURL, current.PhotoSideURL)
+	if !provided && len(fields) == 0 {
+		fields = append(fields, apperrors.FieldViolation{Field: "photos", Message: "Choose at least one photo to change."})
+	}
+	if len(fields) > 0 {
+		return providerprofilemodels.PublicVehicle{}, apperrors.Validation("Please check the car photos.", fields)
+	}
+
+	vehicle, err := s.vehicles.SetPhotos(ctx, input.VehicleID, input.ProviderID, front, back, side)
+	if err != nil {
+		var appErr *apperrors.Error
+		if errors.As(err, &appErr) {
+			return providerprofilemodels.PublicVehicle{}, err
+		}
+		return providerprofilemodels.PublicVehicle{}, apperrors.Internal("The photos could not be saved.", err)
+	}
+	return vehicle.Public(), nil
+}
+
+func validPhotoURL(raw string) bool {
+	if len(raw) > MaxVehiclePhotoURLLength {
+		return false
+	}
+	parsed, err := url.Parse(raw)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != ""
 }
 
 type UpdateVehicleInput struct {

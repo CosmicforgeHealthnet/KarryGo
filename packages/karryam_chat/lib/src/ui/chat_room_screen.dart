@@ -101,6 +101,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final subtitle = c.otherTyping
         ? 'typing…'
         : [?place, t.title, if (!c.canSend) 'Ended'].join(' · ');
+    final skin = p.skin;
+    if (skin != null) return _skinned(p, skin, subtitle);
     return Scaffold(
       backgroundColor: p.canvas,
       appBar: AppBar(
@@ -196,6 +198,89 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     );
   }
 
+  /// The room in the app's own [ChatSkin]: round back button, avatar and
+  /// call button over the timeline, and the pill composer at the bottom.
+  Widget _skinned(ChatPalette p, ChatSkin s, String subtitle) {
+    final safe = MediaQuery.paddingOf(context);
+    return Scaffold(
+      backgroundColor: s.canvas,
+      body: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              s.px(28),
+              safe.top + s.px(20),
+              s.px(28),
+              s.px(14),
+            ),
+            child: Row(
+              children: [
+                s.circle(
+                  glyph: ChatGlyph.back,
+                  size: 52,
+                  tooltip: 'Back',
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                SizedBox(width: s.px(14)),
+                s.avatar(
+                  context,
+                  widget.thread.counterpartName,
+                  s.px(56),
+                  false,
+                ),
+                SizedBox(width: s.px(14)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.thread.counterpartName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: s.text(21, weight: FontWeight.w600),
+                      ),
+                      SizedBox(height: s.px(2)),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: Text(
+                          subtitle,
+                          key: ValueKey(subtitle),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: s.text(
+                            15,
+                            color: c.otherTyping ? s.accent : s.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (c.canCall && widget.hub.calls != null) ...[
+                  SizedBox(width: s.px(14)),
+                  s.circle(
+                    glyph: ChatGlyph.call,
+                    size: 54,
+                    tooltip: 'Voice call',
+                    onTap: _call,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Expanded(child: _messages(p)),
+          if (c.canSend)
+            _Composer(controller: c)
+          else
+            _ReadOnlyBar(
+              cancelled: widget.thread.closeReason == 'CANCELLED',
+              copy: widget.hub.copy,
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _messages(ChatPalette p) {
     if (c.loading) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
@@ -216,10 +301,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         copy: widget.hub.copy,
       );
     }
-    return ListView.builder(
+    final list = ListView.builder(
       controller: _scroll,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      // The app's design starts a short conversation under the header
+      // rather than at the bottom, so the skinned list sizes itself to its
+      // messages and sits at the top until it fills the screen.
+      shrinkWrap: p.skin != null,
+      padding: p.skin == null
+          ? const EdgeInsets.fromLTRB(14, 12, 14, 10)
+          : EdgeInsets.fromLTRB(
+              p.skin!.px(28),
+              p.skin!.px(2),
+              p.skin!.px(28),
+              p.skin!.px(16),
+            ),
       itemCount: items.length + (c.loadingOlder ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == items.length) {
@@ -237,6 +333,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         return items[items.length - 1 - i];
       },
     );
+    return p.skin == null
+        ? list
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Flexible(child: list)],
+          );
   }
 
   /// Builds the timeline oldest first: day separators, sent messages, then
@@ -324,6 +426,25 @@ class _DaySeparator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
+    final s = p.skin;
+    if (s != null) {
+      return Padding(
+        padding: EdgeInsets.only(top: s.px(18)),
+        child: Center(
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: s.px(14),
+              vertical: s.px(7),
+            ),
+            decoration: BoxDecoration(
+              color: s.raised,
+              borderRadius: BorderRadius.circular(s.px(11)),
+            ),
+            child: Text(label, style: s.text(15, weight: FontWeight.w500)),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Center(
@@ -451,6 +572,21 @@ class _Bubble extends StatelessWidget {
       bottomLeft: !mine && !lastOfGroup ? tight : r,
       bottomRight: mine && !lastOfGroup ? tight : r,
     );
+    final s = p.skin;
+    if (s != null) {
+      return _skinned(
+        context,
+        s,
+        mine: mine,
+        support: support,
+        reply: reply,
+        isPhoto: isPhoto,
+        isVoice: isVoice,
+        attachmentId: attachmentId,
+        attachment: attachment,
+        caption: caption,
+      );
+    }
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -553,6 +689,141 @@ class _Bubble extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// A bubble in the app's [ChatSkin]: rounded with one tight corner, the
+  /// time (and your tick) underneath rather than inside.
+  Widget _skinned(
+    BuildContext context,
+    ChatSkin s, {
+    required bool mine,
+    required String? support,
+    required ChatMessage? reply,
+    required bool isPhoto,
+    required bool isVoice,
+    required String? attachmentId,
+    required ChatAttachment? attachment,
+    required String caption,
+  }) {
+    final r = Radius.circular(s.px(20));
+    final tight = Radius.circular(s.px(6));
+    final tick = mine ? controller.tickFor(message) : null;
+    // Full width, so the swipe-to-reply Stack's loose constraints cannot
+    // shrink the row and pull the driver's own bubbles off the right edge.
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.only(top: s.px(14)),
+      child: Column(
+        crossAxisAlignment: mine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          if (support != null && firstOfGroup) ...[
+            Text(support, style: s.text(14, color: s.muted)),
+            SizedBox(height: s.px(6)),
+          ],
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (MediaQuery.sizeOf(context).width - s.px(56)) * .82,
+            ),
+            child: GestureDetector(
+              onLongPress: () => _actions(context),
+              child: Container(
+                padding: isPhoto
+                    ? EdgeInsets.all(s.px(4))
+                    : EdgeInsets.symmetric(
+                        horizontal: s.px(18),
+                        vertical: s.px(14),
+                      ),
+                decoration: BoxDecoration(
+                  color: mine ? s.accent : s.raised,
+                  border: mine ? null : Border.all(color: s.border),
+                  borderRadius: BorderRadius.only(
+                    topLeft: r,
+                    topRight: r,
+                    bottomLeft: mine ? r : tight,
+                    bottomRight: mine ? tight : r,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (reply != null)
+                      _ReplyQuote(controller: controller, message: reply),
+                    if (isPhoto)
+                      ChatPhoto(
+                        controller: controller,
+                        attachmentId: attachmentId!,
+                        radius: s.px(16),
+                      )
+                    else if (isVoice)
+                      VoiceNotePlayer(
+                        controller: controller,
+                        attachment: attachment!,
+                        mine: mine,
+                      )
+                    else if (attachmentId != null && attachment == null)
+                      const SizedBox(
+                        width: 160,
+                        height: 40,
+                        child: Center(
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                      ),
+                    if (caption.isNotEmpty)
+                      Padding(
+                        padding: isPhoto
+                            ? EdgeInsets.fromLTRB(
+                                s.px(14),
+                                s.px(8),
+                                s.px(14),
+                                s.px(8),
+                              )
+                            : EdgeInsets.zero,
+                        child: Text(
+                          caption,
+                          style: s.text(
+                            19,
+                            height: 1.4,
+                            weight: mine ? FontWeight.w500 : FontWeight.w400,
+                            color: mine ? s.onAccent : s.ink,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: s.px(6)),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _skinClock(message.createdAt),
+                style: s.text(14, color: s.muted),
+              ),
+              if (tick != null) ...[
+                SizedBox(width: s.px(6)),
+                Semantics(
+                  label: switch (tick) {
+                    Tick.sent => 'Sent',
+                    Tick.delivered => 'Delivered',
+                    Tick.read => 'Read',
+                  },
+                  child: s.icon(
+                    ChatGlyph.check,
+                    s.px(16),
+                    tick == Tick.read ? s.accent : s.muted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -678,7 +949,7 @@ class _PendingBubble extends StatelessWidget {
     final failed = message.state == OutgoingState.failed;
     final photo = message.kind == 'IMAGE' && message.bytes != null;
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: p.skin?.px(18) ?? 4),
       child: Align(
         alignment: Alignment.centerRight,
         child: GestureDetector(
@@ -722,11 +993,18 @@ class _PendingBubble extends StatelessWidget {
                   else
                     Text(
                       message.text,
-                      style: TextStyle(
-                        color: p.mineInk,
-                        fontSize: 15.5,
-                        height: 1.35,
-                      ),
+                      style:
+                          p.skin?.text(
+                            19,
+                            height: 1.4,
+                            weight: FontWeight.w500,
+                            color: p.skin!.onAccent,
+                          ) ??
+                          TextStyle(
+                            color: p.mineInk,
+                            fontSize: 15.5,
+                            height: 1.35,
+                          ),
                     ),
                   const SizedBox(height: 3),
                   Row(
@@ -751,7 +1029,7 @@ class _PendingBubble extends StatelessWidget {
                         Icon(
                           Icons.schedule_rounded,
                           size: 13,
-                          color: p.mineMuted,
+                          color: p.skin?.onAccent ?? p.mineMuted,
                         ),
                     ],
                   ),
@@ -1154,10 +1432,121 @@ class _ComposerState extends State<_Composer> {
     }
   }
 
+  /// The composer in the app's [ChatSkin]: a round add button, the pill
+  /// field with its camera, and the round send button.
+  Widget _skinned(ChatSkin s) {
+    final c = widget.controller;
+    final keyboard = View.of(context).viewInsets.bottom > 0;
+    final hint = s.text(18, color: s.muted);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        s.px(28),
+        s.px(10),
+        s.px(28),
+        keyboard ? s.px(12) : MediaQuery.paddingOf(context).bottom + s.px(40),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: c.replyTo == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: EdgeInsets.only(bottom: s.px(10)),
+                    child: _ReplyQuote(
+                      controller: c,
+                      message: c.replyTo!,
+                      onClose: () => c.setReply(null),
+                    ),
+                  ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (_recorder.recording)
+                Expanded(child: _RecordingBar(recorder: _recorder))
+              else ...[
+                Padding(
+                  padding: EdgeInsets.only(bottom: s.px(1)),
+                  child: s.circle(
+                    glyph: ChatGlyph.plus,
+                    size: 56,
+                    glyphSize: 26,
+                    tooltip: 'Send a photo',
+                    onTap: _attach,
+                  ),
+                ),
+                SizedBox(width: s.px(10)),
+                Expanded(
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: s.px(58)),
+                    padding: EdgeInsets.only(left: s.px(20), right: s.px(8)),
+                    decoration: BoxDecoration(
+                      color: s.surface,
+                      borderRadius: BorderRadius.circular(s.px(29)),
+                      border: Border.all(color: s.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 5,
+                            maxLength: 4000,
+                            textCapitalization: TextCapitalization.sentences,
+                            cursorColor: s.accent,
+                            style: s.text(18),
+                            decoration: InputDecoration(
+                              hintText: 'Type a message',
+                              counterText: '',
+                              hintStyle: hint,
+                              isDense: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              contentPadding: EdgeInsets.symmetric(
+                                vertical: s.px(16),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!_hasText)
+                          IconButton(
+                            tooltip: 'Take a photo',
+                            onPressed: () => _pick(ImageSource.camera),
+                            icon: s.icon(ChatGlyph.camera, s.px(24), s.muted),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              SizedBox(width: s.px(10)),
+              _SendButton(
+                mode: _recorder.recording
+                    ? _SendMode.stopRecording
+                    : (_hasText ? _SendMode.send : _SendMode.record),
+                onSend: _send,
+                onRecord: _startRecording,
+                onStopRecording: _finishRecording,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
     final c = widget.controller;
+    if (p.skin != null) return _skinned(p.skin!);
     final surface = p.bar;
     return SafeArea(
       top: false,
@@ -1319,6 +1708,39 @@ class _SendButton extends StatelessWidget {
       _SendMode.record => Icons.mic_rounded,
       _SendMode.stopRecording => Icons.send_rounded,
     };
+    final onTap = switch (mode) {
+      _SendMode.send => onSend,
+      _SendMode.record => onRecord,
+      _SendMode.stopRecording => onStopRecording,
+    };
+    final s = p.skin;
+    if (s != null) {
+      final glyph = mode == _SendMode.record ? ChatGlyph.mic : ChatGlyph.send;
+      return Semantics(
+        button: true,
+        label: mode == _SendMode.record ? 'Record a voice message' : 'Send',
+        child: Material(
+          color: s.accent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: s.px(58),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                transitionBuilder: (child, a) =>
+                    ScaleTransition(scale: a, child: child),
+                child: KeyedSubtree(
+                  key: ValueKey(glyph),
+                  child: Center(child: s.icon(glyph, s.px(26), s.onAccent)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: p.mineBubble,
       shape: const CircleBorder(),
@@ -1486,3 +1908,6 @@ class _CallLogRow extends StatelessWidget {
     );
   }
 }
+
+/// "5:12 PM".
+String _skinClock(DateTime t) => chatClock(t).toUpperCase();

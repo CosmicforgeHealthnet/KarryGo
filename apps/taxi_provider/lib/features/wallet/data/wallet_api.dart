@@ -55,6 +55,40 @@ class BankAccount {
   );
 }
 
+/// One movement on the driver's earnings balance
+/// (payment-wallet `GET /provider/transactions`).
+@immutable
+class WalletTransaction {
+  const WalletTransaction({
+    required this.reference,
+    required this.type,
+    required this.credit,
+    required this.amountKobo,
+    this.createdAt,
+  });
+
+  final String reference;
+
+  /// The ledger transaction type, e.g. `job_settlement`, `withdrawal_reserved`.
+  final String type;
+
+  /// Money in (a credit to the driver's balance) rather than out.
+  final bool credit;
+  final int amountKobo;
+  final DateTime? createdAt;
+
+  factory WalletTransaction.fromJson(Map<String, dynamic> j) =>
+      WalletTransaction(
+        reference: j['reference'] as String? ?? '',
+        type: j['transaction_type'] as String? ?? '',
+        credit: j['side'] == 'credit',
+        amountKobo: (j['amount_kobo'] as num? ?? 0).toInt(),
+        createdAt: DateTime.tryParse(
+          j['created_at'] as String? ?? '',
+        )?.toLocal(),
+      );
+}
+
 /// The driver's money: balance, payout accounts, transaction PIN and
 /// withdrawals. payment-wallet accepts the taxi driver's own sign-in.
 class WalletApi {
@@ -64,10 +98,34 @@ class WalletApi {
   Future<WalletBalance> balance() async =>
       WalletBalance.fromJson(await _client.getMap('/provider/earnings'));
 
+  List<NigerianBank>? _banks;
+
+  /// Every bank Paystack can pay out to, A to Z. Kept for the session once
+  /// loaded: the list changes rarely and is a few hundred entries.
+  Future<List<NigerianBank>> banks() async {
+    final cached = _banks;
+    if (cached != null) return cached;
+    final banks =
+        asList(await _client.get('/provider/banks'), 'banks')
+            .map(NigerianBank.fromJson)
+            .where((b) => b.name.isNotEmpty && b.code.isNotEmpty)
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
+    return _banks = banks;
+  }
+
   Future<List<BankAccount>> bankAccounts() async => asList(
     await _client.get('/provider/bank-accounts'),
     'bank_accounts',
   ).map(BankAccount.fromJson).toList();
+
+  /// The latest movements on the earnings balance, newest first.
+  Future<List<WalletTransaction>> transactions({int limit = 5}) async => asList(
+    await _client.get('/provider/transactions', query: {'limit': '$limit'}),
+    'transactions',
+  ).map(WalletTransaction.fromJson).toList();
 
   /// Looks up the account holder's name for an account number.
   Future<String> resolveAccountName({
@@ -131,33 +189,23 @@ class WalletApi {
   }
 }
 
-/// A Nigerian bank for the "add bank account" dropdown. Codes are the standard
-/// CBN/Paystack bank codes used by the resolve/recipient endpoints.
+/// A Nigerian bank the driver can be paid into, from Paystack's bank list
+/// (served by payment-wallet). The code is what the resolve and recipient
+/// endpoints expect.
 @immutable
 class NigerianBank {
   const NigerianBank(this.name, this.code);
   final String name;
   final String code;
-}
 
-const nigerianBanks = <NigerianBank>[
-  NigerianBank('Access Bank', '044'),
-  NigerianBank('Citibank', '023'),
-  NigerianBank('Ecobank', '050'),
-  NigerianBank('Fidelity Bank', '070'),
-  NigerianBank('First Bank of Nigeria', '011'),
-  NigerianBank('First City Monument Bank (FCMB)', '214'),
-  NigerianBank('Guaranty Trust Bank (GTBank)', '058'),
-  NigerianBank('Heritage Bank', '030'),
-  NigerianBank('Keystone Bank', '082'),
-  NigerianBank('Polaris Bank', '076'),
-  NigerianBank('Providus Bank', '101'),
-  NigerianBank('Stanbic IBTC Bank', '221'),
-  NigerianBank('Standard Chartered Bank', '068'),
-  NigerianBank('Sterling Bank', '232'),
-  NigerianBank('Union Bank', '032'),
-  NigerianBank('United Bank for Africa (UBA)', '033'),
-  NigerianBank('Unity Bank', '215'),
-  NigerianBank('Wema Bank', '035'),
-  NigerianBank('Zenith Bank', '057'),
-];
+  factory NigerianBank.fromJson(Map<String, dynamic> j) => NigerianBank(
+    ((j['name'] as String?) ?? '').trim(),
+    ((j['code'] as String?) ?? '').trim(),
+  );
+
+  @override
+  bool operator ==(Object other) => other is NigerianBank && other.code == code;
+
+  @override
+  int get hashCode => code.hashCode;
+}

@@ -37,8 +37,20 @@ void main() {
     'distance_km': 10.7,
     'duration_minutes': 25,
     'stops': [
-      {'sequence': 1, 'type': 'PICKUP', 'address': 'Yaba', 'lat': 6.5, 'lng': 3.4},
-      {'sequence': 2, 'type': 'DROPOFF', 'address': 'Ikeja', 'lat': 6.6, 'lng': 3.3},
+      {
+        'sequence': 1,
+        'type': 'PICKUP',
+        'address': 'Yaba',
+        'lat': 6.5,
+        'lng': 3.4,
+      },
+      {
+        'sequence': 2,
+        'type': 'DROPOFF',
+        'address': 'Ikeja',
+        'lat': 6.6,
+        'lng': 3.3,
+      },
     ],
   };
 
@@ -59,7 +71,11 @@ void main() {
   });
 
   test('an offer parses its route, fare and job type', () async {
-    final api = buildApi((_) async => ok({'bookings': [bookingJson()]}));
+    final api = buildApi(
+      (_) async => ok({
+        'bookings': [bookingJson()],
+      }),
+    );
     final bookings = await api.listActiveBookings(accessToken: 't');
 
     expect(bookings, hasLength(1));
@@ -79,7 +95,9 @@ void main() {
       json['receiver_phone'] = '+2348055512345';
       json['package_desc'] = 'A4 documents';
       json['is_fragile'] = true;
-      return ok({'bookings': [json]});
+      return ok({
+        'bookings': [json],
+      });
     });
 
     final b = (await api.listActiveBookings(accessToken: 't')).first;
@@ -120,7 +138,11 @@ void main() {
     });
 
     await api.verifyPickup(accessToken: 't', bookingId: 'b-1', code: '111111');
-    await api.verifyDelivery(accessToken: 't', bookingId: 'b-1', code: '222222');
+    await api.verifyDelivery(
+      accessToken: 't',
+      bookingId: 'b-1',
+      code: '222222',
+    );
 
     expect(paths, [
       '/api/v1/taxi/provider/bookings/b-1/verify-pickup',
