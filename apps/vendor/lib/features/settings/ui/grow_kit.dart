@@ -485,24 +485,38 @@ class GrowPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = SettingsStyle(context);
-    Widget list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-      children: children,
-    );
-    if (onRefresh != null) {
-      list = RefreshIndicator(onRefresh: onRefresh!, child: list);
-    }
+    // With a tab bar, the list scrolls under the frosted bar and keeps its
+    // last row clear of it.
+    final underBar = bottomBar != null;
     return Scaffold(
       backgroundColor: st.canvas,
       appBar: settingsBar(context, actions: actions),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: list,
-          ),
-        ),
+      extendBody: underBar,
+      body: Builder(
+        builder: (context) {
+          Widget list = ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              32 + (underBar ? MediaQuery.paddingOf(context).bottom : 0),
+            ),
+            children: children,
+          );
+          if (onRefresh != null) {
+            list = RefreshIndicator(onRefresh: onRefresh!, child: list);
+          }
+          return SafeArea(
+            bottom: !underBar,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: list,
+              ),
+            ),
+          );
+        },
       ),
       bottomNavigationBar:
           bottomBar ??

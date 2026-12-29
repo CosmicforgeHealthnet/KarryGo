@@ -609,65 +609,75 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen>
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: st.canvas,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: RiderMap(
-              stops: stops,
-              fill: true,
-              padding: EdgeInsets.only(top: top + 96, bottom: 200),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Column(
-                  children: [
-                    _homeHeader(st),
-                    const RiderLocationNotice(pill: true),
-                    if (c.loadedOnce &&
-                        c.branchError != null &&
-                        c.attempt.pending == null)
-                      RiderAlertPill(
-                        c.shopOpen
-                            ? 'No branch yet. Ask your manager'
-                            : 'Your shop is still under review',
-                        onTap: () => settingsFeedback(
-                          context,
-                          title: c.shopOpen
-                              ? 'No branch yet'
-                              : 'Shop under review',
-                          message: c.branchError!,
-                        ),
-                      ),
-                    if (c.attempt.pending != null)
-                      RiderAlertPill(
-                        'Your last change didn’t go through. Tap to retry',
-                        onTap: _availabilityLocked ? null : availability,
-                      ),
-                    if (c.error != null)
-                      RiderAlertPill(c.error!, onTap: c.load),
-                  ],
+      // The map runs under the frosted tab bar, as the shop app's tabs do.
+      extendBody: true,
+      body: Builder(
+        builder: (context) {
+          final barSpace = MediaQuery.paddingOf(context).bottom;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: RiderMap(
+                  stops: stops,
+                  fill: true,
+                  padding: EdgeInsets.only(
+                    top: top + 96,
+                    bottom: 200 + barSpace,
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: !c.loadedOnce
-                ? _panelSkeleton(st)
-                : current == null
-                ? _goPanel(st)
-                : _jobPanel(st, current),
-          ),
-        ],
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Column(
+                      children: [
+                        _homeHeader(st),
+                        const RiderLocationNotice(pill: true),
+                        if (c.loadedOnce &&
+                            c.branchError != null &&
+                            c.attempt.pending == null)
+                          RiderAlertPill(
+                            c.shopOpen
+                                ? 'No branch yet. Ask your manager'
+                                : 'Your shop is still under review',
+                            onTap: () => settingsFeedback(
+                              context,
+                              title: c.shopOpen
+                                  ? 'No branch yet'
+                                  : 'Shop under review',
+                              message: c.branchError!,
+                            ),
+                          ),
+                        if (c.attempt.pending != null)
+                          RiderAlertPill(
+                            'Your last change didn’t go through. Tap to retry',
+                            onTap: _availabilityLocked ? null : availability,
+                          ),
+                        if (c.error != null)
+                          RiderAlertPill(c.error!, onTap: c.load),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16 + barSpace,
+                child: !c.loadedOnce
+                    ? _panelSkeleton(st)
+                    : current == null
+                    ? _goPanel(st)
+                    : _jobPanel(st, current),
+              ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar: RiderTabBar(
         selected: _tab,
