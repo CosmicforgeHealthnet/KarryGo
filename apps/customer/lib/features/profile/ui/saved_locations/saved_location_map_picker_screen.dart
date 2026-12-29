@@ -509,18 +509,21 @@ class _SavedLocationMapPickerScreenState
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text('Move the map to place the pin.'),
                       ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text('Move the map to place the pin.'),
                     ),
                     const SizedBox(height: 12),
                     FigmaPrimaryButton(
@@ -627,6 +630,9 @@ class _SearchPill extends StatelessWidget {
                   ),
                   fontSize: 15,
                 ),
+                // The pill is the field: no second filled box inside it
+                // (the app's text field style fills one in dark mode).
+                filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
