@@ -37,11 +37,16 @@ class SavedLocationMapPickerScreen extends StatefulWidget {
     required this.placesApi,
     this.initialAddress,
     this.initialLatLng,
+    this.allowCurrentLocation = true,
   });
 
   final PlacesApi placesApi;
   final String? initialAddress;
   final LatLng? initialLatLng;
+
+  /// Offers "Use my current location". Off when choosing where a trip or
+  /// parcel goes: nobody travels to where they already are.
+  final bool allowCurrentLocation;
 
   @override
   State<SavedLocationMapPickerScreen> createState() =>
@@ -118,8 +123,7 @@ class _SavedLocationMapPickerScreenState
           _suggestions = [];
           _suggestionsError = switch (e.status) {
             'NETWORK_ERROR' => 'No internet connection for location search.',
-            'MISSING_KEY' =>
-              'Google Maps API key is not configured.',
+            'MISSING_KEY' => 'Google Maps API key is not configured.',
             'REQUEST_DENIED' =>
               'Location search denied by Google. Check API key restrictions. (${e.message})',
             'OVER_QUERY_LIMIT' =>
@@ -454,11 +458,13 @@ class _SavedLocationMapPickerScreenState
                       child: const Text('Move the map to place the pin.'),
                     ),
                     const SizedBox(height: 12),
-                    _UseCurrentLocationButton(
-                      loading: _locating,
-                      onTap: _locating ? null : _useCurrentLocation,
-                    ),
-                    const SizedBox(height: 12),
+                    if (widget.allowCurrentLocation) ...[
+                      _UseCurrentLocationButton(
+                        loading: _locating,
+                        onTap: _locating ? null : _useCurrentLocation,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     FigmaPrimaryButton(
                       label: 'Use this location',
                       isLoading: _resolving,

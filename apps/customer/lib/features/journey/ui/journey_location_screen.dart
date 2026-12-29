@@ -78,6 +78,8 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
           placesApi: widget.placesApi,
           initialAddress: pickup ? widget.pickup : widget.dropoff,
           initialLatLng: lat == 0 && lng == 0 ? null : LatLng(lat, lng),
+          // Your current location is a pickup, never a destination.
+          allowCurrentLocation: pickup,
         ),
       ),
     );
