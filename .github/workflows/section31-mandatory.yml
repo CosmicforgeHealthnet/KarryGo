@@ -310,7 +310,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [apps/dispatch_provider, apps/truck_provider]
+        app: [apps/dispatch_provider, apps/truck_provider, apps/driver, packages/driver_host]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

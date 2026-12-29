@@ -26,6 +26,7 @@ Primary architecture reference: `docs/architecture.md`. Older service-boundary r
 - `apps/dispatch_provider`: Flutter dispatch provider app scaffold.
 - `apps/truck_provider`: Flutter truck/haulage provider app scaffold.
 - `apps/admin`: Next.js admin/backoffice app scaffold.
+- `apps/driver`: Flutter **Karryam Driver** app (`com.cosmicforge.logistics.driver`), the merged driver app. One sign-in against driver-service (`/api/v1/driver`), a mode picker with the combined wallet balance, and "Add a service". Each mode is the existing app (`taxi_provider`, `dispatch_provider`, `truck_provider`, used as path packages) running hosted, with its own look. The old apps still build and run on their own.
 
 ### Shared Frontend Packages
 
@@ -33,6 +34,7 @@ Primary architecture reference: `docs/architecture.md`. Older service-boundary r
 - `packages/ui_kit`: Reusable Flutter UI components and theme helpers.
 - `packages/live_tracking`: Map-engine-agnostic live vehicle tracking — smooth marker interpolation, bearing smoothing, two-leg trip progress, and websocket/polling position sources.
 - `packages/live_tracking_google_maps`: Binds `live_tracking` to `google_maps_flutter` (customer + truck provider apps).
+- `packages/driver_host`: (`karryam_driver_host`) The contract between Karryam Driver and a hosted mode: `DriverModeHost` (`grant`, `leave`, `signOut`), `ModeGrant`, `DriverModeHostScope`. `testing.dart` has `FakeDriverModeHost` for tests.
 
 ### Backend Services
 
@@ -1963,3 +1965,48 @@ book is live. Unsigned, wrongly-signed, replayed and non-admin-caller requests a
 V1; GitHub branch protection on `staging`; the 10 failing Taxi DB tests (that service still has uncommitted work
 from another workstream). Next milestone is the quote authority (issue → bind → reconcile with immutable sealed
 quotes), then the wallet's explicit allocations, then Taxi in shadow mode.
+
+### 2026-12-29 — Driver merge Phase 7: the Karryam Driver app (`apps/driver`)
+
+On `feat/driver-merge` (worktree `../karrygo-driver-merge`). This finishes the plan's last phase. Nothing is pushed or deployed.
+
+**Shape.** The plan said to `git mv` each app into `packages/driver_mode_*`. Instead `apps/driver` depends on the three existing apps as **path packages**, so the old apps keep building, keep their tests, and can be retired later without a move. A new package, `packages/driver_host`, is the contract between the two sides. When a mode's auth controller is given a host:
+- it opens from `host.grant()`;
+- a refresh becomes `host.grant(renew: true)`;
+- signing out becomes `host.signOut()`;
+- any move to its own phone or code screen becomes `host.leave()` (back to the picker);
+- it keeps its session in memory;
+- its push setup reuses the Firebase app the shell already started.
+
+Each mode's profile shows a **Switch service** row when hosted.
+
+**The shell.** `DriverAccountController` handles OTP sign-in (phone or email), keeps one driver session (renewed 60s before expiry; a 401 is retried once after a renewal; renewals are single-flight), and caches one mode token per mode, issued from `POST /modes/:line/session`. A refused renewal signs the driver out of every mode. The picker:
+- refuses to open a mode while the driver is online or on a job in another one (the server enforces the same rule);
+- reopens the last mode on launch;
+- shows the combined balance from payment-wallet `GET /provider/earnings`, which accepts the driver token.
+
+**Assets.** Each mode runs under a `DefaultAssetBundle` that maps its asset keys to `packages/<app>/...` (`ModeAssetBundle`). App-wide manifests and keys already under `packages/` pass through. The fonts are copied into `apps/driver/assets/fonts` under the same family names, because package fonts cannot be declared from outside `lib/`.
+
+**Native.**
+- Android and iOS projects were copied from taxi (keeping its `karryam/maps` channel) and renamed to the new ID.
+- New Firebase apps were registered in `logistics-93b9f` through the Management REST API: Android `1:461709902538:android:d68cb003e4f63efc876a33`, iOS `1:461709902538:ios:45993b73e830d8d8876a33`. `firebase_options.dart` is hand-maintained.
+- iOS has `GoogleService-Info.plist` in the project and `Runner.entitlements` (aps development). iOS push still needs the APNs key (`docs/ios-push-remaining-steps.md`).
+
+**Config.** `DRIVER_API_BASE_URL` (default `http://192.168.1.112:8117/api/v1/driver`) and `PAYMENT_WALLET_API_BASE_URL`. Each mode keeps reading its own `--dart-define` keys, so pass those too when not on the LAN default.
+
+**Other changes.**
+- Dispatch `geolocator` was bumped ^13 → ^14 to resolve with the other two.
+- Taxi gained a `cupertino.dart` import so it compiles on newer Flutter.
+- CI (`provider-apps`) now also runs `apps/driver` and `packages/driver_host`.
+
+**Flutter versions.** Staging's `packages/karryam_chat` needs Dart 3.12+ (`record` ^7.2, `audioplayers` ^6.8.1). The checks ran on Flutter 3.50.4. Its Android build wants Gradle 9.3 / AGP 9, while every app here uses Gradle 8.14 / AGP 8.11. So the debug APK was built with Flutter 3.41 and a temporary, uncommitted `pubspec_overrides.yaml` (`record: ^6.2.1`, `audioplayers: ">=6.6.0 <6.8.0"`), the same pin the main checkout carries. Flutter 3.50 rewrites each app's `analysis_options.yaml` and macOS plugin registrant; revert those before committing.
+
+**Verification.**
+- Tests: `apps/driver` 33/33 (controller, API, asset keys, sign-in → picker widget flow, busy-mode notice), `driver_host` 2/2, taxi 103 (96 + 7 hosted), truck 67 (60 + 7), dispatch 100 + 1 skipped (96 + 4).
+- Analyzer: no errors or warnings, and per-app counts are unchanged.
+- Debug APK builds: `com.cosmicforge.logistics.driver`, "Karryam Driver".
+
+**Not done.**
+- The iOS build: the local CocoaPods spec repo is too old, and `pod repo update` was not run.
+- The on-device run: no phone was attached.
+- The staging cutover (`docs/driver-merge-cutover.md`, each step needs approval).

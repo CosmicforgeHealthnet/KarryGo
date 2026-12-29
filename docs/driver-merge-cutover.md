@@ -239,6 +239,14 @@ done
   gateway's settings. Until then those paths answer 404. Only the new app uses them.
 - **Phone sign-in codes** for the driver account have no SMS channel on the platform. Email
   works through notification-service. The old per-mode sign-ins are unchanged.
+- **The Karryam Driver app (`apps/driver`)** needs, on staging:
+  - the public `/api/v1/driver` route above;
+  - the combined wallet (A8), for the balance on its mode picker;
+  - a build pointed at staging with `DRIVER_API_BASE_URL` and `PAYMENT_WALLET_API_BASE_URL`, plus each mode's own keys.
+
+  Each mode inside it registers its push token with its existing mode identity, so
+  notification-service needs no new trust. Until the gateway route is live, the old apps remain
+  the way in. They keep working against driver-service unchanged.
 
 ## Stage B (one database), not ready to run
 

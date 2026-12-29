@@ -1,0 +1,67 @@
+name: karryam_driver
+description: Karryam Driver - one app and one sign-in for taxi, bike delivery and haulage drivers.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The three modes are the existing driver apps, used here as packages. Each
+  # still builds on its own until the old apps are retired.
+  taxi_provider:
+    path: ../taxi_provider
+  dispatch_provider:
+    path: ../dispatch_provider
+  truck_provider:
+    path: ../truck_provider
+
+  karryam_driver_host:
+    path: ../../packages/driver_host
+  cosmicforge_logistics_api_core:
+    path: ../../packages/api_core
+
+  cupertino_icons: ^1.0.8
+  http: ^1.4.0
+  flutter_secure_storage: ^9.2.4
+  firebase_core: ^4.11.0
+  firebase_crashlytics: ^5.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/brand/
+
+  # The modes ask for their fonts by bare family name. A font a package
+  # declares is only reachable as packages/<package>/<family>, so the families
+  # the modes use are declared here again under their plain names.
+  fonts:
+    - family: PlusJakartaSans # taxi
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
+    - family: Inter # bike delivery and haulage
+      fonts:
+        - asset: assets/fonts/Inter_18pt-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter_18pt-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter_18pt-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter_18pt-Bold.ttf
+          weight: 700
