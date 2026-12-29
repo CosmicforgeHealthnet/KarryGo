@@ -339,7 +339,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     setState(() {
       _hasHours = results[0] as bool?;
       _hasArea = results[1] as bool?;
-      _hasDelivery = results[2] as bool?;
+      // A branch with no saved delivery settings delivers with Karryam
+      // riders by default, so it is set either way; only an unreadable
+      // answer stays unknown.
+      _hasDelivery = results[2] == null ? null : true;
       _docRejected = results[3] == true;
       _unassigned = (results[4] as int?) ?? 0;
       _withdrawalFailed = results[5] == true;

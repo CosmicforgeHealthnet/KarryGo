@@ -3860,11 +3860,10 @@ class V2SetupCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 28, 24, rows.isEmpty ? 24 : 20),
+              padding: EdgeInsets.fromLTRB(24, 22, 24, rows.isEmpty ? 22 : 18),
               child: Column(
                 children: [
-                  V2SpotArt(icon),
-                  const SizedBox(height: 18),
+                  // No picture: the section title and this line say it all.
                   Text(
                     title,
                     textAlign: TextAlign.center,
