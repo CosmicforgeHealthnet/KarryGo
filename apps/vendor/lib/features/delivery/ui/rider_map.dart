@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import '../../../core/theme/vendor_map_style.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -172,6 +173,7 @@ class _RiderMapState extends State<RiderMap> {
       child: _underTest
           ? ColoredBox(color: st.tint)
           : gm.GoogleMap(
+              style: vendorMapStyle(context),
               initialCameraPosition: gm.CameraPosition(
                 target: points.isEmpty ? _lagos : points.first,
                 zoom: points.isEmpty ? 12 : 14,

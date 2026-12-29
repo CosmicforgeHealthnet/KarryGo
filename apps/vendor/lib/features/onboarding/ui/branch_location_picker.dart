@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../../../core/theme/vendor_map_style.dart';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -227,6 +228,7 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
           child: Stack(
             children: [
               gm.GoogleMap(
+                style: vendorMapStyle(context),
                 initialCameraPosition: gm.CameraPosition(
                   target: _toGoogle(
                     widget.initial ?? const LatLng(6.5244, 3.3792),

@@ -1,5 +1,6 @@
 import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../delivery/ui/delivery_policy_screen.dart';
+import '../../../core/theme/vendor_map_style.dart';
 import '../../../core/ui/premium_loading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -1267,6 +1268,7 @@ class _AreaPreview extends StatelessWidget {
           height: 190,
           child: gm.GoogleMap(
             key: ValueKey('$la,$lo,$metres'),
+            style: vendorMapStyle(context),
             initialCameraPosition: gm.CameraPosition(
               target: centre,
               zoom: zoom,
