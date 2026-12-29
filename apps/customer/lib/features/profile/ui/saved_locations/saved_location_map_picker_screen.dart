@@ -1,4 +1,6 @@
 import '../../../../shared/location_address.dart';
+import '../../../../shared/design/customer_journey.dart' show readableAddress;
+import '../../../auth/models/customer_auth_models.dart' show SavedLocation;
 import '../../../../shared/design/customer_colors.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
@@ -38,6 +40,7 @@ class SavedLocationMapPickerScreen extends StatefulWidget {
     this.initialAddress,
     this.initialLatLng,
     this.allowCurrentLocation = true,
+    this.savedPlaces = const [],
   });
 
   final PlacesApi placesApi;
@@ -47,6 +50,9 @@ class SavedLocationMapPickerScreen extends StatefulWidget {
   /// Offers "Use my current location". Off when choosing where a trip or
   /// parcel goes: nobody travels to where they already are.
   final bool allowCurrentLocation;
+
+  /// The customer's saved places, offered when they tap the search box.
+  final List<SavedLocation> savedPlaces;
 
   @override
   State<SavedLocationMapPickerScreen> createState() =>
@@ -58,6 +64,8 @@ class _SavedLocationMapPickerScreenState
   static const _lagosCenter = LatLng(6.5244, 3.3792);
 
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searching = false;
   final _mapController = Completer<GoogleMapController>();
   Timer? _debounce;
 
@@ -96,11 +104,41 @@ class _SavedLocationMapPickerScreenState
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchFocus.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// Saved places that match what's typed (all of them before typing).
+  List<SavedLocation> get _savedMatches {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final typing = _searching && _query.isNotEmpty;
+    if (!typing) return widget.savedPlaces;
+    return [
+      for (final p in widget.savedPlaces)
+        if (p.title.toLowerCase().contains(q) ||
+            p.address.toLowerCase().contains(q))
+          p,
+    ];
+  }
+
+  String _query = '';
+
+  Future<void> _selectSaved(SavedLocation place) async {
+    FocusScope.of(context).unfocus();
+    final latLng = LatLng(place.latitude, place.longitude);
+    setState(() {
+      _suggestions = [];
+      _suggestionsError = null;
+      _selected = latLng;
+      _selectedAddress = place.address;
+      _searchCtrl.text = place.address;
+    });
+    await _animateTo(latLng);
+  }
+
   void _onQueryChanged(String val) {
+    _query = val.trim();
     setState(() {
       _suggestions = [];
       _suggestionsError = null;
@@ -408,17 +446,44 @@ class _SavedLocationMapPickerScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _SearchPill(
-                            controller: _searchCtrl,
-                            loading: _suggestionsLoading || _resolving,
-                            onChanged: _onQueryChanged,
+                          Focus(
+                            onFocusChange: (on) =>
+                                setState(() => _searching = on),
+                            child: _SearchPill(
+                              controller: _searchCtrl,
+                              focusNode: _searchFocus,
+                              loading:
+                                  _suggestionsLoading ||
+                                  _resolving ||
+                                  _locating,
+                              onChanged: _onQueryChanged,
+                            ),
                           ),
                           if (_suggestionsError != null) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
                             _SuggestionsErrorCard(message: _suggestionsError!),
                           ],
-                          if (_suggestions.isNotEmpty) ...[
-                            const SizedBox(height: 6),
+                          // Tapping the search box: your location (for a
+                          // pickup) and your saved places; typing narrows
+                          // them and adds address suggestions.
+                          if (_searching &&
+                              ((_query.isEmpty &&
+                                      widget.allowCurrentLocation) ||
+                                  _savedMatches.isNotEmpty ||
+                                  _suggestions.isNotEmpty)) ...[
+                            const SizedBox(height: 8),
+                            _PlacesDropdown(
+                              showCurrent:
+                                  _query.isEmpty && widget.allowCurrentLocation,
+                              saved: _savedMatches,
+                              suggestions: _suggestions,
+                              onCurrent: _locating ? null : _useCurrentLocation,
+                              onSaved: _selectSaved,
+                              onSuggestion: _selectSuggestion,
+                            ),
+                          ] else if (!_searching &&
+                              _suggestions.isNotEmpty) ...[
+                            const SizedBox(height: 8),
                             _SuggestionsDropdown(
                               suggestions: _suggestions,
                               onSelect: _selectSuggestion,
@@ -458,13 +523,6 @@ class _SavedLocationMapPickerScreenState
                       child: const Text('Move the map to place the pin.'),
                     ),
                     const SizedBox(height: 12),
-                    if (widget.allowCurrentLocation) ...[
-                      _UseCurrentLocationButton(
-                        loading: _locating,
-                        onTap: _locating ? null : _useCurrentLocation,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     FigmaPrimaryButton(
                       label: 'Use this location',
                       isLoading: _resolving,
@@ -488,9 +546,11 @@ class _SearchPill extends StatelessWidget {
     required this.controller,
     required this.loading,
     required this.onChanged,
+    this.focusNode,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final bool loading;
   final ValueChanged<String> onChanged;
 
@@ -546,6 +606,7 @@ class _SearchPill extends StatelessWidget {
           Expanded(
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               onChanged: onChanged,
               style: TextStyle(
                 color: customerColor(
@@ -575,82 +636,6 @@ class _SearchPill extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ─── Use current location button ──────────────────────────────────────────────
-
-class _UseCurrentLocationButton extends StatelessWidget {
-  const _UseCurrentLocationButton({required this.loading, required this.onTap});
-
-  final bool loading;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      borderRadius: BorderRadius.circular(999),
-      elevation: 3,
-      shadowColor: customerColor(
-        context,
-        const Color(0x22000000),
-        role: CustomerColorRole.shadow,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              loading
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: customerColor(
-                          context,
-                          CustomerFigmaColors.primary,
-                          role: CustomerColorRole.surface,
-                        ),
-                      ),
-                    )
-                  : Icon(
-                      Icons.my_location,
-                      color: customerColor(
-                        context,
-                        CustomerFigmaColors.primary,
-                        role: CustomerColorRole.foreground,
-                      ),
-                      size: 18,
-                    ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'Use my current location',
-                  style: TextStyle(
-                    color: customerColor(
-                      context,
-                      CustomerFigmaColors.text,
-                      role: CustomerColorRole.foreground,
-                    ),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -839,4 +824,161 @@ class _StreetAddressDialogState extends State<_StreetAddressDialog> {
       ),
     ],
   );
+}
+
+/// One tidy list under the search box: your location (for a pickup), your
+/// saved places, then address suggestions while typing. Scrolls inside a
+/// capped height so the map stays visible.
+class _PlacesDropdown extends StatelessWidget {
+  const _PlacesDropdown({
+    required this.showCurrent,
+    required this.saved,
+    required this.suggestions,
+    required this.onCurrent,
+    required this.onSaved,
+    required this.onSuggestion,
+  });
+
+  final bool showCurrent;
+  final List<SavedLocation> saved;
+  final List<PlaceSuggestion> suggestions;
+  final VoidCallback? onCurrent;
+  final ValueChanged<SavedLocation> onSaved;
+  final ValueChanged<PlaceSuggestion> onSuggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = customerColor(
+      context,
+      CustomerFigmaColors.text,
+      role: CustomerColorRole.foreground,
+    );
+    final muted = customerColor(
+      context,
+      CustomerFigmaColors.muted,
+      role: CustomerColorRole.foreground,
+    );
+    final teal = customerColor(
+      context,
+      CustomerFigmaColors.primary,
+      role: CustomerColorRole.foreground,
+    );
+    final line = customerColor(
+      context,
+      CustomerFigmaColors.border,
+      role: CustomerColorRole.border,
+    );
+
+    Widget row({
+      required IconData icon,
+      required String title,
+      String? subtitle,
+      required VoidCallback? onTap,
+      bool accent = false,
+    }) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: teal.withValues(alpha: accent ? .14 : .08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 19, color: teal),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent ? teal : ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final rows = <Widget>[
+      if (showCurrent)
+        row(
+          icon: Icons.my_location_rounded,
+          title: 'Use my current location',
+          onTap: onCurrent,
+          accent: true,
+        ),
+      for (final p in saved)
+        row(
+          icon: switch (p.title.toLowerCase()) {
+            'home' => Icons.home_rounded,
+            'work' || 'office' => Icons.work_rounded,
+            _ => Icons.place_rounded,
+          },
+          title: p.title.trim().isEmpty ? readableAddress(p.address) : p.title,
+          subtitle: p.title.trim().isEmpty ? null : readableAddress(p.address),
+          onTap: () => onSaved(p),
+        ),
+      for (final s in suggestions)
+        row(
+          icon: Icons.search_rounded,
+          title: s.description,
+          onTap: () => onSuggestion(s),
+        ),
+    ];
+
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 320),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: customerColor(
+              context,
+              const Color(0x22000000),
+              role: CustomerColorRole.shadow,
+            ),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: rows.length,
+        separatorBuilder: (_, _) => Divider(height: 1, indent: 62, color: line),
+        itemBuilder: (_, i) => rows[i],
+      ),
+    );
+  }
 }

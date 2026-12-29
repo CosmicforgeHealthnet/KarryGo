@@ -69,7 +69,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
       text:
           existing?.title ??
           (initial != null
-              ? 'Current location'
+              ? _placeName(initial.address)
               : mock
               ? 'Gym'
               : ''),
@@ -307,4 +307,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
         ),
     ],
   );
+}
+
+/// A short name for a place saved from where the customer is: the first part
+/// of its address ("12 Admiralty Way"), or empty for them to name it.
+String _placeName(String address) {
+  final first = address.split(',').first.trim();
+  return first.length >= 3 ? first : '';
 }

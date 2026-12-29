@@ -20,7 +20,11 @@ class SavedLocationsHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Material(
-            color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+            color: customerColor(
+              context,
+              Colors.white,
+              role: CustomerColorRole.surface,
+            ),
             shape: const CircleBorder(),
             elevation: 3,
             shadowColor: customerColor(

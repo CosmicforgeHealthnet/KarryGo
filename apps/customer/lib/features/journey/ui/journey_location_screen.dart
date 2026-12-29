@@ -80,6 +80,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
           initialLatLng: lat == 0 && lng == 0 ? null : LatLng(lat, lng),
           // Your current location is a pickup, never a destination.
           allowCurrentLocation: pickup,
+          savedPlaces: _saved,
         ),
       ),
     );
@@ -180,7 +181,11 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
         ClipRRect(
           borderRadius: BorderRadius.circular(18),
           child: SizedBox(
-            height: 220,
+            // The map fills the room below the stops, on any screen size.
+            height: (MediaQuery.sizeOf(context).height - 520).clamp(
+              220.0,
+              560.0,
+            ),
             child: HaulingMapWidget(
               pickupLatLng: widget.pickupLat == 0 && widget.pickupLng == 0
                   ? null
@@ -192,32 +197,6 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
             ),
           ),
         ),
-        if (_saved.isNotEmpty) ...[
-          const SizedBox(height: 28),
-          const JourneyHeading('Saved places'),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final place in _saved)
-                ActionChip(
-                  avatar: const CustomerIcon(CustomerSymbol.pin, size: 19),
-                  label: Text(
-                    place.title,
-                    style: const TextStyle(fontSize: 15),
-                  ),
-                  onPressed: widget.busy
-                      ? null
-                      : () => widget.onDropoff(
-                          place.address,
-                          place.latitude,
-                          place.longitude,
-                        ),
-                ),
-            ],
-          ),
-        ],
         if (_savedError != null) ...[
           const SizedBox(height: 18),
           JourneyNotice(_savedError!, tone: JourneyTone.warning),
