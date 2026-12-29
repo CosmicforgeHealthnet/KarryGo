@@ -16,7 +16,7 @@ func (s *Service) PickingQueue(ctx context.Context, actor Actor, vendorOrderID s
 	if !s.enabled {
 		return nil, ErrDisabled
 	}
-	scope, err := s.authorize(ctx, actor, PermOrdersRead)
+	scope, prepareOnly, err := s.authorizeOrRead(ctx, actor, PermOrdersRead)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +77,9 @@ func (s *Service) PickingQueue(ctx context.Context, actor Actor, vendorOrderID s
 		if err = json.Unmarshal(qualityRaw, &p.QualityResults); err != nil {
 			return nil, err
 		}
+		if prepareOnly && p.Measurement != nil {
+			prepareMeasurement(&p.Measurement.VariableMeasurement)
+		}
 		result = append(result, p)
 	}
 	if err = rows.Err(); err != nil {
@@ -94,7 +97,8 @@ func (s *Service) RecordQualityResult(ctx context.Context, actor Actor, vendorOr
 	if err := ValidateQualityResult(result); err != nil {
 		return ErrOrderConflict
 	}
-	scope, err := s.authorize(ctx, actor, PermOrdersManage)
+	// Pickers record quality evidence too.
+	scope, _, err := s.authorizeOrRead(ctx, actor, PermOrdersManage)
 	if err != nil {
 		return err
 	}
@@ -141,11 +145,17 @@ func (s *Service) RecordQualityResult(ctx context.Context, actor Actor, vendorOr
 
 // RecordActualQuantity records a variable line's measured quantity and exact
 // integer amount. The Wallet cap is checked before the row may become final.
-func (s *Service) RecordActualQuantity(ctx context.Context, actor Actor, vendorOrderID, lineID string, expectedVersion, actual, authorizedMax int64) (VariableMeasurement, error) {
+func (s *Service) RecordActualQuantity(ctx context.Context, actor Actor, vendorOrderID, lineID string, expectedVersion, actual, authorizedMax int64) (out VariableMeasurement, err error) {
 	if !s.enabled {
 		return VariableMeasurement{}, ErrDisabled
 	}
-	scope, err := s.authorize(ctx, actor, PermOrdersManage)
+	// Pickers weigh lines too, but never see the amounts.
+	scope, prepareOnly, err := s.authorizeOrRead(ctx, actor, PermOrdersManage)
+	defer func() {
+		if prepareOnly {
+			prepareMeasurement(&out)
+		}
+	}()
 	if err != nil {
 		return VariableMeasurement{}, err
 	}

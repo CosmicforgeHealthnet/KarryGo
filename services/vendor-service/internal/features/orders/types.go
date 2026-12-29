@@ -565,6 +565,10 @@ type VendorOrder struct {
 	// CustomerPhotoURL is the customer's public profile photo, on the
 	// single-order read only.
 	CustomerPhotoURL string `json:"customer_photo_url,omitempty"`
+
+	// PricesHidden: read by someone who only prepares orders, so every
+	// amount is blanked; the app shows no money rather than zero.
+	PricesHidden bool `json:"prices_hidden,omitempty"`
 }
 
 // ParentOrder is one customer commerce purchase.

@@ -453,12 +453,21 @@ class _EarningsTabState extends State<EarningsTab> {
       ),
     );
     // History is the Transactions "See all" below, so it isn't repeated here.
+    // Only what this person's role allows: moving money out is the owner's
+    // and finance's; the payout account needs its own permission.
+    final rt = widget.runtime;
     return Row(
       children: [
-        action(Icons.north_east_rounded, 'Withdraw', _withdraw),
+        if (rt.can('vendor.finance.withdraw'))
+          action(Icons.north_east_rounded, 'Withdraw', _withdraw),
         action(Icons.hourglass_bottom_rounded, 'Pending', _pendingSheet),
-        action(Icons.account_balance_outlined, 'Bank', _bank),
-        action(Icons.insights_rounded, 'Insights', _insights),
+        if (rt.canAny(const [
+          'vendor.bank_profile.read',
+          'vendor.bank_profile.manage',
+        ]))
+          action(Icons.account_balance_outlined, 'Bank', _bank),
+        if (rt.can('vendor.reports.read'))
+          action(Icons.insights_rounded, 'Insights', _insights),
       ],
     );
   }

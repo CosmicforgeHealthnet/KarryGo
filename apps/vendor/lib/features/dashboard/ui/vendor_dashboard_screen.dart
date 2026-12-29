@@ -76,12 +76,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
 
   /// Opens on the screen that matches this person's job: Home for those who
-  /// handle orders, Earnings for finance, the menu for kitchen and stock
-  /// staff, otherwise More.
+  /// handle orders, Earnings for finance, Orders for the kitchen and stock
+  /// room, the menu for catalogue staff, otherwise More.
   late int _tab = () {
     final rt = widget.runtime;
     if (rt.can('vendor.orders.read')) return 0;
     if (rt.can('vendor.finance.read')) return 3;
+    if (rt.can('vendor.orders.prepare')) return 1;
     if (rt.canAny(const ['vendor.food.catalogue.read', 'vendor.shop.read'])) {
       return 2;
     }
@@ -646,7 +647,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             onTap: _select,
             food: c.food,
             hidden: {
-              if (!widget.runtime.can('vendor.orders.read')) ...{0, 1},
+              // Home shows sales; someone who only prepares orders gets the
+              // Orders tab alone.
+              if (!widget.runtime.can('vendor.orders.read')) 0,
+              if (!widget.runtime.canAny(const [
+                'vendor.orders.read',
+                'vendor.orders.prepare',
+              ]))
+                1,
               if (!widget.runtime.canAny(const [
                 'vendor.food.catalogue.read',
                 'vendor.shop.read',
@@ -2267,6 +2275,29 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final entries = isFood
         ? (HomeSample.on ? HomeSample.menu() : c.foodEntries)
         : _shopHere;
+    // Only what this person's role allows: adding and arranging items needs
+    // catalogue access; switching an item on or off also suits the kitchen.
+    final rt = widget.runtime;
+    final canEdit =
+        HomeSample.on ||
+        rt.can(
+          isFood
+              ? 'vendor.food.catalogue.manage'
+              : 'vendor.shop.catalogue.manage',
+        );
+    final canSwitch =
+        HomeSample.on ||
+        rt.canAny(
+          isFood
+              ? const [
+                  'vendor.food.catalogue.manage',
+                  'vendor.food.operations.manage',
+                ]
+              : const [
+                  'vendor.shop.catalogue.manage',
+                  'vendor.shop.inventory.adjust',
+                ],
+        );
     return [
       MenuListView(
         key: ValueKey(type),
@@ -2274,7 +2305,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         food: isFood,
         entries: entries,
         typeSwitch: both ? _catalogueTypeSwitch() : null,
-        onAdd: isFood
+        onAdd: !canEdit
+            ? null
+            : isFood
             ? (c.branchId == null ? null : _addDish)
             : (_quickOpening || (c.branchId == null && !HomeSample.on)
                   ? null
@@ -2283,7 +2316,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         isCounted: (entry) =>
             entry.row['sample_counted'] == true ||
             c.stock.containsKey(entry.id),
-        onToggle: !isFood
+        onToggle: !canSwitch
+            ? null
+            : !isFood
             ? (entry, on) async =>
                   HomeSample.on ||
                   (await c.setProductSoldOut(entry.id, !on)) == null
@@ -2297,13 +2332,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   return false;
                 }
               },
-        onStockTap: isFood ? null : _stockFor,
-        onCategories: HomeSample.on || !isFood || c.menus.isNotEmpty
+        onStockTap:
+            isFood || !(HomeSample.on || rt.can('vendor.shop.inventory.read'))
+            ? null
+            : _stockFor,
+        onCategories:
+            canEdit && (HomeSample.on || !isFood || c.menus.isNotEmpty)
             ? () => _categories(isFood, entries)
             : null,
-        onExtras: isFood ? _extrasLibrary : null,
+        onExtras: isFood && canEdit ? _extrasLibrary : null,
         tools: [
-          if (isFood && (HomeSample.on || c.menus.isNotEmpty))
+          if (isFood &&
+              (HomeSample.on || c.menus.isNotEmpty) &&
+              (HomeSample.on || rt.can('vendor.branch.hours.manage')))
             ('Opening hours', _openingHours),
           if (!isFood && !HomeSample.on) ('Find by barcode', _findByBarcode),
         ],

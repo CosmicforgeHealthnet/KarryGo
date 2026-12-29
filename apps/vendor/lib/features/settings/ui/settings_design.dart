@@ -506,6 +506,8 @@ class SettingsGroup extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) {
+    // A group left with nothing this role can use isn't shown at all.
+    if (children.isEmpty) return const SizedBox.shrink();
     final s = SettingsStyle(context);
     final icons = children.any(
       (c) => c is SettingsRow && (c.icon != null || c.leading != null),

@@ -402,7 +402,7 @@ func (s *Service) authorize(
 func (s *Service) ListForVendor(
 	ctx context.Context, actor Actor, filter VendorQueueFilter,
 ) ([]VendorOrder, error) {
-	scope, err := s.authorize(ctx, actor, PermOrdersRead)
+	scope, prepareOnly, err := s.authorizeOrRead(ctx, actor, PermOrdersRead)
 	if err != nil {
 		return nil, err
 	}
@@ -419,6 +419,11 @@ func (s *Service) ListForVendor(
 		return nil, err
 	}
 	s.attachVendorContext(ctx, orders)
+	if prepareOnly {
+		for i := range orders {
+			prepareView(&orders[i])
+		}
+	}
 	return orders, nil
 }
 
@@ -426,7 +431,7 @@ func (s *Service) ListForVendor(
 func (s *Service) GetForVendor(
 	ctx context.Context, actor Actor, vendorOrderID string,
 ) (VendorOrder, error) {
-	scope, err := s.authorize(ctx, actor, PermOrdersRead)
+	scope, prepareOnly, err := s.authorizeOrRead(ctx, actor, PermOrdersRead)
 	if err != nil {
 		return VendorOrder{}, err
 	}
@@ -459,6 +464,9 @@ func (s *Service) GetForVendor(
 			}
 		}
 	}
+	if prepareOnly {
+		prepareView(&order)
+	}
 	return order, nil
 }
 
@@ -486,9 +494,14 @@ func (s *Service) advance(
 	reasonCode string,
 	expectedVersion int64,
 ) (VendorOrder, ParentOrder, error) {
-	scope, err := s.authorize(ctx, actor, PermOrdersManage)
+	scope, prepareOnly, err := s.authorizeOrRead(ctx, actor, PermOrdersManage)
 	if err != nil {
 		return VendorOrder{}, ParentOrder{}, err
+	}
+	// Someone who only prepares may move an order through cooking or
+	// picking, never accept, cancel, hand over or complete it.
+	if prepareOnly && !prepareTransitions[transition] {
+		return VendorOrder{}, ParentOrder{}, ErrForbidden
 	}
 
 	current, err := s.store.GetVendorOrderForVendor(

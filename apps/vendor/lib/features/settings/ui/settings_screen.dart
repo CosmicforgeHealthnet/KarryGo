@@ -215,13 +215,31 @@ class SettingsHub extends StatelessWidget {
                 onTap: () =>
                     _push(context, PromotionsWorkspaceScreen(runtime: runtime)),
               ),
-            if (food && runtime.can('vendor.recipes.read'))
+            if (food &&
+                runtime.canAny(const [
+                  'vendor.recipes.read',
+                  'vendor.ingredients.read',
+                  'vendor.production.read',
+                  'vendor.pastry.read',
+                ]))
               _AccountRow(
                 Icons.soup_kitchen_outlined,
                 'Kitchen tools',
                 subtitle: 'Recipes, ingredients and costs',
                 onTap: () =>
                     _push(context, KitchenToolsScreen(runtime: runtime)),
+              ),
+          ],
+        ),
+        _AccountGroup(
+          title: 'Supplies',
+          rows: [
+            if (runtime.can('vendor.purchasing.read'))
+              _AccountRow(
+                Icons.shopping_cart_outlined,
+                'Buy supplies',
+                subtitle: 'Orders to your suppliers and deliveries in',
+                onTap: () => _push(context, PurchasingHub(runtime: runtime)),
               ),
           ],
         ),
@@ -865,64 +883,66 @@ class KitchenToolsScreen extends StatelessWidget {
           SettingsGroup(
             title: 'Recipes & ingredients',
             children: [
-              SettingsRow(
-                'Recipes',
-                icon: Icons.menu_book_outlined,
-                subtitle: 'What goes into each dish',
-                onTap: () => push(RecipesWorkspaceScreen(runtime: runtime)),
-              ),
-              SettingsRow(
-                'Ingredients & supplies',
-                icon: Icons.inventory_2_outlined,
-                subtitle: 'What your recipes use',
-                onTap: () => push(ProductionMaterialsHub(runtime: runtime)),
-              ),
-              SettingsRow(
-                'Buy supplies',
-                icon: Icons.shopping_cart_outlined,
-                subtitle: 'Order from your suppliers',
-                onTap: () => push(PurchasingHub(runtime: runtime)),
-              ),
-              SettingsRow(
-                'Preparation costs',
-                icon: Icons.calculate_outlined,
-                subtitle: 'What each dish costs to make',
-                onTap: () => push(CostWorkspaceScreen(runtime: runtime)),
-              ),
+              if (runtime.can('vendor.recipes.read'))
+                SettingsRow(
+                  'Recipes',
+                  icon: Icons.menu_book_outlined,
+                  subtitle: 'What goes into each dish',
+                  onTap: () => push(RecipesWorkspaceScreen(runtime: runtime)),
+                ),
+              if (runtime.can('vendor.ingredients.read'))
+                SettingsRow(
+                  'Ingredients & supplies',
+                  icon: Icons.inventory_2_outlined,
+                  subtitle: 'What your recipes use',
+                  onTap: () => push(ProductionMaterialsHub(runtime: runtime)),
+                ),
+              if (runtime.can('vendor.cost.read'))
+                SettingsRow(
+                  'Preparation costs',
+                  icon: Icons.calculate_outlined,
+                  subtitle: 'What each dish costs to make',
+                  onTap: () => push(CostWorkspaceScreen(runtime: runtime)),
+                ),
             ],
           ),
           SettingsGroup(
             title: 'Preparation',
             children: [
-              SettingsRow(
-                'Kitchen preparation',
-                icon: Icons.soup_kitchen_outlined,
-                subtitle: 'What the kitchen is making',
-                onTap: () => push(ProductionOperationsScreen(runtime: runtime)),
-              ),
-              SettingsRow(
-                'Bulk food preparation',
-                icon: Icons.layers_outlined,
-                subtitle: 'Big batches ahead of orders',
-                onTap: () => push(ProductionBatchesScreen(runtime: runtime)),
-              ),
+              if (runtime.can('vendor.production.read'))
+                SettingsRow(
+                  'Kitchen preparation',
+                  icon: Icons.soup_kitchen_outlined,
+                  subtitle: 'What the kitchen is making',
+                  onTap: () =>
+                      push(ProductionOperationsScreen(runtime: runtime)),
+                ),
+              if (runtime.can('vendor.production.read'))
+                SettingsRow(
+                  'Bulk food preparation',
+                  icon: Icons.layers_outlined,
+                  subtitle: 'Big batches ahead of orders',
+                  onTap: () => push(ProductionBatchesScreen(runtime: runtime)),
+                ),
             ],
           ),
           SettingsGroup(
             title: 'Specialist kitchens',
             children: [
-              SettingsRow(
-                'Pastry & bakery',
-                icon: Icons.cake_outlined,
-                subtitle: 'Cakes and baked goods to order',
-                onTap: () => push(PastryHub(runtime: runtime)),
-              ),
-              SettingsRow(
-                'Cloud kitchen',
-                icon: Icons.storefront_outlined,
-                subtitle: 'Several delivery brands, one kitchen',
-                onTap: () => push(CloudKitchenHub(runtime: runtime)),
-              ),
+              if (runtime.can('vendor.pastry.read'))
+                SettingsRow(
+                  'Pastry & bakery',
+                  icon: Icons.cake_outlined,
+                  subtitle: 'Cakes and baked goods to order',
+                  onTap: () => push(PastryHub(runtime: runtime)),
+                ),
+              if (runtime.can('vendor.cloud_kitchen.manage'))
+                SettingsRow(
+                  'Cloud kitchen',
+                  icon: Icons.storefront_outlined,
+                  subtitle: 'Several delivery brands, one kitchen',
+                  onTap: () => push(CloudKitchenHub(runtime: runtime)),
+                ),
             ],
           ),
         ],

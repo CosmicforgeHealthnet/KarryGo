@@ -197,7 +197,8 @@ func (s *Service) ReportLineAvailability(ctx context.Context, actor Actor, vendo
 	if !s.enabled {
 		return LineOutcome{}, ErrDisabled
 	}
-	scope, err := s.authorize(ctx, actor, PermOrdersManage)
+	// Pickers mark what they found.
+	scope, _, err := s.authorizeOrRead(ctx, actor, PermOrdersManage)
 	if err != nil {
 		return LineOutcome{}, err
 	}

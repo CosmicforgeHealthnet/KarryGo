@@ -133,13 +133,18 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
+  /// Whether this person may take a step: full order access, or only the
+  /// cooking and picking steps for someone who prepares orders.
+  bool _allowed(OrderAction a) => orderActionAllowed(a, widget.runtime.can);
+
   List<OrderAction> get actions => c.order == null
       ? []
       : availableOrderActions(c.order!)
             .where(
               (a) =>
-                  !orderWaitingForSlot(c.order) ||
-                  !const {'accept', 'preparing'}.contains(a.route),
+                  _allowed(a) &&
+                  (!orderWaitingForSlot(c.order) ||
+                      !const {'accept', 'preparing'}.contains(a.route)),
             )
             .toList();
   OrderAction? get primary {
@@ -511,7 +516,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           .forInk(context),
                 ),
               ),
-              if (recorded)
+              if (recorded && c.order!['prices_hidden'] != true)
                 Text(
                   dashboardMoney(
                     measurement['final_amount_minor'],
@@ -893,13 +898,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              _money(line['quoted_total_minor']),
-              style: _t(15, c: _muted),
+          if (order['prices_hidden'] != true)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                _money(line['quoted_total_minor']),
+                style: _t(15, c: _muted),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1314,16 +1320,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      Text(
-                        _money(
-                          order['customer_payable_minor'] ??
-                              order['vendor_payable_minor'],
+                      if (order['prices_hidden'] != true)
+                        Text(
+                          _money(
+                            order['customer_payable_minor'] ??
+                                order['vendor_payable_minor'],
+                          ),
+                          style: _t(
+                            34,
+                            w: FontWeight.w800,
+                          ).copyWith(letterSpacing: -1, height: 1.1),
                         ),
-                        style: _t(
-                          34,
-                          w: FontWeight.w800,
-                        ).copyWith(letterSpacing: -1, height: 1.1),
-                      ),
                       const SizedBox(height: 6),
                       Text(
                         [
@@ -1341,31 +1348,38 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         if (i > 0) Divider(height: 1, color: _rule),
                         _itemRow(lines[i], order),
                       ],
-                      const SizedBox(height: 8),
-                      Divider(height: 1, color: _rule),
-                      const SizedBox(height: 8),
-                      _sumRow('Items', order['product_subtotal_minor']),
-                      if (delivered > 0) _sumRow('Delivery', delivered),
-                      _sumRow('Customer paid', order['customer_payable_minor']),
-                      if (((widget.earning?['commission_minor'] as num?) ?? 0) >
-                          0)
+                      if (order['prices_hidden'] != true) ...[
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: _rule),
+                        const SizedBox(height: 8),
+                        _sumRow('Items', order['product_subtotal_minor']),
+                        if (delivered > 0) _sumRow('Delivery', delivered),
                         _sumRow(
-                          'Karryam fee',
-                          -((widget.earning!['commission_minor'] as num)
-                              .toInt()),
+                          'Customer paid',
+                          order['customer_payable_minor'],
                         ),
-                      if (((widget.earning?['refunded_minor'] as num?) ?? 0) >
-                          0)
+                        if (((widget.earning?['commission_minor'] as num?) ??
+                                0) >
+                            0)
+                          _sumRow(
+                            'Karryam fee',
+                            -((widget.earning!['commission_minor'] as num)
+                                .toInt()),
+                          ),
+                        if (((widget.earning?['refunded_minor'] as num?) ?? 0) >
+                            0)
+                          _sumRow(
+                            'Refunded',
+                            -((widget.earning!['refunded_minor'] as num)
+                                .toInt()),
+                          ),
+                        const SizedBox(height: 4),
                         _sumRow(
-                          'Refunded',
-                          -((widget.earning!['refunded_minor'] as num).toInt()),
+                          'You receive',
+                          order['vendor_payable_minor'],
+                          strong: true,
                         ),
-                      const SizedBox(height: 4),
-                      _sumRow(
-                        'You receive',
-                        order['vendor_payable_minor'],
-                        strong: true,
-                      ),
+                      ],
                       if (shop && c.picking.isNotEmpty)
                         ..._pickingSection(status),
                       // Who and how.

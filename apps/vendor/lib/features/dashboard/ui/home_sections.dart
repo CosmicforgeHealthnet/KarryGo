@@ -10,6 +10,12 @@ import '../../settings/ui/branch_settings_screen.dart';
 import '../../settings/ui/settings_design.dart';
 
 /// "₦3,600" from minor units: naira only, no kobo, no currency code.
+/// An order's amount, or nothing when this person only prepares orders and
+/// the server hid the money.
+String orderAmount(Map<String, dynamic> order) => order['prices_hidden'] == true
+    ? ''
+    : homeNaira(order['vendor_payable_minor']);
+
 String homeNaira(Object? minor) {
   if (minor is! int) return '₦0';
   final whole = (minor.abs() ~/ 100).toString().replaceAllMapped(

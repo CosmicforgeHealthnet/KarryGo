@@ -2340,6 +2340,22 @@ class _DishScreenState extends State<DishScreen> {
   List<JsonObject> _sizes = [], _groups = [], _sections = [];
   bool _changed = false, _busy = false;
   bool get _sample => widget.entry.id.startsWith('sample');
+
+  /// What this person's role allows here: editing the dish (its name and
+  /// price) needs catalogue and pricing access; the kitchen may still show
+  /// or hide it and set its prep time.
+  bool get _canEdit =>
+      _sample ||
+      widget.runtime.can('vendor.food.catalogue.manage') &&
+          widget.runtime.can('vendor.food.pricing.manage');
+  bool get _canRemove =>
+      _sample || widget.runtime.can('vendor.food.catalogue.manage');
+  bool get _canSwitch =>
+      _sample ||
+      widget.runtime.canAny(const [
+        'vendor.food.catalogue.manage',
+        'vendor.food.operations.manage',
+      ]);
   String get _id => widget.entry.id;
   String? get _menuId => widget.entry.parameters['menuId'];
   DishProfiles? _profiles;
@@ -2815,32 +2831,39 @@ class _DishScreenState extends State<DishScreen> {
             icon: Icon(Icons.arrow_back_rounded, color: m.ink),
           ),
           actions: [
-            TextButton.icon(
-              onPressed: _busy ? null : _edit,
-              style: TextButton.styleFrom(
-                foregroundColor: m.teal,
-                textStyle: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+            if (_canEdit)
+              TextButton.icon(
+                onPressed: _busy ? null : _edit,
+                style: TextButton.styleFrom(
+                  foregroundColor: m.teal,
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Edit'),
               ),
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit'),
-            ),
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-              onSelected: _menu,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: paused ? 'resume' : 'pause',
-                  child: Text(paused ? 'Show on menu' : 'Hide from menu'),
-                ),
-                PopupMenuItem(
-                  value: 'remove',
-                  child: Text('Remove dish', style: TextStyle(color: m.red)),
-                ),
-              ],
-            ),
+            if (_canSwitch || _canRemove)
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+                onSelected: _menu,
+                itemBuilder: (_) => [
+                  if (_canSwitch)
+                    PopupMenuItem(
+                      value: paused ? 'resume' : 'pause',
+                      child: Text(paused ? 'Show on menu' : 'Hide from menu'),
+                    ),
+                  if (_canRemove)
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text(
+                        'Remove dish',
+                        style: TextStyle(color: m.red),
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
         body: ListView(
@@ -2975,7 +2998,7 @@ class _DishScreenState extends State<DishScreen> {
               color: m.teal,
               title: 'Sizes',
               about: 'Let customers pick a size, like Regular or Large.',
-              addLabel: 'Add a size',
+              addLabel: _canEdit ? 'Add a size' : null,
               onAdd: () => _size(),
               children: [
                 for (final s in _sizes)
@@ -2985,7 +3008,7 @@ class _DishScreenState extends State<DishScreen> {
                     value: menuMoney(
                       (s['price_override_minor'] as num?)?.toInt() ?? price,
                     ),
-                    onTap: () => _size(s),
+                    onTap: _canEdit ? () => _size(s) : null,
                   ),
               ],
             ),
@@ -2994,7 +3017,11 @@ class _DishScreenState extends State<DishScreen> {
               color: m.teal,
               title: 'Extras',
               about: 'Sides and add-ons customers can choose.',
-              addLabel: _groups.isEmpty ? 'Add extras' : 'Manage extras',
+              addLabel: !_canEdit
+                  ? null
+                  : _groups.isEmpty
+                  ? 'Add extras'
+                  : 'Manage extras',
               onAdd: _openExtras,
               children: [
                 for (final g in _groups)
@@ -3006,7 +3033,7 @@ class _DishScreenState extends State<DishScreen> {
                       for (final x in (g['modifiers'] as List? ?? const []))
                         '${jsonObject(x)['name']}',
                     ].join(' · '),
-                    onTap: _openExtras,
+                    onTap: _canEdit ? _openExtras : null,
                   ),
               ],
             ),
@@ -3015,7 +3042,9 @@ class _DishScreenState extends State<DishScreen> {
               color: m.teal,
               title: 'Dietary & allergens',
               about: 'Help customers with diets and allergies choose safely.',
-              addLabel: dietary.isEmpty && allergens.isEmpty
+              addLabel: !_canEdit
+                  ? null
+                  : dietary.isEmpty && allergens.isEmpty
                   ? 'Add dietary info'
                   : 'Edit',
               onAdd: _edit,
@@ -3025,7 +3054,7 @@ class _DishScreenState extends State<DishScreen> {
                     m,
                     title: 'Suits',
                     note: dietary.join(' · '),
-                    onTap: _edit,
+                    onTap: _canEdit ? _edit : null,
                   ),
                 if (allergens.isNotEmpty)
                   _recordRow(
@@ -3033,7 +3062,7 @@ class _DishScreenState extends State<DishScreen> {
                     title: 'Contains',
                     note: allergens.join(' · '),
                     tag: _tag(m, 'Allergens'),
-                    onTap: _edit,
+                    onTap: _canEdit ? _edit : null,
                   ),
               ],
             ),
@@ -3048,15 +3077,18 @@ class _DishScreenState extends State<DishScreen> {
                   m,
                   title: 'Prep time',
                   value: _profiles?.prepText ?? (_sample ? '10–20 min' : '…'),
-                  onTap: () async {
-                    final p = _profiles ?? DishProfiles(widget.runtime, _id);
-                    if (await showPrepSheet(context, p)) {
-                      if (mounted) {
-                        showVendorToast(this.context, 'Prep time saved');
-                      }
-                      await _loadProfiles();
-                    }
-                  },
+                  onTap: !_canSwitch
+                      ? null
+                      : () async {
+                          final p =
+                              _profiles ?? DishProfiles(widget.runtime, _id);
+                          if (await showPrepSheet(context, p)) {
+                            if (mounted) {
+                              showVendorToast(this.context, 'Prep time saved');
+                            }
+                            await _loadProfiles();
+                          }
+                        },
                 ),
                 _recordRow(
                   m,
@@ -3064,15 +3096,18 @@ class _DishScreenState extends State<DishScreen> {
                   value:
                       _profiles?.deliveryText ??
                       (_sample ? 'Hot · Small bag' : '…'),
-                  onTap: () async {
-                    final p = _profiles ?? DishProfiles(widget.runtime, _id);
-                    if (await showDeliverySheet(context, p)) {
-                      if (mounted) {
-                        showVendorToast(this.context, 'Delivery saved');
-                      }
-                      await _loadProfiles();
-                    }
-                  },
+                  onTap: !_canEdit
+                      ? null
+                      : () async {
+                          final p =
+                              _profiles ?? DishProfiles(widget.runtime, _id);
+                          if (await showDeliverySheet(context, p)) {
+                            if (mounted) {
+                              showVendorToast(this.context, 'Delivery saved');
+                            }
+                            await _loadProfiles();
+                          }
+                        },
                 ),
               ],
             ),
@@ -3362,6 +3397,21 @@ class _ProductScreenState extends State<ProductScreen> {
   List<JsonObject> _categories = [];
   bool _changed = false, _busy = false;
   bool get _sample => widget.entry.id.startsWith('sample');
+
+  /// What this person's role allows here: editing a product and its prices
+  /// needs catalogue and pricing access; stock staff may show or hide it.
+  bool get _canEdit =>
+      _sample ||
+      widget.runtime.can('vendor.shop.catalogue.manage') &&
+          widget.runtime.can('vendor.shop.pricing.manage');
+  bool get _canRemove =>
+      _sample || widget.runtime.can('vendor.shop.catalogue.manage');
+  bool get _canSwitch =>
+      _sample ||
+      widget.runtime.canAny(const [
+        'vendor.shop.catalogue.manage',
+        'vendor.shop.inventory.adjust',
+      ]);
   String get _id => widget.entry.id;
 
   @override
@@ -4038,31 +4088,38 @@ class _ProductScreenState extends State<ProductScreen> {
             icon: Icon(Icons.arrow_back_rounded, color: m.ink),
           ),
           actions: [
-            TextButton(
-              onPressed: _busy ? null : _edit,
-              style: TextButton.styleFrom(
-                foregroundColor: m.teal,
-                textStyle: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+            if (_canEdit)
+              TextButton(
+                onPressed: _busy ? null : _edit,
+                style: TextButton.styleFrom(
+                  foregroundColor: m.teal,
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                child: const Text('Edit'),
               ),
-              child: const Text('Edit'),
-            ),
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-              onSelected: _menu,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: paused ? 'resume' : 'pause',
-                  child: Text(paused ? 'Show in shop' : 'Hide from shop'),
-                ),
-                PopupMenuItem(
-                  value: 'remove',
-                  child: Text('Remove product', style: TextStyle(color: m.red)),
-                ),
-              ],
-            ),
+            if (_canSwitch || _canRemove)
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+                onSelected: _menu,
+                itemBuilder: (_) => [
+                  if (_canSwitch)
+                    PopupMenuItem(
+                      value: paused ? 'resume' : 'pause',
+                      child: Text(paused ? 'Show in shop' : 'Hide from shop'),
+                    ),
+                  if (_canRemove)
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text(
+                        'Remove product',
+                        style: TextStyle(color: m.red),
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
         body: ListView(
@@ -4160,7 +4217,7 @@ class _ProductScreenState extends State<ProductScreen> {
               about: single
                   ? 'Sell it in more than one size? Like 35cl, 50cl and 1 litre.'
                   : 'Each size has its own price and its own stock.',
-              addLabel: sizes == null ? null : 'Add a size',
+              addLabel: sizes == null || !_canEdit ? null : 'Add a size',
               onAdd: _addSize,
               children: [
                 for (final s in sizes ?? const <ShopSize>[])
@@ -4170,7 +4227,7 @@ class _ProductScreenState extends State<ProductScreen> {
                     value: menuMoney(
                       (s.variant['retail_price_minor'] as num?)?.toInt(),
                     ),
-                    onTap: () => _sizePrices(s),
+                    onTap: _canEdit ? () => _sizePrices(s) : null,
                   ),
               ],
             ),

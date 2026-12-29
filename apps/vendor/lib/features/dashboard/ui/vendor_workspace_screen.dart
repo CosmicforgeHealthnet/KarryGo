@@ -7,6 +7,9 @@ import '../../../core/widgets/vendor_widgets.dart';
 import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../delivery/ui/rider_workspace_screen.dart';
 import 'vendor_dashboard_screen.dart';
+import '../../settings/ui/business_switcher.dart';
+import '../../settings/ui/grow_kit.dart';
+import '../../settings/ui/settings_design.dart';
 
 class VendorWorkspaceScreen extends StatefulWidget {
   const VendorWorkspaceScreen({
@@ -70,6 +73,7 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
           rt.permissions != null &&
           rt.canAny(const [
             'vendor.orders.read',
+            'vendor.orders.prepare',
             'vendor.food.catalogue.read',
             'vendor.shop.read',
             'vendor.finance.read',
@@ -180,51 +184,138 @@ class _VendorWorkspaceScreenState extends State<VendorWorkspaceScreen> {
   }
 }
 
-/// Signed in, but no role that opens anything in the app yet.
-class _NoAccessScreen extends StatelessWidget {
+/// Signed in, but no role that opens anything in the app yet: which
+/// business it is, what to do, and a way to check again or leave.
+class _NoAccessScreen extends StatefulWidget {
   const _NoAccessScreen({required this.runtime, required this.onRetry});
   final VendorRuntime runtime;
   final Future<void> Function() onRetry;
   @override
-  Widget build(BuildContext context) => VendorScreenFrame(
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AccessArtwork(Icons.lock_outline_rounded, size: 96),
-            const SizedBox(height: 28),
-            const Text(
-              'No access yet',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.5,
+  State<_NoAccessScreen> createState() => _NoAccessScreenState();
+}
+
+class _NoAccessScreenState extends State<_NoAccessScreen> {
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.runtime.businessesLoaded) {
+      widget.runtime.loadBusinesses().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    try {
+      await widget.onRetry();
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = SettingsStyle(context);
+    final rt = widget.runtime;
+    final shop =
+        '${rt.businesses.where((b) => b['id'] == rt.auth.session?.vendorId).firstOrNull?['name'] ?? ''}'
+            .trim();
+    return Scaffold(
+      backgroundColor: st.canvas,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+              child: Column(
+                children: [
+                  const Spacer(),
+                  Container(
+                    width: 120,
+                    height: 120,
+                    decoration: BoxDecoration(
+                      color: st.tint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.lock_person_outlined,
+                      size: 58,
+                      color: st.teal,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    'You don’t have a role yet',
+                    textAlign: TextAlign.center,
+                    style: st.t(28, w: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Ask the owner to give you a role. Your screens appear as soon as they do.',
+                    textAlign: TextAlign.center,
+                    style: st.t(15, c: st.muted).copyWith(height: 1.45),
+                  ),
+                  if (shop.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: st.box(),
+                      child: Row(
+                        children: [
+                          GrowAvatar(shop, size: 44),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  shop,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: st.t(15, w: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'You’re a team member here',
+                                  style: st.t(13, c: st.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  SettingsAction(
+                    'Check again',
+                    busy: _checking,
+                    onPressed: _checking ? null : _check,
+                  ),
+                  if (rt.businesses.length > 1) ...[
+                    const SizedBox(height: 10),
+                    SettingsAction(
+                      'Switch business',
+                      secondary: true,
+                      onPressed: () => showBusinessSwitcher(context, rt),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: rt.signOut,
+                    style: TextButton.styleFrom(foregroundColor: st.red),
+                    child: const Text('Sign out'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Ask your business owner to give you a role, then try again.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                height: 1.45,
-                color: KarryamColors.gray.forInk(context),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-    footer: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PrimaryAction(label: 'Try again', onPressed: onRetry),
-        const SizedBox(height: 8),
-        TextButton(onPressed: runtime.signOut, child: const Text('Sign out')),
-      ],
-    ),
-  );
+    );
+  }
 }

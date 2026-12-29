@@ -75,6 +75,21 @@ const orderActions = [
   }, destructive: true),
 ];
 
+/// The steps someone who only prepares orders may take.
+const prepareOrderRoutes = {
+  'preparing',
+  'picking',
+  'pack',
+  'ready',
+  'ready-for-pickup',
+};
+
+/// Whether a person may take a step: full order access, or only the cooking
+/// and picking steps for someone who prepares orders.
+bool orderActionAllowed(OrderAction action, bool Function(String code) can) =>
+    can('vendor.orders.manage') ||
+    can('vendor.orders.prepare') && prepareOrderRoutes.contains(action.route);
+
 List<OrderAction> availableOrderActions(JsonObject order) {
   final version = order['version'];
   if (version is! int || version < 1) return const [];

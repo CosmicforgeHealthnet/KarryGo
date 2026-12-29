@@ -19,7 +19,7 @@ import '../state/catalogue_entries.dart';
 import '../state/dashboard_controller.dart' show DashboardController;
 import 'dashboard_format.dart'
     show dashboardLabel, orderScheduledFor, scheduleTimeLabel;
-import 'home_sections.dart' show homeNaira;
+import 'home_sections.dart' show homeNaira, orderAmount;
 
 /// The home screen's colours, read from the app theme so light and dark
 /// mode both come out right. Type scale: 12 caption, 13 secondary,
@@ -1784,7 +1784,7 @@ class V2NewOrder extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        homeNaira(order['vendor_payable_minor']),
+                        orderAmount(order),
                         style: l.text(17, weight: FontWeight.w700),
                       ),
                     ),
@@ -1935,7 +1935,7 @@ class _OrderCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                homeNaira(order['vendor_payable_minor']),
+                                orderAmount(order),
                                 style: l.text(16, weight: FontWeight.w700),
                               ),
                             ),
@@ -3500,7 +3500,7 @@ class V2NewOrderCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        homeNaira(order['vendor_payable_minor']),
+                        orderAmount(order),
                         style: l
                             .text(17, weight: FontWeight.w700)
                             .copyWith(letterSpacing: -.3),
@@ -3545,49 +3545,53 @@ class V2NewOrderCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: onDecline,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: l.ink,
-                            backgroundColor: l.card,
-                            side: BorderSide(color: l.line, width: 1.2),
-                            minimumSize: const Size(0, 44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                  // Accept and Decline need full order access; the kitchen
+                  // opens the order to start cooking once it's accepted.
+                  if (runtime.can('vendor.orders.manage')) ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: onDecline,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: l.ink,
+                              backgroundColor: l.card,
+                              side: BorderSide(color: l.line, width: 1.2),
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            textStyle: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            child: const Text('Decline'),
                           ),
-                          child: const Text('Decline'),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: onAccept,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: l.fill,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(0, 44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: onAccept,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: l.fill,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            textStyle: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            child: const Text('Accept'),
                           ),
-                          child: const Text('Accept'),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -3697,7 +3701,7 @@ class V2OrderRow extends StatelessWidget {
                   const SizedBox(width: 10),
                   if (finished || overdue) ...[
                     Text(
-                      homeNaira(order['vendor_payable_minor']),
+                      orderAmount(order),
                       style: l.text(15, weight: FontWeight.w700),
                     ),
                     const SizedBox(width: 8),
@@ -4265,7 +4269,7 @@ class V2ActiveOrderCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  homeNaira(order['vendor_payable_minor']),
+                                  orderAmount(order),
                                   style: l.text(15, weight: FontWeight.w700),
                                 ),
                               ],
