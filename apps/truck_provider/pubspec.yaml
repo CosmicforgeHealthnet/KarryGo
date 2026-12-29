@@ -38,6 +38,8 @@ dependencies:
     path: ../../packages/karryam_chat
   cosmicforge_logistics_api_core:
     path: ../../packages/api_core
+  karryam_driver_host:
+    path: ../../packages/driver_host
 
   cupertino_icons: ^1.0.8
   flutter_svg: ^2.0.10

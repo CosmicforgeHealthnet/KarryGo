@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 
 import '../data/provider_auth_api.dart';
 import '../data/provider_session_store.dart';
@@ -78,16 +79,31 @@ class ProviderAuthController extends ChangeNotifier {
   ProviderAuthController({
     required ProviderAuthApi api,
     required ProviderSessionStore sessionStore,
+    DriverModeHost? host,
   }) : _api = api,
-       _store = sessionStore;
+       _store = sessionStore,
+       _host = host;
 
   final ProviderAuthApi _api;
   final ProviderSessionStore _store;
+
+  /// Set when the app runs inside Karryam Driver: the driver signed in there,
+  /// and the host issues this mode's tokens. Null when run on its own.
+  final DriverModeHost? _host;
 
   ProviderAuthState _state = const ProviderAuthState.checking();
   ProviderAuthState get state => _state;
 
   void _emit(ProviderAuthState next) {
+    // A hosted mode has no sign-in screens of its own: wherever it would show
+    // one, the driver goes back to the host's mode picker instead.
+    final host = _host;
+    if (host != null &&
+        (next.status == ProviderAuthStatus.phoneEntry ||
+            next.status == ProviderAuthStatus.otpVerification)) {
+      host.leave(message: next.error);
+      return;
+    }
     _state = next;
     _keepSessionFresh();
     notifyListeners();
@@ -120,6 +136,16 @@ class ProviderAuthController extends ChangeNotifier {
   }
 
   Future<bool> _refresh() async {
+    final host = _host;
+    if (host != null) {
+      try {
+        final grant = await host.grant(renew: true);
+        _emit(_state.copyWith(session: ProviderSession.fromJson(grant.signIn)));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
     final session = _state.session;
     if (session == null || session.refreshToken.isEmpty) return false;
     try {
@@ -154,6 +180,8 @@ class ProviderAuthController extends ChangeNotifier {
   /// reaches the first real request. A failed refresh is a clean sign-out,
   /// not an error screen.
   Future<void> initialize() async {
+    final host = _host;
+    if (host != null) return _startHosted(host);
     final saved = await _store.read();
     if (saved == null || saved.refreshToken.isEmpty) {
       _emit(const ProviderAuthState(status: ProviderAuthStatus.phoneEntry));
@@ -171,6 +199,27 @@ class ProviderAuthController extends ChangeNotifier {
     } on ApiException {
       await _store.clear();
       _emit(const ProviderAuthState(status: ProviderAuthStatus.phoneEntry));
+    }
+  }
+
+  /// Opens the mode with a token from the host. A signed-out driver is the
+  /// host's to handle; any other failure goes back to the mode picker with
+  /// the reason.
+  Future<void> _startHosted(DriverModeHost host) async {
+    try {
+      final grant = await host.grant();
+      _emit(
+        ProviderAuthState(
+          status: ProviderAuthStatus.authenticated,
+          session: ProviderSession.fromJson(grant.signIn),
+        ),
+      );
+    } on DriverSignedOut {
+      return;
+    } on ApiException catch (error) {
+      host.leave(message: error.message);
+    } catch (_) {
+      host.leave(message: 'Taxi could not open. Please try again.');
     }
   }
 
@@ -292,6 +341,8 @@ class ProviderAuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final host = _host;
+    if (host != null) return host.signOut();
     final session = _state.session;
     if (session != null && session.refreshToken.isNotEmpty) {
       try {
@@ -313,6 +364,8 @@ class ProviderAuthController extends ChangeNotifier {
     // sign the driver out when the refresh itself is refused.
     if (await tryRefreshSession()) return;
     if (_state.status != ProviderAuthStatus.authenticated) return;
+    final host = _host;
+    if (host != null) return host.signOut();
     await _store.clear();
     _emit(
       const ProviderAuthState(

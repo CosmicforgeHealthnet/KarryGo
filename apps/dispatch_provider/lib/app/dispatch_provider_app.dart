@@ -17,6 +17,7 @@ import '../core/tour/dispatch_tour_store.dart';
 import '../core/network/mode_http_client.dart';
 import '../core/network/provider_session.dart';
 import 'package:http/http.dart' as http;
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 import '../core/network/api_connectivity_check.dart';
 import '../core/network/authenticated_api_client.dart';
 import '../core/storage/token_storage.dart';
@@ -96,8 +97,16 @@ enum _DispatchScreen {
 }
 
 class DispatchProviderApp extends StatefulWidget {
-  const DispatchProviderApp({super.key, required this.themeController});
+  const DispatchProviderApp({
+    super.key,
+    required this.themeController,
+    this.host,
+  });
   final ThemeController themeController;
+
+  /// Set when this runs as the bike delivery mode of Karryam Driver: the
+  /// driver is already signed in there, and the host issues dispatch tokens.
+  final DriverModeHost? host;
   @override
   State<DispatchProviderApp> createState() => _ProviderRootState();
 }
@@ -112,6 +121,7 @@ class _ProviderRootState extends State<DispatchProviderApp> {
         '${AppModeConfig.instance.current.name}:${AppModeConfig.instance.mockEntry.name}:${AppModeConfig.instance.previewRevision}:$_generation',
       ),
       themeController: widget.themeController,
+      host: widget.host,
       onReset: () {
         if (mounted) setState(() => _generation++);
       },
@@ -124,8 +134,10 @@ class _DispatchSessionApp extends StatefulWidget {
     super.key,
     required this.themeController,
     required this.onReset,
+    this.host,
   });
   final VoidCallback onReset;
+  final DriverModeHost? host;
 
   /// Owns the app's [ThemeMode] and persists the choice. Loaded in main()
   /// before runApp so the first frame already has the right brightness.
@@ -206,6 +218,7 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
     _authController = DispatchAuthController(
       api: DispatchAuthApi(apiConfig, client: _transport),
       tokenStorage: _tokenStorage,
+      host: widget.host,
     );
     final authenticatedClient = AuthenticatedApiClient(
       inner: _transport,
@@ -391,6 +404,8 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
   }
 
   Future<void> _handleSessionExpired() async {
+    final host = widget.host;
+    if (host != null) return host.signOut();
     await _authController.clearSession();
     _profileController.clearLocalState();
     if (mounted) {
@@ -798,7 +813,44 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
     };
   }
 
+  /// Opens the mode with a token from the host and routes on the rider's
+  /// profile, as a restored session does. A signed-out driver is the host's
+  /// to handle.
+  Future<void> _startHosted(DriverModeHost host) async {
+    try {
+      await _authController.startHosted(host);
+    } on DriverSignedOut {
+      return;
+    } on ApiException catch (error) {
+      host.leave(message: error.message);
+      return;
+    } catch (_) {
+      host.leave(message: 'Bike delivery could not open. Please try again.');
+      return;
+    }
+    try {
+      _selectedOperationType = await _tokenStorage.readOperationDraft(
+        _authController.providerId ?? '',
+      );
+    } catch (_) {}
+    final result = await _profileController.loadMe();
+    if (!mounted) return;
+    result.when(
+      success: (profile) => _go(
+        profile.onboardingComplete
+            ? _DispatchScreen.home
+            : _DispatchScreen.setupHub,
+      ),
+      failure: (error) {
+        _connectionError = error.message;
+        _go(_DispatchScreen.connectionRecovery);
+      },
+    );
+  }
+
   Future<void> _checkSavedSession() async {
+    final host = widget.host;
+    if (host != null) return _startHosted(host);
     if (AppModeConfig.instance.isMock) {
       ProfileMock.reset();
       VerificationMock.reset();
@@ -1071,6 +1123,8 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
   Future<void> _handleLogout() async {
     debugPrint('[AUTH] User initiated logout');
     await _chat.hangUpCalls();
+    final host = widget.host;
+    if (host != null) return host.signOut();
     await _authController.logout();
     if (!mounted) return;
     _profileController.clearLocalState();
@@ -1085,6 +1139,10 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
 
   Future<void> _handleAccountDeleted() async {
     debugPrint('[AUTH] Account deleted — clearing local session');
+    final host = widget.host;
+    if (host != null) {
+      return host.leave(message: 'Your bike delivery account was closed.');
+    }
     await _authController.clearSession();
     if (!mounted) return;
     _profileController.clearLocalState();
@@ -1123,6 +1181,19 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
 
   void _go(_DispatchScreen screen) {
     if (!mounted) return;
+    // A hosted mode has no sign-in screens of its own: wherever it would show
+    // one, the driver goes back to the host's mode picker instead.
+    final host = widget.host;
+    if (host != null &&
+        const {
+          _DispatchScreen.login,
+          _DispatchScreen.onboarding,
+          _DispatchScreen.phoneEntry,
+          _DispatchScreen.otpVerification,
+        }.contains(screen)) {
+      host.leave();
+      return;
+    }
     setState(() => _screen = screen);
     _syncChat();
     if (AppModeConfig.instance.isMock &&

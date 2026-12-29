@@ -7,6 +7,7 @@ import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.da
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 
 import '../core/provider_appearance.dart';
 import '../core/tour/provider_tour_store.dart';
@@ -50,7 +51,11 @@ import '../features/onboarding/ui/truck_info_screen.dart';
 import '../features/onboarding/ui/verification_pending_screen.dart';
 
 class TruckProviderApp extends StatefulWidget {
-  const TruckProviderApp({super.key});
+  const TruckProviderApp({super.key, this.host});
+
+  /// Set when this runs as the haulage mode of Karryam Driver: the driver is
+  /// already signed in there, and the host issues haulage tokens.
+  final DriverModeHost? host;
 
   @override
   State<TruckProviderApp> createState() => _TruckProviderAppState();
@@ -127,8 +132,13 @@ class _TruckProviderAppState extends State<TruckProviderApp>
 
     _authController = ProviderAuthController(
       api: _authApi,
-      sessionStore: SharedPrefsProviderSessionStore(),
+      // A hosted mode keeps nothing on the device: the host signs the driver
+      // in and hands out a token each time the mode opens.
+      sessionStore: widget.host == null
+          ? SharedPrefsProviderSessionStore()
+          : MemoryProviderSessionStore(),
       mediaUploadService: _mediaUploadService,
+      host: widget.host,
     );
 
     _notificationController = ProviderNotificationController(

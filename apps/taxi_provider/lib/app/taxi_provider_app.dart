@@ -9,6 +9,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 
 import '../core/config/taxi_provider_config.dart';
 import '../features/auth/data/provider_auth_api.dart';
@@ -27,10 +28,14 @@ import 'driver_services.dart';
 /// Root of the taxi driver app. Routes purely on auth status; everything
 /// below the home screen is driven by ProviderHomeController.
 class TaxiProviderApp extends StatefulWidget {
-  const TaxiProviderApp({super.key, this.authController});
+  const TaxiProviderApp({super.key, this.authController, this.host});
 
   /// Injected by tests; production builds construct their own.
   final ProviderAuthController? authController;
+
+  /// Set when this runs as the taxi mode of Karryam Driver: the driver is
+  /// already signed in there, and the host issues taxi tokens.
+  final DriverModeHost? host;
 
   @override
   State<TaxiProviderApp> createState() => _TaxiProviderAppState();
@@ -80,7 +85,12 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
         widget.authController ??
         ProviderAuthController(
           api: _authApi,
-          sessionStore: SharedPrefsProviderSessionStore(),
+          // A hosted mode keeps nothing on the device: the host signs the
+          // driver in and hands out a token each time the mode opens.
+          sessionStore: widget.host == null
+              ? SharedPrefsProviderSessionStore()
+              : MemoryProviderSessionStore(),
+          host: widget.host,
         );
     _home = ProviderHomeController(
       api: _api,

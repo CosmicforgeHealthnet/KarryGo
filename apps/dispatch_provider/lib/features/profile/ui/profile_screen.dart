@@ -1,3 +1,5 @@
+import 'package:karryam_driver_host/karryam_driver_host.dart';
+
 import '../../../shared/widgets/async_content.dart';
 import 'verification_intro_screen.dart';
 import '../../../shared/widgets/account_components.dart';
@@ -362,6 +364,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       AccountSection(
                         title: 'Account access',
                         children: [
+                          if (DriverModeHostScope.maybeOf(context)
+                              case final host?)
+                            AccountMenuTile(
+                              title: DriverHostCopy.switchService,
+                              subtitle: DriverHostCopy.switchServiceHint,
+                              symbol: JourneySymbol.transfer,
+                              onTap: host.leave,
+                            ),
                           AccountMenuTile(
                             title: 'Log out',
                             symbol: JourneySymbol.signOut,

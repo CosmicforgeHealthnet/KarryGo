@@ -1,5 +1,6 @@
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:karryam_chat/karryam_chat.dart';
 
@@ -437,6 +438,47 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
               KarryamNotice(homeError),
             ],
             SizedBox(height: 12.kp),
+            if (DriverModeHostScope.maybeOf(context) case final host?) ...[
+              KarryamCard(
+                onTap: host.leave,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 20.kp,
+                  vertical: 18.kp,
+                ),
+                child: Row(
+                  children: [
+                    KarryamIcon(
+                      KarryamIcons.swap,
+                      size: 24.kp,
+                      color: tokens.accent,
+                    ),
+                    SizedBox(width: 14.kp),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            DriverHostCopy.switchService,
+                            style: KarryamType.size(
+                              19,
+                              weight: FontWeight.w500,
+                            ),
+                          ),
+                          Text(
+                            DriverHostCopy.switchServiceHint,
+                            style: KarryamType.size(
+                              14,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12.kp),
+            ],
             KarryamCard(
               onTap: _confirmLogout,
               padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 18.kp),

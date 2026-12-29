@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 import '../../../core/storage/token_storage.dart';
 import '../data/dispatch_auth_api.dart';
 import '../models/dispatch_auth_models.dart';
@@ -60,8 +61,27 @@ class DispatchAuthController extends ChangeNotifier {
   String? _refreshToken;
   String? get refreshToken => _refreshToken;
 
-  DispatchAuthController({required this.api, TokenStorage? tokenStorage})
-    : tokenStorage = tokenStorage ?? TokenStorage();
+  DispatchAuthController({
+    required this.api,
+    TokenStorage? tokenStorage,
+    this.host,
+  }) : tokenStorage = tokenStorage ?? TokenStorage();
+
+  /// Set when the app runs inside Karryam Driver: the driver signed in there,
+  /// and the host issues bike delivery tokens. Null when run on its own.
+  final DriverModeHost? host;
+
+  /// Opens the session with a token from the host. Throws what
+  /// [DriverModeHost.grant] throws.
+  Future<void> startHosted(DriverModeHost host) async {
+    final grant = await host.grant();
+    _accessToken = grant.accessToken;
+    _refreshToken = null;
+    _providerId = grant.providerId;
+    _status = AuthStatus.authenticated;
+    _errorMessage = null;
+    notifyListeners();
+  }
 
   static void _debugLog(String message) {
     if (kDebugMode) {
@@ -317,6 +337,8 @@ class DispatchAuthController extends ChangeNotifier {
   // ── Refresh ────────────────────────────────────────────────────────────────
 
   Future<ApiResult<AuthRefreshResponse>> refreshSession() async {
+    final host = this.host;
+    if (host != null) return _renewHosted(host);
     if (_refreshToken == null) {
       return ApiFailure(
         const ApiException(
@@ -369,6 +391,31 @@ class DispatchAuthController extends ChangeNotifier {
     _debugLog('[AUTH] refresh failed | code=${error.code}');
     notifyListeners();
     return ApiFailure(error);
+  }
+
+  /// A hosted mode never refreshes on its own: it asks the host for a new
+  /// token. A signed-out driver reads as unauthorized, like a refused
+  /// refresh; anything else (network) is passed on as it is.
+  Future<ApiResult<AuthRefreshResponse>> _renewHosted(
+    DriverModeHost host,
+  ) async {
+    try {
+      final grant = await host.grant(renew: true);
+      _accessToken = grant.accessToken;
+      _providerId = grant.providerId;
+      _status = AuthStatus.authenticated;
+      _errorMessage = null;
+      notifyListeners();
+      return ApiSuccess(AuthRefreshResponse.fromJson(grant.signIn));
+    } on DriverSignedOut catch (error) {
+      return ApiFailure(
+        ApiException(code: ApiErrorCode.unauthorized, message: error.message),
+      );
+    } on ApiException catch (error) {
+      return ApiFailure(error);
+    } catch (error) {
+      return ApiFailure(ApiException.network(error));
+    }
   }
 
   // ── Logout ─────────────────────────────────────────────────────────────────

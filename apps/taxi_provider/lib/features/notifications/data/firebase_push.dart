@@ -19,6 +19,9 @@ class FirebasePush {
   static Future<bool> ensureInitialized() async {
     if (_initialized) return true;
     try {
+      // Inside Karryam Driver the host app has already started Firebase with
+      // its own app keys; starting it again with this app's keys would fail.
+      if (Firebase.apps.isNotEmpty) return _initialized = true;
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );

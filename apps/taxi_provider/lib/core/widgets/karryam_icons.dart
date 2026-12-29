@@ -105,6 +105,7 @@ abstract final class KarryamIcons {
   );
   static const monitor = KarryamIconData('M3 4h18v12H3zM8 21h8M12 16v5');
   static const logout = KarryamIconData('M9 4H5v16h4M14 8l4 4-4 4M18 12H9');
+  static const swap = KarryamIconData('M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7');
   static const plus = KarryamIconData('M12 5v14M5 12h14');
   static const x = KarryamIconData('M6 6l12 12M18 6 6 18');
   // Not on the boards; drawn in the same line style for search fields.

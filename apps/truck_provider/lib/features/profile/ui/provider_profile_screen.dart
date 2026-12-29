@@ -1,5 +1,6 @@
 import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 import 'package:flutter/services.dart';
 
 import '../../referrals/state/referral_controller.dart';
@@ -291,6 +292,13 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
                           subtitle: 'Chat with the Karryam team',
                           onTap: () => _open(ProviderSupportScreen(disputeController: widget.disputeController)),
                         ),
+                        if (DriverModeHostScope.maybeOf(context) case final host?)
+                          KListRow(
+                            icon: Icons.swap_horiz_rounded,
+                            title: DriverHostCopy.switchService,
+                            subtitle: DriverHostCopy.switchServiceHint,
+                            onTap: host.leave,
+                          ),
                         KListRow(
                           icon: Icons.logout_rounded,
                           iconColor: kProviderRejectText,

@@ -1,6 +1,7 @@
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:karryam_driver_host/karryam_driver_host.dart';
 
 import '../../media/data/media_upload_service.dart';
 import '../data/provider_auth_api.dart';
@@ -214,18 +215,33 @@ class ProviderAuthController extends ChangeNotifier {
     required ProviderAuthApi api,
     required ProviderSessionStore sessionStore,
     required MediaUploadService mediaUploadService,
+    DriverModeHost? host,
   })  : _api = api,
         _store = sessionStore,
-        _media = mediaUploadService;
+        _media = mediaUploadService,
+        _host = host;
 
   final ProviderAuthApi _api;
   final ProviderSessionStore _store;
   final MediaUploadService _media;
 
+  /// Set when the app runs inside Karryam Driver: the driver signed in there,
+  /// and the host issues haulage tokens. Null when run on its own.
+  final DriverModeHost? _host;
+
   ProviderAuthState _state = const ProviderAuthState.checking();
   ProviderAuthState get state => _state;
 
   void _emit(ProviderAuthState next) {
+    // A hosted mode has no sign-in screens of its own: wherever it would show
+    // one, the driver goes back to the host's mode picker instead.
+    final host = _host;
+    if (host != null &&
+        (next.status == ProviderAuthStatus.phoneEntry ||
+            next.status == ProviderAuthStatus.otpVerification)) {
+      host.leave(message: next.error);
+      return;
+    }
     _state = next;
     notifyListeners();
   }
@@ -233,6 +249,8 @@ class ProviderAuthController extends ChangeNotifier {
   // ─── Initialization ──────────────────────────────────────────────────────────
 
   Future<void> initialize() async {
+    final host = _host;
+    if (host != null) return _startHosted(host);
     final saved = await _store.loadSession();
     if (saved == null) {
       _emit(_state.copyWith(status: ProviderAuthStatus.phoneEntry, clearError: true));
@@ -259,6 +277,31 @@ class ProviderAuthController extends ChangeNotifier {
     }
   }
 
+  /// Opens the mode with a token from the host, resuming onboarding for an
+  /// account that has not finished it. A signed-out driver is the host's to
+  /// handle; any other failure goes back to the mode picker with the reason.
+  Future<void> _startHosted(DriverModeHost host) async {
+    try {
+      final grant = await host.grant();
+      final session = ProviderSession.fromJson(grant.signIn);
+      final needsOnboarding =
+          session.provider.onboardingStatus == 'profile_required';
+      _emit(_state.copyWith(
+        status: needsOnboarding
+            ? ProviderAuthStatus.serviceTypeSelection
+            : ProviderAuthStatus.authenticated,
+        session: session,
+        clearError: true,
+      ));
+    } on DriverSignedOut {
+      return;
+    } on ApiException catch (error) {
+      host.leave(message: error.message);
+    } catch (_) {
+      host.leave(message: 'Haulage could not open. Please try again.');
+    }
+  }
+
   /// Swaps an expired access token for a fresh one using the stored refresh
   /// token, keeping the provider signed in and on the same screen.
   ///
@@ -273,6 +316,22 @@ class ProviderAuthController extends ChangeNotifier {
   /// then surface the original error.
   Future<bool> tryRefreshSession() async {
     if (_refreshing != null) return _refreshing!;
+    final host = _host;
+    if (host != null) {
+      final future = () async {
+        try {
+          final grant = await host.grant(renew: true);
+          _emit(_state.copyWith(session: ProviderSession.fromJson(grant.signIn)));
+          return true;
+        } catch (_) {
+          return false;
+        } finally {
+          _refreshing = null;
+        }
+      }();
+      _refreshing = future;
+      return future;
+    }
     final saved = _state.session;
     if (saved == null || saved.refreshToken.isEmpty) return false;
 
@@ -589,6 +648,8 @@ class ProviderAuthController extends ChangeNotifier {
   // ─── Session ─────────────────────────────────────────────────────────────────
 
   Future<void> logout() async {
+    final host = _host;
+    if (host != null) return host.signOut();
     final session = _state.session;
     if (session != null) {
       try {

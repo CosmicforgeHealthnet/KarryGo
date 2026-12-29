@@ -71,3 +71,18 @@ class SharedPrefsProviderSessionStore implements ProviderSessionStore {
     await prefs.remove(_keyTotalTrips);
   }
 }
+
+/// Keeps the session in memory only. Used when the app runs inside Karryam
+/// Driver, which signs the driver in itself.
+class MemoryProviderSessionStore implements ProviderSessionStore {
+  ProviderSession? _session;
+
+  @override
+  Future<void> saveSession(ProviderSession session) async => _session = session;
+
+  @override
+  Future<ProviderSession?> loadSession() async => _session;
+
+  @override
+  Future<void> clearSession() async => _session = null;
+}
