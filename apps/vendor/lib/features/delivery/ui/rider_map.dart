@@ -172,60 +172,140 @@ class _RiderMapState extends State<RiderMap> {
             ),
       child: _underTest
           ? ColoredBox(color: st.tint)
-          : gm.GoogleMap(
-              style: vendorMapStyle(context),
-              initialCameraPosition: gm.CameraPosition(
-                target: points.isEmpty ? _lagos : points.first,
-                zoom: points.isEmpty ? 12 : 14,
-              ),
-              onMapCreated: (controller) {
-                _map = controller;
-                // Let the first frame lay out before fitting the stops.
-                Future<void>.delayed(const Duration(milliseconds: 250), _fit);
-              },
-              myLocationEnabled: _located,
-              myLocationButtonEnabled: false,
-              padding: widget.padding,
-              zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
-              compassEnabled: false,
-              markers: {
-                for (final (i, stop) in stops.indexed)
-                  gm.Marker(
-                    markerId: gm.MarkerId('stop-$i'),
-                    position: stopPoint(stop)!,
-                    icon: gm.BitmapDescriptor.defaultMarkerWithHue(
-                      stop['stop_type'] == 'PICKUP'
-                          ? gm.BitmapDescriptor.hueCyan
-                          : gm.BitmapDescriptor.hueRed,
-                    ),
-                    infoWindow: gm.InfoWindow(
-                      title: stop['stop_type'] == 'PICKUP'
-                          ? 'Pick up'
-                          : 'Deliver to',
-                      snippet: '${stop['address'] ?? ''}',
+          : !widget.fill
+          ? _googleMap(st, points, stops)
+          : Stack(
+              children: [
+                Positioned.fill(child: _googleMap(st, points, stops)),
+                // Back to where I am, above the panel at the bottom.
+                Positioned(
+                  right: 16,
+                  bottom: widget.padding.bottom + 8,
+                  child: Material(
+                    color: st.card,
+                    shape: const CircleBorder(),
+                    elevation: 4,
+                    shadowColor: Colors.black38,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _centring ? null : _recentre,
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: _centring
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: st.teal,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.my_location_rounded,
+                                  size: 22,
+                                  color: st.teal,
+                                  semanticLabel: 'Show where I am',
+                                ),
+                        ),
+                      ),
                     ),
                   ),
-              },
-              polylines: {
-                if (points.length > 1)
-                  gm.Polyline(
-                    polylineId: const gm.PolylineId('route'),
-                    points: points,
-                    width: 4,
-                    color: const Color(0xFF00A3A3),
-                    patterns: [gm.PatternItem.dash(18), gm.PatternItem.gap(10)],
-                  ),
-              },
-              // The map pans and zooms even inside the scrolling page.
-              gestureRecognizers: {
-                Factory<OneSequenceGestureRecognizer>(
-                  EagerGestureRecognizer.new,
                 ),
-              },
+              ],
             ),
     );
   }
+
+  bool _centring = false;
+
+  /// Moves the map back to the rider's own position.
+  Future<void> _recentre() async {
+    setState(() => _centring = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+      final here =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              timeLimit: Duration(seconds: 8),
+            ),
+          );
+      if (!mounted) return;
+      if (!_located) setState(() => _located = true);
+      await _map?.animateCamera(
+        gm.CameraUpdate.newLatLngZoom(
+          gm.LatLng(here.latitude, here.longitude),
+          16,
+        ),
+      );
+    } catch (_) {
+      // No fix right now; the rider can try again.
+    } finally {
+      if (mounted) setState(() => _centring = false);
+    }
+  }
+
+  Widget _googleMap(
+    SettingsStyle st,
+    List<gm.LatLng> points,
+    List<JsonObject> stops,
+  ) => gm.GoogleMap(
+    style: vendorMapStyle(context),
+    initialCameraPosition: gm.CameraPosition(
+      target: points.isEmpty ? _lagos : points.first,
+      zoom: points.isEmpty ? 12 : 14,
+    ),
+    onMapCreated: (controller) {
+      _map = controller;
+      // Let the first frame lay out before fitting the stops.
+      Future<void>.delayed(const Duration(milliseconds: 250), _fit);
+    },
+    myLocationEnabled: _located,
+    myLocationButtonEnabled: false,
+    padding: widget.padding,
+    zoomControlsEnabled: false,
+    mapToolbarEnabled: false,
+    compassEnabled: false,
+    markers: {
+      for (final (i, stop) in stops.indexed)
+        gm.Marker(
+          markerId: gm.MarkerId('stop-$i'),
+          position: stopPoint(stop)!,
+          icon: gm.BitmapDescriptor.defaultMarkerWithHue(
+            stop['stop_type'] == 'PICKUP'
+                ? gm.BitmapDescriptor.hueCyan
+                : gm.BitmapDescriptor.hueRed,
+          ),
+          infoWindow: gm.InfoWindow(
+            title: stop['stop_type'] == 'PICKUP' ? 'Pick up' : 'Deliver to',
+            snippet: '${stop['address'] ?? ''}',
+          ),
+        ),
+    },
+    polylines: {
+      if (points.length > 1)
+        gm.Polyline(
+          polylineId: const gm.PolylineId('route'),
+          points: points,
+          width: 4,
+          color: const Color(0xFF00A3A3),
+          patterns: [gm.PatternItem.dash(18), gm.PatternItem.gap(10)],
+        ),
+    },
+    // The map pans and zooms even inside the scrolling page.
+    gestureRecognizers: {
+      Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+    },
+  );
 }
 
 /// Tells a rider when location is off, not allowed, or the GPS signal is
