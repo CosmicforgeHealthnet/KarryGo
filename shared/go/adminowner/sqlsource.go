@@ -40,6 +40,22 @@ type SQLSpec struct {
 }
 type SQLSource struct{ Specs map[string]SQLSpec }
 
+// utcTimestamp writes a timestamp dimension (PostgreSQL renders timestamptz
+// as "2027-12-31T00:00:00+00:00") in UTC with a Z, so it stays an opaque
+// value; a "+" offset would fail resource validation and make the record
+// unreadable (every decided case carries expires_at or decided_at).
+func utcTimestamp(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, *value)
+	if err != nil {
+		return value
+	}
+	out := t.UTC().Format(time.RFC3339Nano)
+	return &out
+}
+
 func fields(data map[string]json.RawMessage, key string) *string {
 	var value string
 	if raw := data[key]; len(raw) == 0 || json.Unmarshal(raw, &value) != nil || value == "" {
@@ -183,6 +199,7 @@ func (s *SQLSource) Read(ctx context.Context, tx pgx.Tx, kind, ref string, detai
 		if json.Unmarshal(raw, &flag) == nil {
 			dimension.Flag = flag
 		}
+		dimension.Value = utcTimestamp(dimension.Value)
 		out.Dimensions = append(out.Dimensions, dimension)
 	}
 	for _, name := range spec.Definition.Counters {
