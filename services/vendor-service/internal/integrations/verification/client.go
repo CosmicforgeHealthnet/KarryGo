@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"cosmicforge/logistics/shared/go/serviceauth"
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 )
 
 type Client struct {
@@ -36,6 +37,8 @@ type CreateInput struct {
 	DocumentRefs    []string `json:"document_refs"`
 	// DocumentFiles maps each document ref to its private media object.
 	DocumentFiles map[string]string `json:"document_files,omitempty"`
+	// Applicant: who the case is about, for the HQ reviewer.
+	Applicant []vi.ApplicantField `json:"applicant,omitempty"`
 }
 type Result struct {
 	SourceRef     string     `json:"source_ref"`

@@ -118,6 +118,9 @@ type IntakeRequest struct {
 	IdempotencyKey  string     `json:"idempotency_key"`
 	Documents       []Document `json:"documents"`
 	SubmittedAt     time.Time  `json:"submitted_at"`
+	// Applicant: who the case is about, for the reviewer. Not part of the
+	// fingerprint, so a retry with refreshed details is still the same case.
+	Applicant []ApplicantField `json:"applicant,omitempty"`
 }
 
 // IntakeResult is the case verification-compliance holds for the request.

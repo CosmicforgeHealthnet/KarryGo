@@ -17,6 +17,7 @@ import (
 
 	"cosmicforge/logistics/shared/go/mediaclient"
 	"cosmicforge/logistics/shared/go/serviceauth"
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 )
 
 type Handler struct {
@@ -74,6 +75,9 @@ type createBody struct {
 	// DocumentFiles: the private media object behind each document ref, so
 	// HQ can view what it decides on. Optional; keys must be document refs.
 	DocumentFiles map[string]string `json:"document_files,omitempty"`
+	// Applicant: who the case is about, for the HQ reviewer. Not part of
+	// the idempotency fingerprint.
+	Applicant []vi.ApplicantField `json:"applicant,omitempty"`
 }
 type decisionBody struct {
 	Status                string     `json:"status"`
@@ -137,7 +141,9 @@ func (h *Handler) create(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
-	raw, _ := json.Marshal(b)
+	fingerprinted := b
+	fingerprinted.Applicant = nil
+	raw, _ := json.Marshal(fingerprinted)
 	sum := sha256.Sum256(raw)
 	fp := hex.EncodeToString(sum[:])
 	tx, e := h.db.Begin(c)
@@ -146,7 +152,7 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback(c)
-	v, e := scan(tx.QueryRow(c, `INSERT INTO vendor_verification_cases(client_reference,business_id,dimension,subject_type,subject_ref,document_refs,request_fingerprint,idempotency_key,document_files) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key WHERE vendor_verification_cases.request_fingerprint=EXCLUDED.request_fingerprint RETURNING `+cols, b.ClientReference, b.BusinessID, b.Dimension, b.SubjectType, b.SubjectRef, rawDocs(b.DocumentRefs), fp, key, rawFiles(b.DocumentFiles)))
+	v, e := scan(tx.QueryRow(c, `INSERT INTO vendor_verification_cases(client_reference,business_id,dimension,subject_type,subject_ref,document_refs,request_fingerprint,idempotency_key,document_files,applicant) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key WHERE vendor_verification_cases.request_fingerprint=EXCLUDED.request_fingerprint RETURNING `+cols, b.ClientReference, b.BusinessID, b.Dimension, b.SubjectType, b.SubjectRef, rawDocs(b.DocumentRefs), fp, key, rawFiles(b.DocumentFiles), vi.ApplicantJSON(b.Applicant)))
 	if errors.Is(e, pgx.ErrNoRows) {
 		c.JSON(409, gin.H{"error": gin.H{"code": "IDEMPOTENCY_CONFLICT"}})
 		return

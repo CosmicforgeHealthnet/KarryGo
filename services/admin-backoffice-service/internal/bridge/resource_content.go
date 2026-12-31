@@ -9,12 +9,15 @@ import (
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/clients"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/persistence"
 	"cosmicforge/logistics/shared/go/adminread"
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 )
 
-// viewableTypes are the file types HQ may open inline. Anything else is
-// refused rather than handed to a browser.
+// viewableTypes are the file types HQ may open inline, plus a case's
+// applicant details (who it is about). Anything else is refused rather than
+// handed to a browser.
 var viewableTypes = map[string]bool{
 	"image/jpeg": true, "image/png": true, "image/webp": true, "image/heic": true, "application/pdf": true,
+	vi.ApplicantMediaType: true,
 }
 
 // serveResourceContent passes one record's file (a verification document)

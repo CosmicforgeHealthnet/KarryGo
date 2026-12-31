@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cosmicforge/logistics/shared/go/apperrors"
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 )
 
 var opaqueMediaRefPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{7,511}$`)
@@ -420,7 +421,7 @@ func (s *Service) SubmitVerification(ctx context.Context, actor Actor, in Submit
 	if err = tx.Commit(ctx); err != nil {
 		return VerificationProjection{}, err
 	}
-	result, callErr := s.verification.CreateCase(ctx, VerificationCaseInput{ClientReference: clientRef, BusinessID: actor.VendorID, Dimension: in.Dimension, SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs, DocumentFiles: files})
+	result, callErr := s.verification.CreateCase(ctx, VerificationCaseInput{ClientReference: clientRef, BusinessID: actor.VendorID, Dimension: in.Dimension, SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs, DocumentFiles: files, Applicant: s.verificationApplicant(ctx, actor.VendorID, in.SubjectType, in.SubjectRef)})
 	if callErr != nil {
 		_, _ = s.db.Exec(ctx, `UPDATE vendor_verification_operations SET status='UNKNOWN',attempts=1,next_attempt_at=now()+interval '30 seconds',last_error='VERIFICATION_SOURCE_UNAVAILABLE',updated_at=now(),version=version+1 WHERE client_reference=$1`, clientRef)
 		return VerificationProjection{}, apperrors.Unavailable("Verification submission outcome is unknown and will be reconciled.", callErr)
@@ -1121,4 +1122,40 @@ func (s *Service) ReplayVerificationOperation(ctx context.Context, operationID s
 		return apperrors.NotFound("Dead-lettered verification operation not found.", nil)
 	}
 	return nil
+}
+
+// VerificationApplicantQuery describes who a vendor verification case is
+// about for the HQ reviewer: the business always, plus the representative,
+// branch or branch capability under review. $1 business, $2 subject type,
+// $3 subject ref.
+var VerificationApplicantQuery = `SELECT ` + vi.ApplicantSQL(
+	"Business", "b.trading_name",
+	"Legal name", "NULLIF(b.legal_name, b.trading_name)",
+	"Business email", "b.support_email",
+	"Business phone", "b.support_phone",
+	"Representative", "concat_ws(' ', NULLIF(r.first_name,''), NULLIF(r.last_name,''))",
+	"Role", "r.capacity",
+	"Representative email", "r.email",
+	"Representative phone", "r.phone",
+	"Branch", "br.display_name",
+	"Address", "concat_ws(', ', NULLIF(br.address_line1,''), NULLIF(br.address_line2,''), NULLIF(br.city,''), NULLIF(br.region,''), NULLIF(br.postal_code,''), NULLIF(br.country_code,''))",
+	"Capability", "cap.capability_type") + `
+  FROM vendor_businesses b
+  LEFT JOIN vendor_authorized_representatives r ON $2::text = 'REPRESENTATIVE' AND r.id = $3::text AND r.business_id = b.id
+  LEFT JOIN vendor_branch_capabilities cap ON $2::text = 'BRANCH_CAPABILITY' AND cap.id = $3::text AND cap.business_id = b.id
+  LEFT JOIN vendor_branches br ON br.business_id = b.id AND br.id = CASE WHEN $2::text = 'BRANCH' THEN $3::text ELSE cap.branch_id END
+ WHERE b.id = $1`
+
+// verificationApplicant is best effort: a case is still submitted without
+// details rather than blocked on them.
+func (s *Service) verificationApplicant(ctx context.Context, businessID, subjectType, subjectRef string) []vi.ApplicantField {
+	var raw []byte
+	if err := s.db.QueryRow(ctx, VerificationApplicantQuery, businessID, subjectType, subjectRef).Scan(&raw); err != nil {
+		return nil
+	}
+	var fields []vi.ApplicantField
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil
+	}
+	return vi.CleanApplicant(fields)
 }

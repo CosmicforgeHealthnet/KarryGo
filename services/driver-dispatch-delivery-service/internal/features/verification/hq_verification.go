@@ -32,11 +32,12 @@ const HQSource = vi.SourceDispatch
 // manual step awaiting review, and every active bike not yet decided.
 // submission_ref changes whenever the rider resubmits or a bike document is
 // added, so each resubmission is a new case and a re-sweep never duplicates.
-const hqCandidates = `
+var hqCandidates = `
 SELECT 'DISPATCH_RIDER' AS subject_type, p.id::text AS subject_id, NULL::text AS organization_id,
        'rs:' || substr(md5(string_agg(s.step || ':' || s.status || ':' || COALESCE(s.submitted_at::text,''), ',' ORDER BY s.step)), 1, 24) AS submission_ref,
        COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('kind', upper(d.document_type), 'url', d.file_url, 'content_type', NULLIF(d.mime_type,''))) ORDER BY d.uploaded_at, d.id)
-                 FROM verification_documents d WHERE d.provider_id = p.id), '[]'::jsonb) AS documents
+                 FROM verification_documents d WHERE d.provider_id = p.id), '[]'::jsonb) AS documents,
+       ` + riderApplicant + ` AS applicant
   FROM providers p JOIN verification_steps s ON s.provider_id = p.id AND s.step IN ('identity','licence','face')
  WHERE p.verification_status <> 'suspended'
  GROUP BY p.id
@@ -46,9 +47,29 @@ UNION ALL
 SELECT 'VEHICLE', b.id::text, NULL::text,
        'bk:' || substr(md5(b.id::text || ':' || b.created_at::text || ':' || COALESCE((SELECT string_agg(d.id::text, ',' ORDER BY d.id) FROM bike_documents d WHERE d.bike_id = b.id), '')), 1, 24),
        COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('kind', upper(d.document_type), 'url', d.file_url, 'content_type', NULLIF(d.mime_type,''))) ORDER BY d.uploaded_at, d.id)
-                 FROM bike_documents d WHERE d.bike_id = b.id), '[]'::jsonb)
-  FROM bikes b
+                 FROM bike_documents d WHERE d.bike_id = b.id), '[]'::jsonb),
+       ` + bikeApplicant + `
+  FROM bikes b LEFT JOIN providers o ON o.id = b.provider_id
  WHERE b.is_active AND b.verification_status IN ('unverified','pending')`
+
+// What the HQ reviewer sees about who a case is for.
+var (
+	riderApplicant = vi.ApplicantSQL(
+		"Name", "p.full_name",
+		"Phone", "p.phone",
+		"Email", "p.email",
+		"Location", "concat_ws(', ', NULLIF(p.city,''), NULLIF(p.state,''), NULLIF(p.country,''))",
+		"Works as", "p.operation_type")
+	bikeApplicant = vi.ApplicantSQL(
+		"Rider", "o.full_name",
+		"Rider phone", "o.phone",
+		"Bike", "concat_ws(' ', b.year::text, NULLIF(b.brand,''), NULLIF(b.model,''))",
+		"Type", "b.bike_type",
+		"Colour", "b.color",
+		"Plate number", "b.plate_number",
+		"Engine", "b.engine_cc::text || ' cc'",
+		"Chassis number", "b.chassis_number")
+)
 
 // NewHQSweeper builds the intake sweeper.
 func NewHQSweeper(db *pgxpool.Pool) *vi.Sweeper {

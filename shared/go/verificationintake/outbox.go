@@ -43,6 +43,7 @@ type Candidate struct {
 	OrganizationID string
 	SubmissionRef  string
 	Documents      []Document
+	Applicant      []ApplicantField
 }
 
 // Sweeper detects completed submissions from committed source state and
@@ -53,8 +54,8 @@ type Sweeper struct {
 	DB     *pgxpool.Pool
 	Source string
 	// Query returns subject_type, subject_id, organization_id (nullable),
-	// submission_ref and documents (JSONB array of Document) for every
-	// completed submission. It is wrapped so already-enqueued submissions are
+	// submission_ref, documents (JSONB array of Document) and applicant (JSONB
+	// array of ApplicantField, nullable) for every completed submission. It is wrapped so already-enqueued submissions are
 	// skipped, then limited.
 	Query string
 	// OnEnqueue optionally moves the subject into its own "under review"
@@ -71,7 +72,7 @@ func (s *Sweeper) SweepOnce(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := s.DB.Query(ctx, `SELECT c.subject_type, c.subject_id, COALESCE(c.organization_id,''), c.submission_ref, COALESCE(c.documents,'[]'::jsonb)
+	rows, err := s.DB.Query(ctx, `SELECT c.subject_type, c.subject_id, COALESCE(c.organization_id,''), c.submission_ref, COALESCE(c.documents,'[]'::jsonb), COALESCE(c.applicant,'[]'::jsonb)
 		FROM (`+s.Query+`) c
 		WHERE NOT EXISTS (SELECT 1 FROM verification_intake_outbox o WHERE o.subject_type=c.subject_type AND o.subject_id=c.subject_id AND o.submission_ref=c.submission_ref)
 		LIMIT $1`, limit)
@@ -81,12 +82,16 @@ func (s *Sweeper) SweepOnce(ctx context.Context, limit int) (int, error) {
 	var candidates []Candidate
 	for rows.Next() {
 		var c Candidate
-		var docs []byte
-		if err = rows.Scan(&c.SubjectType, &c.SubjectID, &c.OrganizationID, &c.SubmissionRef, &docs); err != nil {
+		var docs, applicant []byte
+		if err = rows.Scan(&c.SubjectType, &c.SubjectID, &c.OrganizationID, &c.SubmissionRef, &docs, &applicant); err != nil {
 			rows.Close()
 			return 0, err
 		}
 		if err = json.Unmarshal(docs, &c.Documents); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if err = json.Unmarshal(applicant, &c.Applicant); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -104,7 +109,7 @@ func (s *Sweeper) SweepOnce(ctx context.Context, limit int) (int, error) {
 	for _, c := range candidates {
 		err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 			inserted, err := Enqueue(ctx, tx, IntakeRequest{SourceService: s.Source, SubjectType: c.SubjectType, SubjectID: c.SubjectID,
-				OrganizationID: c.OrganizationID, SubmissionRef: c.SubmissionRef, Documents: c.Documents, SubmittedAt: now().UTC()})
+				OrganizationID: c.OrganizationID, SubmissionRef: c.SubmissionRef, Documents: c.Documents, SubmittedAt: now().UTC(), Applicant: CleanApplicant(c.Applicant)})
 			if err != nil || !inserted {
 				return err
 			}

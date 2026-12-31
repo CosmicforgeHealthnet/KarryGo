@@ -24,8 +24,9 @@ func VerificationProfile() Profile {
 		// The single HQ inbox across every case family, and the outcome feed
 		// of every recorded decision, both carrying product, source service,
 		// subject type and subject. Inbox rows also carry which vendor check
-		// it is and how many documents came with the case.
-		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code", "dimension"}, []string{"document_count"}, []string{"case", "subject", "organization"}),
+		// it is, how many documents came with the case, and a vendor check's
+		// business.
+		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code", "dimension"}, []string{"document_count"}, []string{"case", "subject", "organization", "business"}),
 		"verification-outcomes": def("verification-outcomes", "verification.outcomes.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, []string{"source_version"}, []string{"case", "subject", "organization"}),
 	}}
 }

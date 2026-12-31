@@ -1,6 +1,7 @@
 package adminresources
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,16 +9,19 @@ import (
 
 	"cosmicforge/logistics/shared/go/adminowner"
 	"cosmicforge/logistics/shared/go/mediaclient"
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Kinds whose records carry files HQ may view: a rider's, driver's or
 // vehicle's onboarding document (one file each), and a vendor case (one file
-// per document, requested as "<case>:<document>").
+// per document, requested as "<case>:<document>"). Vendor and provider cases
+// also serve who they are about as "<case>:applicant".
 const (
-	documentKind   = "provider-case-documents"
-	vendorCaseKind = "vendor-cases"
+	documentKind     = "provider-case-documents"
+	vendorCaseKind   = "vendor-cases"
+	providerCaseKind = "provider-cases"
 )
 
 // DocumentFiles opens stored documents. Verification is listed on the media
@@ -39,14 +43,23 @@ func (s *SourceReader) ServesContent(kind string) bool {
 	if s.db == nil {
 		return false
 	}
-	return kind == documentKind && s.files != nil || kind == vendorCaseKind && s.privateFiles != nil
+	return kind == documentKind && s.files != nil || kind == vendorCaseKind || kind == providerCaseKind
 }
 
 func (s *SourceReader) Content(ctx context.Context, kind, ref, document string) (io.ReadCloser, string, error) {
 	if !s.ServesContent(kind) {
 		return nil, "", adminowner.ErrNoContent
 	}
+	if document == vi.ApplicantDocument && (kind == vendorCaseKind || kind == providerCaseKind) {
+		return s.applicant(ctx, kind, ref)
+	}
+	if kind == providerCaseKind {
+		return nil, "", adminowner.ErrNoContent
+	}
 	if kind == vendorCaseKind {
+		if s.privateFiles == nil {
+			return nil, "", adminowner.ErrNoContent
+		}
 		return s.vendorDocument(ctx, ref, document)
 	}
 	if document != "" {
@@ -91,6 +104,21 @@ func (s *SourceReader) vendorDocument(ctx context.Context, ref, document string)
 		return nil, "", err
 	}
 	return open(ctx, s.privateFiles, file, "")
+}
+
+// applicant serves who a case is about, as submitted. A case submitted before
+// details were captured has none.
+func (s *SourceReader) applicant(ctx context.Context, kind, ref string) (io.ReadCloser, string, error) {
+	table := map[string]string{vendorCaseKind: "vendor_verification_cases", providerCaseKind: "provider_verification_cases"}[kind]
+	var raw []byte
+	err := s.db.QueryRow(ctx, `SELECT applicant FROM `+table+` WHERE id=$1::uuid AND jsonb_array_length(applicant) > 0`, ref).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", adminowner.ErrNoContent
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return io.NopCloser(bytes.NewReader(raw)), vi.ApplicantMediaType, nil
 }
 
 func open(ctx context.Context, files DocumentFiles, id, contentType string) (io.ReadCloser, string, error) {

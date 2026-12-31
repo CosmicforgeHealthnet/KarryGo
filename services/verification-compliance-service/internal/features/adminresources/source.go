@@ -83,7 +83,7 @@ func Source() *SourceReader {
 		"verification-cases": {Table: "verification_case_index", StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"case_kind", "subject_type", "subject_id"},
 			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code", "dimension": "dimension"},
 			Counters:   map[string]string{"document_count": "document_count"},
-			References: map[string]string{"case": "id", "subject": "subject_id", "organization": "organization_id"}},
+			References: map[string]string{"case": "id", "subject": "subject_id", "organization": "organization_id", "business": "business_id"}},
 		"verification-outcomes": {Table: "verification_outcome_feed", StateColumn: "status", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_kind", "case_id", "source_version"},
 			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code"},
 			Counters:   map[string]string{"source_version": "source_version"},
@@ -133,13 +133,12 @@ func RequireMutationGrant(ctx context.Context, tx pgx.Tx, staff, permission stri
 }
 
 // Runtime builds the owner read/context handler. Everything is default off.
-// files / privateFiles may be nil: then those documents are not served.
+// files / privateFiles may be nil: then those documents are not served. Case
+// applicant details are always served.
 func Runtime(ctx context.Context, db *pgxpool.Pool, files, privateFiles DocumentFiles) (*adminowner.Handler, error) {
 	p := adminowner.VerificationProfile()
 	source := Source()
-	if files != nil || privateFiles != nil {
-		source.WithDocuments(db, files, privateFiles)
-	}
+	source.WithDocuments(db, files, privateFiles)
 	return adminowner.FromEnvironment(ctx, db, source, p.Definitions, Owner, p.Prefix, p.Path)
 }
 

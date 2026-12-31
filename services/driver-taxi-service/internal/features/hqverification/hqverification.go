@@ -23,12 +23,13 @@ const Source = vi.SourceTaxi
 // and no identity decision yet (or a resubmission after a failed one), and
 // every active vehicle not yet decided. submission_ref follows the documents,
 // so only a real resubmission opens a new case.
-const candidates = `
+var candidates = `
 SELECT 'TAXI_DRIVER' AS subject_type, p.id::text AS subject_id, NULL::text AS organization_id,
        'td:' || substr(md5(p.gov_id_url || '|' || p.driver_license_url || '|' || p.vehicle_reg_url), 1, 24) AS submission_ref,
        (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', d.kind, 'url', d.url)), '[]'::jsonb)
           FROM (VALUES ('GOVT_ID', p.gov_id_url), ('DRIVER_LICENSE', p.driver_license_url), ('VEHICLE_REGISTRATION', p.vehicle_reg_url)) AS d(kind, url)
-         WHERE d.url <> '') AS documents
+         WHERE d.url <> '') AS documents,
+       ` + driverApplicant + ` AS applicant
   FROM taxi_providers p
  WHERE p.onboarding_status = 'complete' AND p.account_status = 'active'
    AND p.identity_verification_status IN ('not_started','pending','failed')
@@ -36,9 +37,31 @@ SELECT 'TAXI_DRIVER' AS subject_type, p.id::text AS subject_id, NULL::text AS or
 UNION ALL
 SELECT 'VEHICLE', v.id::text, NULL::text,
        'tv:' || substr(md5(v.id::text || ':' || v.created_at::text || ':' || v.plate_number || ':' || p.vehicle_reg_url), 1, 24),
-       CASE WHEN p.vehicle_reg_url <> '' THEN jsonb_build_array(jsonb_build_object('kind', 'VEHICLE_REGISTRATION', 'url', p.vehicle_reg_url)) ELSE '[]'::jsonb END
+       CASE WHEN p.vehicle_reg_url <> '' THEN jsonb_build_array(jsonb_build_object('kind', 'VEHICLE_REGISTRATION', 'url', p.vehicle_reg_url)) ELSE '[]'::jsonb END,
+       ` + vehicleApplicant + `
   FROM vehicles v JOIN taxi_providers p ON p.id = v.provider_id
  WHERE v.status = 'active' AND v.verification_status IN ('unverified','pending')`
+
+// What the HQ reviewer sees about who a case is for.
+var (
+	driverApplicant = vi.ApplicantSQL(
+		"Name", "concat_ws(' ', NULLIF(p.first_name,''), NULLIF(p.last_name,''))",
+		"Phone", "p.phone",
+		"Email", "p.email",
+		"Location", "concat_ws(', ', NULLIF(p.location_city,''), NULLIF(p.location_state,''))",
+		"Driver's licence number", "p.driver_license_number",
+		"Licence expiry", "p.license_expiry_date",
+		"Guarantor", "concat_ws(' · ', NULLIF(p.guarantor_name,''), NULLIF(p.guarantor_phone,''))",
+		"Emergency contact", "concat_ws(' · ', NULLIF(p.emergency_contact_name,''), NULLIF(p.emergency_contact_relationship,''), NULLIF(p.emergency_contact_phone,''))")
+	vehicleApplicant = vi.ApplicantSQL(
+		"Driver", "concat_ws(' ', NULLIF(p.first_name,''), NULLIF(p.last_name,''))",
+		"Driver phone", "p.phone",
+		"Vehicle", "concat_ws(' ', v.year::text, NULLIF(v.make,''), NULLIF(v.model,''))",
+		"Class", "v.vehicle_class",
+		"Colour", "v.color",
+		"Plate number", "v.plate_number",
+		"Seats", "v.seats")
+)
 
 // NewSweeper builds the intake sweeper.
 func NewSweeper(db *pgxpool.Pool) *vi.Sweeper {

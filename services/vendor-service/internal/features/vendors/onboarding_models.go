@@ -3,6 +3,8 @@ package vendors
 import (
 	"context"
 	"time"
+
+	vi "cosmicforge/logistics/shared/go/verificationintake"
 )
 
 type VerificationDimension string
@@ -129,6 +131,8 @@ type VerificationCaseInput struct {
 	// DocumentFiles: the private media object behind each document, so HQ
 	// can view what it reviews.
 	DocumentFiles map[string]string
+	// Applicant: who the case is about, for the HQ reviewer.
+	Applicant []vi.ApplicantField
 }
 
 type VerificationCaseResult struct {
