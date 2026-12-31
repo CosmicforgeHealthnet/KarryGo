@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 	"time"
 
@@ -90,6 +91,19 @@ func TestMigration008ReplaysCleanly(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, read("000008_unified_verification_origin.up.sql")); err != nil {
 		t.Fatalf("re-up: %v", err)
+	}
+	// Bring the replayed schema back to the latest version.
+	later, err := filepath.Glob(filepath.Join(testdb.MigrationsDir(), "*.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(later)
+	for _, path := range later {
+		if name := filepath.Base(path); name > "000008_unified_verification_origin.up.sql" {
+			if _, err := pool.Exec(ctx, read(name)); err != nil {
+				t.Fatalf("re-up %s: %v", name, err)
+			}
+		}
 	}
 	var label string
 	if err := pool.QueryRow(ctx, `SELECT subject_type FROM verification_case_index WHERE case_kind='vendor-cases'`).Scan(&label); err != nil || label != "VENDOR" {
