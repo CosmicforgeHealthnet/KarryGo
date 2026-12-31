@@ -94,7 +94,10 @@ func FromEnvironment() (*Allocator, error) {
 	}, nil
 }
 
-// Pass allocates up to one batch of unallocated records per collection.
+// Pass allocates up to one batch of records per collection that have no
+// context of this allocator yet. Records that only carry an older context
+// (the November 2026 one-week delegation, long expired, read-only) get one
+// too, so they can be read and decided like every newer record.
 func (a *Allocator) Pass(ctx context.Context, store *admincontext.Store) error {
 	if store == nil || store.DB == nil || store.Reader == nil {
 		return errors.New("verification admin contexts are not configured")
@@ -102,7 +105,8 @@ func (a *Allocator) Pass(ctx context.Context, store *admincontext.Store) error {
 	allocated := 0
 	for _, k := range kinds {
 		rows, err := store.DB.Query(ctx, fmt.Sprintf(`SELECT t.id::text FROM %s t WHERE NOT EXISTS (
-		 SELECT 1 FROM admin_owner_context_heads h WHERE h.owner=$1 AND h.resource_kind=$2 AND h.resource_ref=t.id::text) LIMIT %d`, k.table, batch), owner, k.name)
+		 SELECT 1 FROM admin_owner_context_heads h WHERE h.owner=$1 AND h.resource_kind=$2 AND h.resource_ref=t.id::text
+		 AND h.context_id='staging-'||$2||'-'||t.id::text) LIMIT %d`, k.table, batch), owner, k.name)
 		if err != nil {
 			return fmt.Errorf("%s: %w", k.name, err)
 		}
