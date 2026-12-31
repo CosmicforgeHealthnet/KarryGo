@@ -42,7 +42,7 @@ const assetCases = `(SELECT a.id,a.authority,a.provider_id,a.asset_id,a.capabili
  FROM asset_capability_cases a)`
 
 // providerCases projects a count of documents, never their URLs.
-const providerCases = `(SELECT p.id,p.product,p.source_service,p.subject_type,p.subject_id,p.organization_id,p.submission_ref,p.status,p.source_version,p.reason_code,p.decided_at,p.created_at,p.updated_at,
+const providerCases = `(SELECT p.id,p.product,p.source_service,p.subject_type,p.subject_id,p.organization_id,p.owner_id,p.submission_ref,p.status,p.source_version,p.reason_code,p.decided_at,p.created_at,p.updated_at,
  (SELECT count(*) FROM provider_verification_case_documents d WHERE d.case_id=p.id) AS document_count
  FROM provider_verification_cases p)`
 
@@ -70,7 +70,7 @@ func Source() *SourceReader {
 		"provider-cases": {Table: providerCases, StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"source_service", "subject_type", "subject_id", "submission_ref"},
 			Dimensions:    map[string]string{"product": "product", "source_service": "source_service", "subject_type": "subject_type", "submission_ref": "submission_ref", "reason_code": "reason_code", "decided_at": "decided_at"},
 			Counters:      map[string]string{"document_count": "document_count"},
-			References:    map[string]string{"subject": "subject_id", "organization": "organization_id"},
+			References:    map[string]string{"subject": "subject_id", "organization": "organization_id", "owner": "owner_id"},
 			TimelineTable: "provider_verification_case_history", TimelineParentColumn: "case_id", TimelineTypeColumn: "status", TimelineTimeColumn: "created_at"},
 		"provider-case-documents": {Table: providerDocuments, StateColumn: "document_kind", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_id", "ordinal"},
 			Dimensions: map[string]string{"document_kind": "document_kind", "content_type": "content_type"},
@@ -83,7 +83,7 @@ func Source() *SourceReader {
 		"verification-cases": {Table: "verification_case_index", StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"case_kind", "subject_type", "subject_id"},
 			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code", "dimension": "dimension"},
 			Counters:   map[string]string{"document_count": "document_count"},
-			References: map[string]string{"case": "id", "subject": "subject_id", "organization": "organization_id", "business": "business_id"}},
+			References: map[string]string{"case": "id", "subject": "subject_id", "organization": "organization_id", "business": "business_id", "owner": "owner_id"}},
 		"verification-outcomes": {Table: "verification_outcome_feed", StateColumn: "status", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_kind", "case_id", "source_version"},
 			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code"},
 			Counters:   map[string]string{"source_version": "source_version"},

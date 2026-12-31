@@ -37,7 +37,7 @@ SELECT 'DISPATCH_RIDER' AS subject_type, p.id::text AS subject_id, NULL::text AS
        'rs:' || substr(md5(string_agg(s.step || ':' || s.status || ':' || COALESCE(s.submitted_at::text,''), ',' ORDER BY s.step)), 1, 24) AS submission_ref,
        COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('kind', upper(d.document_type), 'url', d.file_url, 'content_type', NULLIF(d.mime_type,''))) ORDER BY d.uploaded_at, d.id)
                  FROM verification_documents d WHERE d.provider_id = p.id), '[]'::jsonb) AS documents,
-       ` + riderApplicant + ` AS applicant
+       ` + riderApplicant + ` AS applicant, NULL::text AS owner_id
   FROM providers p JOIN verification_steps s ON s.provider_id = p.id AND s.step IN ('identity','licence','face')
  WHERE p.verification_status <> 'suspended'
  GROUP BY p.id
@@ -48,7 +48,7 @@ SELECT 'VEHICLE', b.id::text, NULL::text,
        'bk:' || substr(md5(b.id::text || ':' || b.created_at::text || ':' || COALESCE((SELECT string_agg(d.id::text, ',' ORDER BY d.id) FROM bike_documents d WHERE d.bike_id = b.id), '')), 1, 24),
        COALESCE((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('kind', upper(d.document_type), 'url', d.file_url, 'content_type', NULLIF(d.mime_type,''))) ORDER BY d.uploaded_at, d.id)
                  FROM bike_documents d WHERE d.bike_id = b.id), '[]'::jsonb),
-       ` + bikeApplicant + `
+       ` + bikeApplicant + `, b.provider_id::text
   FROM bikes b LEFT JOIN providers o ON o.id = b.provider_id
  WHERE b.is_active AND b.verification_status IN ('unverified','pending')`
 

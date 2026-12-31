@@ -29,7 +29,7 @@ SELECT 'TAXI_DRIVER' AS subject_type, p.id::text AS subject_id, NULL::text AS or
        (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', d.kind, 'url', d.url)), '[]'::jsonb)
           FROM (VALUES ('GOVT_ID', p.gov_id_url), ('DRIVER_LICENSE', p.driver_license_url), ('VEHICLE_REGISTRATION', p.vehicle_reg_url)) AS d(kind, url)
          WHERE d.url <> '') AS documents,
-       ` + driverApplicant + ` AS applicant
+       ` + driverApplicant + ` AS applicant, NULL::text AS owner_id
   FROM taxi_providers p
  WHERE p.onboarding_status = 'complete' AND p.account_status = 'active'
    AND p.identity_verification_status IN ('not_started','pending','failed')
@@ -38,7 +38,7 @@ UNION ALL
 SELECT 'VEHICLE', v.id::text, NULL::text,
        'tv:' || substr(md5(v.id::text || ':' || v.created_at::text || ':' || v.plate_number || ':' || p.vehicle_reg_url), 1, 24),
        CASE WHEN p.vehicle_reg_url <> '' THEN jsonb_build_array(jsonb_build_object('kind', 'VEHICLE_REGISTRATION', 'url', p.vehicle_reg_url)) ELSE '[]'::jsonb END,
-       ` + vehicleApplicant + `
+       ` + vehicleApplicant + `, p.id::text
   FROM vehicles v JOIN taxi_providers p ON p.id = v.provider_id
  WHERE v.status = 'active' AND v.verification_status IN ('unverified','pending')`
 

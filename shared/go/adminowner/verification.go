@@ -18,15 +18,15 @@ func VerificationProfile() Profile {
 		// C6: provider and vehicle cases from dispatch, taxi and hauling, each
 		// labelled with its origin. Document URLs are never projected; only
 		// the document kind, content type and the opaque media object id.
-		"provider-cases":          def("provider-cases", "verification.provider_cases.read", []string{"product", "source_service", "subject_type", "submission_ref", "reason_code", "decided_at"}, []string{"document_count"}, []string{"subject", "organization"}),
+		"provider-cases":          def("provider-cases", "verification.provider_cases.read", []string{"product", "source_service", "subject_type", "submission_ref", "reason_code", "decided_at"}, []string{"document_count"}, []string{"subject", "organization", "owner"}),
 		"provider-case-documents": def("provider-case-documents", "verification.provider_case_documents.read", []string{"document_kind", "content_type"}, []string{"ordinal"}, []string{"case", "media_object"}),
 		"provider-case-history":   def("provider-case-history", "verification.provider_case_history.read", []string{"decision", "reason_code"}, []string{"source_version"}, []string{"case"}),
 		// The single HQ inbox across every case family, and the outcome feed
 		// of every recorded decision, both carrying product, source service,
 		// subject type and subject. Inbox rows also carry which vendor check
-		// it is, how many documents came with the case, and a vendor check's
-		// business.
-		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code", "dimension"}, []string{"document_count"}, []string{"case", "subject", "organization", "business"}),
+		// it is, how many documents came with the case, a vendor check's
+		// business and the provider a vehicle belongs to.
+		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code", "dimension"}, []string{"document_count"}, []string{"case", "subject", "organization", "business", "owner"}),
 		"verification-outcomes": def("verification-outcomes", "verification.outcomes.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, []string{"source_version"}, []string{"case", "subject", "organization"}),
 	}}
 }

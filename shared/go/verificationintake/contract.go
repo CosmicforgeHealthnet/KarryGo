@@ -121,6 +121,10 @@ type IntakeRequest struct {
 	// Applicant: who the case is about, for the reviewer. Not part of the
 	// fingerprint, so a retry with refreshed details is still the same case.
 	Applicant []ApplicantField `json:"applicant,omitempty"`
+	// OwnerID: for a vehicle, the provider it belongs to (same source
+	// service), so HQ shows it in that driver's or rider's profile. Not part
+	// of the fingerprint.
+	OwnerID string `json:"owner_id,omitempty"`
 }
 
 // IntakeResult is the case verification-compliance holds for the request.
@@ -161,7 +165,7 @@ func Ref(value string) bool { return refPattern.MatchString(value) }
 func (r IntakeRequest) Validate() error {
 	if r.ContractVersion != IntakeContract || r.Product != Product || !SourceMaySubmit(r.SourceService, r.SubjectType) ||
 		!Ref(r.SubjectID) || !Ref(r.SubmissionRef) || !Ref(r.IdempotencyKey) || r.SubmittedAt.IsZero() ||
-		(r.OrganizationID != "" && !Ref(r.OrganizationID)) || len(r.Documents) > 32 {
+		(r.OrganizationID != "" && !Ref(r.OrganizationID)) || (r.OwnerID != "" && !Ref(r.OwnerID)) || len(r.Documents) > 32 {
 		return ErrInvalid
 	}
 	if r.IdempotencyKey != IdempotencyKey(r.SourceService, r.SubjectType, r.SubjectID, r.SubmissionRef) {

@@ -26,7 +26,7 @@ SELECT 'TRUCK_PROVIDER' AS subject_type, p.id::text AS subject_id,
        (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', d.kind, 'url', d.url)), '[]'::jsonb)
           FROM (VALUES ('GOVT_ID', p.gov_id_url), ('DRIVER_LICENSE', p.driver_license_url), ('VEHICLE_REGISTRATION', p.vehicle_reg_url)) AS d(kind, url)
          WHERE d.url <> '') AS documents,
-       ` + providerApplicant + ` AS applicant
+       ` + providerApplicant + ` AS applicant, NULL::text AS owner_id
   FROM truck_providers p
  WHERE p.verification_status IN ('unverified','rejected','more_info_required')
    AND p.gov_id_url <> '' AND p.driver_license_url <> ''
@@ -35,7 +35,7 @@ SELECT 'VEHICLE', t.id::text,
        (SELECT l.organization_id::text FROM hauling_organization_truck_links l WHERE l.truck_id = t.id AND l.state = 'ACTIVE' ORDER BY l.organization_id LIMIT 1),
        'ht:' || substr(md5(t.id::text || ':' || t.created_at::text || ':' || t.plate_number), 1, 24),
        '[]'::jsonb,
-       ` + truckApplicant + `
+       ` + truckApplicant + `, t.provider_id::text
   FROM trucks t LEFT JOIN truck_providers o ON o.id = t.provider_id
  WHERE t.verification_status = 'unverified'`
 

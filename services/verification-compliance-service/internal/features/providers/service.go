@@ -117,9 +117,9 @@ func Intake(ctx context.Context, db *pgxpool.Pool, req vi.IntakeRequest) (Case, 
 				return err
 			}
 		}
-		out, err = scanCase(tx.QueryRow(ctx, `INSERT INTO provider_verification_cases(source_service,subject_type,subject_id,organization_id,submission_ref,idempotency_key,request_fingerprint,submitted_at,applicant)
-			VALUES($1,$2,$3,NULLIF($4,''),$5,$6,$7,$8,$9) RETURNING `+caseColumns,
-			req.SourceService, req.SubjectType, req.SubjectID, req.OrganizationID, req.SubmissionRef, req.IdempotencyKey, fingerprint, req.SubmittedAt.UTC(), vi.ApplicantJSON(req.Applicant)))
+		out, err = scanCase(tx.QueryRow(ctx, `INSERT INTO provider_verification_cases(source_service,subject_type,subject_id,organization_id,submission_ref,idempotency_key,request_fingerprint,submitted_at,applicant,owner_id)
+			VALUES($1,$2,$3,NULLIF($4,''),$5,$6,$7,$8,$9,NULLIF($10,'')) RETURNING `+caseColumns,
+			req.SourceService, req.SubjectType, req.SubjectID, req.OrganizationID, req.SubmissionRef, req.IdempotencyKey, fingerprint, req.SubmittedAt.UTC(), vi.ApplicantJSON(req.Applicant), req.OwnerID))
 		if err != nil {
 			return err
 		}
