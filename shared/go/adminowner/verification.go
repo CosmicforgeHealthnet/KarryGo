@@ -23,8 +23,9 @@ func VerificationProfile() Profile {
 		"provider-case-history":   def("provider-case-history", "verification.provider_case_history.read", []string{"decision", "reason_code"}, []string{"source_version"}, []string{"case"}),
 		// The single HQ inbox across every case family, and the outcome feed
 		// of every recorded decision, both carrying product, source service,
-		// subject type and subject.
-		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, nil, []string{"case", "subject", "organization"}),
+		// subject type and subject. Inbox rows also carry which vendor check
+		// it is and how many documents came with the case.
+		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code", "dimension"}, []string{"document_count"}, []string{"case", "subject", "organization"}),
 		"verification-outcomes": def("verification-outcomes", "verification.outcomes.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, []string{"source_version"}, []string{"case", "subject", "organization"}),
 	}}
 }
