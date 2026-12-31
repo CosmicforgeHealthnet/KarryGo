@@ -287,7 +287,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.Principal = config.HQPrincipal
 	a.Staff = actor.Subject
 	path := strings.TrimPrefix(r.URL.Path, Base)
-	capability, ok := contract.Match(r.Method, path)
+	capability, ok := matchCapability(r.Method, path)
 	if !strings.HasPrefix(r.URL.Path, Base+"/") || !ok {
 		fail(404, "not_found")
 		return
@@ -833,4 +833,18 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.reply(w, correlation, 200, result, nil)
+}
+
+// matchCapability resolves a request to its contract capability. A record's
+// content ("<domain>/resources/<kind>/<id>/content": a verification document
+// or a case's applicant details) is authorized as that record's read, with
+// the same permission, policy, scope and audit.
+func matchCapability(method, path string) (contract.Capability, bool) {
+	if capability, ok := contract.Match(method, path); ok {
+		return capability, true
+	}
+	if _, _, _, content := adminowner.MatchBridgeContent(path); content && method == http.MethodGet {
+		return contract.Match(method, strings.TrimSuffix(path, "/content"))
+	}
+	return contract.Capability{}, false
 }
