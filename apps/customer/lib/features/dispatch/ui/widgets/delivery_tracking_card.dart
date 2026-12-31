@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/design/customer_colors.dart';
 import '../../../hauling/models/hauling_models.dart';
 
 class DeliveryTrackingCard extends StatelessWidget {
@@ -33,12 +34,20 @@ class DeliveryTrackingCard extends StatelessWidget {
         .join()
         .toUpperCase();
     final fallback = Container(
-      color: const Color(0xFFE3F2F2),
+      color: customerColor(
+        context,
+        const Color(0xFFE3F2F2),
+        role: CustomerColorRole.surface,
+      ),
       alignment: Alignment.center,
       child: Text(
         initials.isEmpty ? 'R' : initials,
-        style: const TextStyle(
-          color: Color(0xFF009595),
+        style: TextStyle(
+          color: customerColor(
+            context,
+            const Color(0xFF009595),
+            role: CustomerColorRole.foreground,
+          ),
           fontWeight: FontWeight.w700,
           fontSize: 18,
         ),
@@ -52,9 +61,15 @@ class DeliveryTrackingCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: customerColor(context, Colors.white),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFE4ECEC)),
+        border: Border.all(
+          color: customerColor(
+            context,
+            const Color(0xFFE4ECEC),
+            role: CustomerColorRole.border,
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,10 +98,14 @@ class DeliveryTrackingCard extends StatelessWidget {
                       name?.isNotEmpty == true ? name! : 'Your rider',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 18,
-                        color: Color(0xFF102D39),
+                        color: customerColor(
+                          context,
+                          const Color(0xFF102D39),
+                          role: CustomerColorRole.foreground,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -94,9 +113,13 @@ class DeliveryTrackingCard extends StatelessWidget {
                       p != null && p.rating > 0
                           ? '\u2605 ${p.rating.toStringAsFixed(1)} \u00b7 ${p.totalTrips} deliveries'
                           : 'Your KarryGo delivery rider',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF647778),
+                        color: customerColor(
+                          context,
+                          const Color(0xFF647778),
+                          role: CustomerColorRole.foreground,
+                        ),
                       ),
                     ),
                   ],
@@ -109,14 +132,22 @@ class DeliveryTrackingCard extends StatelessWidget {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE3F2F2),
+                    color: customerColor(
+                      context,
+                      const Color(0xFFE3F2F2),
+                      role: CustomerColorRole.surface,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     minutes < 1 ? 'Arriving' : '${minutes + 1} min',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF009595),
+                      color: customerColor(
+                        context,
+                        const Color(0xFF009595),
+                        role: CustomerColorRole.foreground,
+                      ),
                     ),
                   ),
                 ),
@@ -127,18 +158,28 @@ class DeliveryTrackingCard extends StatelessWidget {
             child: Divider(height: 1),
           ),
           _stop(
+            context,
             'PICKUP',
             pickup,
             !inDelivery,
-            const Color(0xFF102D39),
+            customerColor(
+              context,
+              const Color(0xFF102D39),
+              role: CustomerColorRole.foreground,
+            ),
             Icons.inventory_2_outlined,
           ),
           const SizedBox(height: 14),
           _stop(
+            context,
             'DROP-OFF',
             dropoff,
             inDelivery,
-            const Color(0xFF009595),
+            customerColor(
+              context,
+              const Color(0xFF009595),
+              role: CustomerColorRole.foreground,
+            ),
             Icons.location_on_outlined,
           ),
           if (fareKobo > 0) ...[
@@ -149,17 +190,28 @@ class DeliveryTrackingCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Delivery fee',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF647778)),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: customerColor(
+                        context,
+                        const Color(0xFF647778),
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
                   ),
                 ),
                 Text(
                   '\u20a6${(fareKobo / 100).toStringAsFixed(2)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF102D39),
+                    color: customerColor(
+                      context,
+                      const Color(0xFF102D39),
+                      role: CustomerColorRole.foreground,
+                    ),
                   ),
                 ),
               ],
@@ -171,6 +223,7 @@ class DeliveryTrackingCard extends StatelessWidget {
   }
 
   Widget _stop(
+    BuildContext context,
     String title,
     String address,
     bool active,
@@ -199,7 +252,13 @@ class DeliveryTrackingCard extends StatelessWidget {
                 fontSize: 10,
                 letterSpacing: 1,
                 fontWeight: FontWeight.w700,
-                color: active ? color : const Color(0xFF53615F),
+                color: active
+                    ? color
+                    : customerColor(
+                        context,
+                        const Color(0xFF53615F),
+                        role: CustomerColorRole.foreground,
+                      ),
               ),
             ),
             const SizedBox(height: 3),
@@ -207,10 +266,14 @@ class DeliveryTrackingCard extends StatelessWidget {
               address,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.35,
-                color: Color(0xFF102D39),
+                color: customerColor(
+                  context,
+                  const Color(0xFF102D39),
+                  role: CustomerColorRole.foreground,
+                ),
               ),
             ),
           ],
