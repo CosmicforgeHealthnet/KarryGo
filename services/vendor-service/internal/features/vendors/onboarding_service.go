@@ -1131,8 +1131,9 @@ func (s *Service) ReplayVerificationOperation(ctx context.Context, operationID s
 var VerificationApplicantQuery = `SELECT ` + vi.ApplicantSQL(
 	"Business", "b.trading_name",
 	"Legal name", "NULLIF(b.legal_name, b.trading_name)",
-	"Business email", "b.support_email",
-	"Business phone", "b.support_phone",
+	// The business's customer support contact (not the owner's own).
+	"Support email", "b.support_email",
+	"Support phone", "b.support_phone",
 	"Representative", "concat_ws(' ', NULLIF(r.first_name,''), NULLIF(r.last_name,''))",
 	"Role", "r.capacity",
 	"Representative email", "r.email",
